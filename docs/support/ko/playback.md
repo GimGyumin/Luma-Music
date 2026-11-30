@@ -68,8 +68,8 @@
 
 - [음질과 Dolby Atmos](audio-quality.md) — 공간 음향 재생 조건
 - [가사, 번역, 발음](lyrics.md) — 재생 위치와 가사 동기화
-- [갭리스 재생에 관하여](../../guides/ko/gapless.md) — 앱 안 도움말
-- [크로스페이드에 관하여](../../guides/ko/crossfade.md) — 앱 안 도움말
+- [Gapless에 관하여](../../guides/ko/gapless.md) — 앱 안 도움말
+- [Crossfade에 관하여](../../guides/ko/crossfade.md) — 앱 안 도움말
 
 ---
 

@@ -1,15 +1,30 @@
 # About Crossfade
 
-Crossfade overlaps the end of the current track with the start of the next one.
+Blend the end of one song into the start of the next.
 
-## Settings
+## What Crossfade does
 
-- **Duration**: how long the fade lasts. Very long fades can overlap vocals.
-- **Automatic**: begins only near the end of the playing track.
-- **Not with Gapless**: when Crossfade is enabled it replaces the gapless handoff.
+- **Fade out, then fade in**: the current song gets quieter, then the next gets louder.
+- **No overlap**: Luma does not play two decoders at once. Playback moves through the songs in order and only shapes the volume.
+- **Up to five seconds**: choose 0 seconds (off) to 5 seconds in 0.5-second steps.
 
-## Notes
+## Set it up
 
-- Gapless may suit live albums and classical music better.
-- The next source is prepared in advance; a slow network can delay the start.
-- Seeking or changing tracks during a fade cancels it and starts the new position.
+- **Turn it on**: Settings → Audio → Song Transitions → Crossfade, then raise the duration above 0.5 s.
+- **Turn it off**: lower the duration to 0 s.
+- **Gapless albums exception**: with "Disable for gapless albums" on, consecutive tracks from one album do not fade.
+
+## When Crossfade is skipped
+
+- **Bluetooth**: fades are bypassed on Bluetooth headphones and speakers.
+- **AirPlay**: fades are bypassed on wireless system routes.
+- **Gapless playback**: the album exception above skips the fade for consecutive album tracks.
+- **Seeking**: moving the playhead or picking another song cancels a fade in progress.
+
+> **Note**: Crossfade and gapless playback share one playback engine but do different jobs. Use gapless for albums in their original order and Crossfade for a smoother playlist.
+
+## See also
+
+- [Playback and song transitions](../../support/en/playback.md) — using both features
+- [About gapless playback](gapless.md) — continuing without silence
+- [Troubleshooting](../../support/en/troubleshooting.md) — when volume suddenly drops

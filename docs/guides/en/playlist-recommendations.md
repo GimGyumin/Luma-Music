@@ -1,17 +1,31 @@
-# About Personalized Recommendations
+# About personalized recommendations
 
-The Playlists tab shows Luma recommendations derived from your listening history in a section separate from server playlists.
+How the Made for You mixes and Listen Again on Home are chosen.
 
-## Listen Again
+## Where recommendations appear
 
-- Only albums with at least two distinct tracks played in the last 120 days are candidates.
-- Repeating one song is not treated as listening to the whole album.
-- Albums with a completed track or substantial listening are ranked by recency.
-- If history is insufficient, no synthetic album is created and the section is hidden.
-- Selecting a card opens the real album detail.
+- **Home → Made for You**: Get Up!, Heavy Rotation, Your Essentials, New Music, Chill, and Focus mixes appear as cards.
+- **Home → Listen Again**: albums you played enough recently come back to you.
+- **Open a mix**: tap a card to see its songs and a play button.
 
-## Luma mixes
+## How they are built
 
-Get Up!, Heavy Rotation, Your Essentials, New Music, and the other Luma mixes are computed on-device, not server playlists. They stay above user playlists regardless of the server's sort order, and empty mixes are omitted.
+- **Computed on the device**: recommendations use this device's listening history and library, not server sorting. Re-sorting on the server does not change the order.
+- **Listen Again**: only albums with at least two distinct tracks played in the last 120 days. Repeating one song is not treated as listening to the album.
+- **Mixes by mood**: Get Up! leans toward dance, electronic, hip-hop, and pop; Chill leans toward ambient, jazz, acoustic, and R&B.
+- **No filler**: with too little history, Luma does not invent albums or empty mixes.
+- **Cached briefly**: a built mix is kept for a short while and recomputed later.
 
-Recommendations reuse existing listening and library metadata without extra server requests.
+> **Note**: These mixes are separate from your server playlists. Server playlists live in the Playlists tab; Luma's recommendations live on Home.
+
+## If recommendations are empty
+
+- With Use Listening History off, Listen Again and the mixes do not fill.
+- With little history, no album may meet the Listen Again rule (two distinct tracks within 120 days).
+- Changing servers recomputes everything from that account's history.
+
+## See also
+
+- [Library and artwork](../../support/en/library-artwork.md) — shaping Home and the library
+- [About Replay](replay.md) — listening history and recaps
+- [Using Luma widgets](widgets.md) — the recommendations widget

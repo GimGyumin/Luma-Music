@@ -1,16 +1,31 @@
 # About Pin
 
-Pin keeps frequently used albums, artists, and playlists close on Home and in the pinned widget.
+Keep the albums, playlists, songs, and artists you reach for at the top of Home.
 
-## How to use it
+## What you can pin
 
-1. Open the menu for an album, artist, or playlist.
-2. Choose **Pin**.
-3. Open it from the pinned area on Home or the pinned widget.
+- **Albums**
+- **Playlists**
+- **Songs**
+- **Artists**
+- Up to six items at a time.
 
-## Notes
+## Pin an item
 
-- Pins are stored per server account.
-- Switching servers shows only that server's pins.
-- Unpinning never deletes the original album or playlist.
-- Signing out clears local pins; pin them again after signing in.
+- Open the menu on an album, playlist, song, or artist and choose Pin to Home.
+- The item appears in the pinned area on Home right away.
+- Reorder or remove pins with Edit Pins on Home.
+- On iPad, the same items also appear in the Pinned list in the sidebar.
+
+> **Note**: Pins are stored per server account. Signing in to another server shows that server's pins.
+
+## Use it with widgets
+
+- Add the Pinned widget to your Home Screen to open pinned items from the widget.
+- Changing your pins updates the widget on its next refresh.
+
+## See also
+
+- [Using Luma widgets](widgets.md) — Home Screen and Lock Screen widgets
+- [Library and artwork](../../support/en/library-artwork.md) — organizing the library
+- [About personalized recommendations](playlist-recommendations.md) — mixes and Listen Again

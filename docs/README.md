@@ -1,9 +1,13 @@
 <h1 align="center">Luma Music Guides</h1>
 <p align="center"><strong>Everything you need to get listening.</strong></p>
 <p align="center">Clear answers. Helpful details. No unnecessary complexity.</p>
-<p align="center"><a href="../README.md">Explore Luma</a> &nbsp; · &nbsp; <a href="ROADMAP.md">Roadmap</a> &nbsp; · &nbsp; <a href="https://github.com/GimGyumin/Luma-Music/discussions">Community</a></p>
+<p align="center"><a href="../README.md">Explore Luma</a> &nbsp; · &nbsp; <a href="support/README.md">Support center</a> &nbsp; · &nbsp; <a href="ROADMAP.md">Roadmap</a> &nbsp; · &nbsp; <a href="https://github.com/GimGyumin/Luma-Music/discussions">Community</a></p>
 
 ---
+
+## Support center.
+
+**[Support &amp; help →](support/README.md)** — Apple-style articles for every part of the app: getting started, servers, audio quality, playback, lyrics, downloads, system features, troubleshooting, privacy, and accessibility. English index: [English](support/en/README.md).
 
 ## Start here.
 
@@ -23,13 +27,17 @@ Quick answers to common questions and a safe way to report bugs.
 
 ## Stay in the loop.
 
-**[Roadmap →](ROADMAP.md)** — Stable iPhone/iPad 1.0 now targeted for early 2027, with continued RC builds, iPad fixes included in RC3, and macOS/watchOS plans.
+**[Roadmap →](ROADMAP.md)** — Stable iPhone/iPad 1.0 now targeted for early 2027, with continued RC builds and macOS/watchOS plans.
 
-**[RC3 preview notes →](releases/v1.0.0-rc3.md)** — New player and lyrics experience, plus iPad UI fixes. The signed RC3 IPA is not yet published.
+**[RC3 preview notes →](releases/v1.0.0-rc3.md)** — New player and lyrics experience, plus the iPad UI fixes that shipped in RC3. RC3 is the latest published preview.
 
-**[RC2 release notes →](releases/v1.0.0-rc2.md)** — Historical notes for the currently available RC2 IPA; its iPad advisory describes that older build.
+**[RC2 release notes →](releases/v1.0.0-rc2.md)** — Historical notes for the RC2 IPA and its iPad advisory.
 
 **[Published releases →](https://github.com/GimGyumin/Luma-Music/releases)** — Find out which IPA builds are actually available now.
+
+## In the app.
+
+**Settings → Help & Support** loads 15 short guides from `docs/guides` in this repository. Each one links to a fuller article in the support center, and stays readable from the last saved copy when you are offline.
 
 ## For contributors.
 
@@ -37,4 +45,4 @@ Quick answers to common questions and a safe way to report bugs.
 
 ---
 
-<p align="center"><sub>Luma Music is an independent open-source project. These guides are still being expanded.</sub></p>
+<p align="center"><sub>Luma Music is an independent open-source project. Documentation is updated with the app.</sub></p>

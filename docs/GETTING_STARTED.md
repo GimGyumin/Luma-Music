@@ -1,6 +1,6 @@
 <h1 align="center">Getting started</h1>
 <p align="center"><strong>Your music, a few steps away.</strong></p>
-<p align="center"><a href="README.md">All guides</a> &nbsp; · &nbsp; <a href="../README.md">Luma Music</a> &nbsp; · &nbsp; <a href="SUPPORT.md">Need help?</a></p>
+<p align="center"><a href="README.md">All guides</a> &nbsp; · &nbsp; <a href="../README.md">Luma Music</a> &nbsp; · &nbsp; <a href="support/README.md">Support center</a></p>
 
 ---
 
@@ -8,11 +8,9 @@
 
 You need an **iPhone with iOS 18.6+** or an **iPad with iPadOS 18.6+**, access to **your own compatible music server**, and a way to sign and sideload an IPA (for example, SideStore or AltStore).
 
-**⚠️ iPad UI compatibility notice (November 2026)**
+**iPad note:** the iPad UI issues reported against earlier previews were addressed in RC3, and RC3 is the recommended build for iPad users. If you are still on RC1 or RC2, update first.
 
-The current iPad version has known interface issues, and some UI elements may not work correctly. We plan to release an iPad fix **during December 2026**. **Until the updated version is available, please use Luma Music on iPhone.**
-
-**iPad 이용 안내:** 현재 iPad 버전에서 일부 UI가 정상적으로 작동하지 않는 문제가 확인되었습니다. **2026년 12월 중 수정 버전을 배포할 예정**입니다. 수정 버전 배포 전까지는 **iPhone에서 Luma Music을 이용해 주세요.**
+**iPad 안내:** 이전 프리뷰에서 보고된 iPad UI 문제는 RC3에서 수정되었습니다. iPad 사용자는 RC3로 업데이트해 주세요.
 
 Luma is a client app for Navidrome, OpenSubsonic-compatible servers, and supported Jellyfin libraries. It does **not** provide or host a music catalog.
 
@@ -20,7 +18,7 @@ Luma is a client app for Navidrome, OpenSubsonic-compatible servers, and support
 
 Go to **[GitHub Releases](https://github.com/GimGyumin/Luma-Music/releases)** and read the notes for the build you select.
 
-[RC2](https://github.com/GimGyumin/Luma-Music/releases/tag/v1.0.0-rc2) is the latest published preview; [RC1](https://github.com/GimGyumin/Luma-Music/releases/tag/v1.0.0-rc1) is an earlier release. Neither is stable 1.0. The current iPad build has UI issues, so **install and use the iPhone version for now**. The iPad correction is planned for December 2026.
+[RC3](https://github.com/GimGyumin/Luma-Music/releases/tag/v1.0.0-rc3) is the latest published preview; [RC2](https://github.com/GimGyumin/Luma-Music/releases/tag/v1.0.0-rc2) and [RC1](https://github.com/GimGyumin/Luma-Music/releases/tag/v1.0.0-rc1) are earlier releases. None is stable 1.0. RC3 includes the fixes for the iPad UI issues described in the RC2 notes.
 
 ## 2. Install the IPA.
 
@@ -46,4 +44,4 @@ Some features depend on source data: lyrics require a compatible provider, word-
 
 A detailed, Luma-specific **Navidrome setup walkthrough is planned**. For now, use your chosen server project's official documentation to set it up and confirm it is reachable before connecting Luma.
 
-[Feature overview](FEATURES.md) &nbsp; · &nbsp; [Troubleshooting](SUPPORT.md) &nbsp; · &nbsp; [Roadmap](ROADMAP.md)
+[Feature overview](FEATURES.md) &nbsp; · &nbsp; [Support center](support/README.md) &nbsp; · &nbsp; [Troubleshooting](support/en/troubleshooting.md) &nbsp; · &nbsp; [Roadmap](ROADMAP.md)

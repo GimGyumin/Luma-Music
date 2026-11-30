@@ -53,10 +53,10 @@ Turning on Share Diagnostics in Settings → Advanced sends limited crash and pe
 | What | Where |
 | :--- | :--- |
 | Playback cache, artwork, descriptions, translations | Settings → Advanced → Clear Cache |
-| Downloads | Settings → Downloads, or Storage → Downloaded Music |
+| Downloads | Settings → Downloads, or Settings → Downloads → Storage → Downloaded Music |
 | Translation cache | Settings → Display & Lyrics → Lyrics & Translation |
 | Servers and passwords | Settings → Advanced → Reset Sign-In Data |
-| Cache and streaming, cache, lyrics settings | Settings → Storage → Reset all cache and settings |
+| Cache and streaming, cache, lyrics settings | Settings → Downloads → Storage → Reset all cache and settings |
 | Spotlight index | Settings → Music → System Search, turn it off |
 
 > **Important**: Reset Sign-In Data deletes saved servers and passwords. Downloads and listening history remain unless you remove them.

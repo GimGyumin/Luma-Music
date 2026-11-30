@@ -33,7 +33,7 @@ Feel the music on supported devices.
 2. In Luma, open Settings → Audio → Song Transitions → Haptics and turn on Music Haptics.
 3. Check that System Music Haptics reads On.
 
-> **Note**: The device and iOS version must support Music Haptics. It works best on wired or built-in speakers.
+> **Note**: The device and iOS version must support Music Haptics. The system drives haptics from the Now Playing ISRC, so tracks that carry it are recognised more reliably.
 
 ## Lock Screen and Control Center
 

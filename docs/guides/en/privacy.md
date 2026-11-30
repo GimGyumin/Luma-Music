@@ -36,7 +36,7 @@ What Luma Music keeps on your device, and what leaves it.
 - **Downloads**: remove them by album or playlist, or clear all, in Settings → Downloads.
 - **Translation cache**: clear it in Settings → Display & Lyrics → Lyrics & Translation.
 - **Server details**: Settings → Advanced → Reset Sign-In Data removes saved servers and passwords.
-- **All cache and settings**: reset from Settings → Storage to restore streaming, playback, cache, and lyrics defaults. Downloads and sign-in are kept.
+- **All cache and settings**: reset from Settings → Downloads → Storage to restore streaming, playback, cache, and lyrics defaults. Downloads and sign-in are kept.
 
 ## See also
 

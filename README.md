@@ -25,7 +25,10 @@ https://raw.githubusercontent.com/GimGyumin/Luma-Music/main/source.json
 
 **AltStore or SideStore** → **Sources** → **+** → paste the URL above → open **Luma Music** → **Get**. Prefer a manual install? Download the IPA from [Releases](https://github.com/GimGyumin/Luma-Music/releases) and open it in your sideloading app.
 
-https://github.com/user-attachments/assets/308c76b8-a228-4f1f-b423-77c5fea9aab3
+<p align="center">
+  <a href="https://github.com/GimGyumin/Luma-Music/raw/main/assets/demo-mission.mp4"><img src="./assets/demo-preview.gif" alt="Luma Music demo: browsing your library, word-timed lyrics with translation, and landscape lyrics on iPad" width="88%" /></a>
+</p>
+<p align="center"><sub><a href="https://github.com/GimGyumin/Luma-Music/raw/main/assets/demo-mission.mp4">▶ Watch the full 44-second demo</a> &nbsp;·&nbsp; library, word-timed lyrics, and landscape lyrics in motion</sub></p>
 
 <p align="center"><img src="./Luma-Music-README-Hero.png" alt="Luma Music" width="100%" /></p>
 

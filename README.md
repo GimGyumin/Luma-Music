@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://github.com/GimGyumin/Luma-Music/releases/tag/v1.0.0-rc3"><strong>Get Luma Music</strong></a>
   &nbsp; · &nbsp;
-  <a href="#install-in-altstore-or-sidestore">AltStore / SideStore source (planned)</a>
+  <a href="#install-in-altstore-or-sidestore">Install with AltStore or SideStore</a>
   &nbsp; · &nbsp;
   <a href="#discover-luma">Explore</a>
   &nbsp; · &nbsp;
@@ -17,13 +17,13 @@
 
 ## Install in AltStore or SideStore
 
-**Coming soon.** An AltStore / SideStore source is planned to make future release candidates available as updates. The source is not published yet.
+Add the Luma Music source once and every release candidate shows up as an update, instead of a fresh IPA to download and sign each time.
 
 ```text
 https://raw.githubusercontent.com/GimGyumin/Luma-Music/main/source.json
 ```
 
-The URL above is reserved for the planned source and will work only after publication. For now, download the IPA from [Releases](https://github.com/GimGyumin/Luma-Music/releases) and open it in your sideloading app.
+**AltStore or SideStore** → **Sources** → **+** → paste the URL above → open **Luma Music** → **Get**. Prefer a manual install? Download the IPA from [Releases](https://github.com/GimGyumin/Luma-Music/releases) and open it in your sideloading app.
 
 https://github.com/user-attachments/assets/308c76b8-a228-4f1f-b423-77c5fea9aab3
 
@@ -97,7 +97,7 @@ Battery use depends on brightness, device, network, media format, and audio outp
 
 The RC3 source code was published on November 28, 2026. [Browse build 261116 source](https://github.com/GimGyumin/Luma-Music/tree/1797cfb53eaae932ae1136b33ddb6bc675c351c6).
 
-Install the IPA using a compatible sideloading method such as SideStore or AltStore, then connect to your own music server. An [AltStore / SideStore source](#install-in-altstore-or-sidestore) is planned; manual IPA installation remains available. Luma is a client, not a music server or commercial streaming catalog.
+Install the IPA using a compatible sideloading method such as SideStore or AltStore, then connect to your own music server. The quickest route is the [AltStore / SideStore source](#install-in-altstore-or-sidestore): add it once and RC3 installs without handling the IPA by hand. Luma is a client, not a music server or commercial streaming catalog.
 
 **iPad update:** Previously reported iPad UI issues have been addressed in RC3. RC3 is recommended for iPad users.
 
@@ -122,7 +122,7 @@ The January release will be distributed through GitHub via sideloading, not thro
 
 **Your interest could bring them closer.** Star the repository, share Luma Music, and tell us what you'd love to see next. Your support could help bring TestFlight and App Store availability forward.
 
-**Star to support it, watch to hear about it first.** A star helps more people find Luma — **Watch → Custom → Releases** is what actually delivers the news. Turn it on to receive GitHub release notifications for future release candidates and the 1.0 build.
+**Star to support it, watch to hear about it first.** A star helps more people find Luma — **Watch → Custom → Releases** is what actually delivers the news. Turn it on and the next release candidate, the 1.0 build, and any TestFlight invitation reach your inbox the day they ship.
 
 <p align="center">
   <a href="https://github.com/GimGyumin/Luma-Music"><strong>Star Luma Music</strong></a>

@@ -87,6 +87,28 @@
           "size": 19103011,
           "minOSVersion": "18.6",
           "sha256": "5cb7c877b26f793137429b5968e9fcee6690e3af056744863afe4cbe9a84e5f5"
+        },
+        {
+          "version": "1.0",
+          "buildVersion": "1031",
+          "marketingVersion": "1.0 RC2",
+          "date": "2026-11-09T05:52:53Z",
+          "localizedDescription": "RC2 deepens Siri AI with 23 App Intents, 12 AI tools and 5 entities — searching by genre, year or format, queue, favorites, playlist, lyric and settings actions — and adds Recent and Recommendations widgets for four widget types in total. Personalized mixes now appear as they become available and Listen Again uses real listening activity; album and playlist navigation and startup coordination were reworked so lyric loading and listening-history sync no longer compete with the first audio. Streaming cache can now clean itself up by access history, age and free storage while downloads and the playing track stay protected, advanced settings were consolidated, and 15 contextual guides plus consent-based diagnostics were added. Build 1031, iOS/iPadOS 18.6 or later. Pre-release, not stable 1.0.",
+          "downloadURL": "https://github.com/GimGyumin/Luma-Music/releases/download/v1.0.0-rc2/Luma.1.0.RC2.ipa",
+          "size": 12174253,
+          "minOSVersion": "18.6",
+          "sha256": "190ff05a15848ec33ae15238206534e20d6d515277a1de9e6dcbe89ad75f7e51"
+        },
+        {
+          "version": "1.0",
+          "buildVersion": "1029",
+          "marketingVersion": "1.0 RC1",
+          "date": "2026-10-31T05:59:16Z",
+          "localizedDescription": "RC1 is the first public release candidate of Luma Music: an artwork-focused, Apple Music-inspired interface with synchronized line- and word-level lyrics, optional lyric translation and pronunciation, gapless playback, lossless streaming, Crossfade and ReplayGain where the source supports them, offline downloads, search, library browsing, caching and network recovery, and Siri/Shortcuts actions, Spotlight, widgets and playback controls. It needs your own Navidrome, OpenSubsonic-compatible or supported Jellyfin server; no music catalog is included. Build 1029, iOS/iPadOS 18.6 or later. Pre-release, not stable 1.0.",
+          "downloadURL": "https://github.com/GimGyumin/Luma-Music/releases/download/v1.0.0-rc1/Luma-Music-1.0-RC1.ipa",
+          "size": 10428438,
+          "minOSVersion": "18.6",
+          "sha256": "f4f95aadbbadeadf519ad239f377f516708ff72010fe794b0b3ae1e0091b4230"
         }
       ],
       "appPermissions": {

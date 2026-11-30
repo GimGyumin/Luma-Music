@@ -17,6 +17,18 @@
 
 ## Install in AltStore or SideStore
 
+<p align="center">
+  <a href="https://cdn.jsdelivr.net/gh/GimGyumin/Luma-Music@main/assets/demo-mission.mp4"><img src="./assets/demo-preview.gif" alt="Luma Music demo: browsing your library, word-timed lyrics with translation, and landscape lyrics on iPad" width="88%" /></a>
+</p>
+<p align="center"><sub><a href="https://cdn.jsdelivr.net/gh/GimGyumin/Luma-Music@main/assets/demo-mission.mp4">▶ Watch the full 44-second demo</a> &nbsp;·&nbsp; library, word-timed lyrics, and landscape lyrics in motion</sub></p>
+
+<p align="center">
+  <a href="https://altdirect.app/?url=https://raw.githubusercontent.com/GimGyumin/Luma-Music/main/source.json&amp;r=sidestore"><img src="https://img.shields.io/badge/Add_to-SideStore-5B5BD6?style=for-the-badge" alt="Add Luma Music to SideStore" height="34" /></a>
+  &nbsp;&nbsp;
+  <a href="https://altdirect.app/?url=https://raw.githubusercontent.com/GimGyumin/Luma-Music/main/source.json&amp;r=altstore"><img src="https://img.shields.io/badge/Add_to-AltStore-007AFF?style=for-the-badge" alt="Add Luma Music to AltStore Classic" height="34" /></a>
+</p>
+<p align="center"><sub>Tap a badge on iPhone or iPad and SideStore or AltStore Classic opens with this source added &nbsp;·&nbsp; <a href="https://altdirect.app/?url=https://raw.githubusercontent.com/GimGyumin/Luma-Music/main/source.json">another sideloader</a> &nbsp;·&nbsp; <a href="https://therealfoxster.github.io/altsource-viewer/view/app/?source=https://raw.githubusercontent.com/GimGyumin/Luma-Music/main/source.json&amp;id=com.kyumin.Music.Luma">preview the source</a></sub></p>
+
 Add the Luma Music source once and every release candidate shows up as an update, instead of a fresh IPA to download and sign each time.
 
 ```text
@@ -24,11 +36,6 @@ https://raw.githubusercontent.com/GimGyumin/Luma-Music/main/source.json
 ```
 
 **AltStore or SideStore** → **Sources** → **+** → paste the URL above → open **Luma Music** → **Get**. Prefer a manual install? Download the IPA from [Releases](https://github.com/GimGyumin/Luma-Music/releases) and open it in your sideloading app.
-
-<p align="center">
-  <a href="https://cdn.jsdelivr.net/gh/GimGyumin/Luma-Music@main/assets/demo-mission.mp4"><img src="./assets/demo-preview.gif" alt="Luma Music demo: browsing your library, word-timed lyrics with translation, and landscape lyrics on iPad" width="88%" /></a>
-</p>
-<p align="center"><sub><a href="https://cdn.jsdelivr.net/gh/GimGyumin/Luma-Music@main/assets/demo-mission.mp4">▶ Watch the full 44-second demo</a> &nbsp;·&nbsp; library, word-timed lyrics, and landscape lyrics in motion</sub></p>
 
 <p align="center"><img src="./Luma-Music-README-Hero.png" alt="Luma Music" width="100%" /></p>
 

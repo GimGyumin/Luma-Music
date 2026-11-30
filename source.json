@@ -6,19 +6,41 @@
   "iconURL": "https://raw.githubusercontent.com/GimGyumin/Luma-Music/main/Luma/Assets.xcassets/AppIcon.appiconset/luma-icon-1024.png",
   "headerURL": "https://raw.githubusercontent.com/GimGyumin/Luma-Music/main/Luma-Music-README-Hero.png",
   "website": "https://github.com/GimGyumin/Luma-Music",
-  "tintColor": "#377EEC",
+  "tintColor": "#007AFF",
   "featuredApps": [
     "com.kyumin.Music.Luma"
+  ],
+  "news": [
+    {
+      "title": "The official AltStore & SideStore source is open",
+      "identifier": "altstore-source-launch",
+      "caption": "Add this source once and every Luma Music release arrives as a normal update.",
+      "date": "2026-11-30T05:00:00Z",
+      "tintColor": "#007AFF",
+      "url": "https://github.com/GimGyumin/Luma-Music#install-in-altstore-or-sidestore",
+      "appID": "com.kyumin.Music.Luma",
+      "notify": false
+    },
+    {
+      "title": "Luma Music 1.0 RC3 is available",
+      "identifier": "luma-1-0-rc3",
+      "caption": "A redesigned artwork-first player, a Lyricify background that moves with the music, and word-timed lyrics.",
+      "date": "2026-11-22T17:21:20Z",
+      "tintColor": "#007AFF",
+      "url": "https://github.com/GimGyumin/Luma-Music/blob/main/docs/releases/v1.0.0-rc3.md",
+      "appID": "com.kyumin.Music.Luma",
+      "notify": false
+    }
   ],
   "apps": [
     {
       "name": "Luma Music",
       "bundleIdentifier": "com.kyumin.Music.Luma",
       "developerName": "Kyumin",
-      "subtitle": "A native music player for Navidrome, OpenSubsonic, and Jellyfin.",
+      "subtitle": "Your music, beautifully.",
       "localizedDescription": "Your music, beautifully.\n\nLuma Music is a native, open-source player for the collection on your own server — Navidrome, OpenSubsonic, and supported Jellyfin libraries. It is built around the listening screen: TTML word-by-word lyrics with optional translation and an English-to-Korean pronunciation fallback, artwork that reacts to the music, and a player that keeps gapless albums intact.\n\n• Lyrics that move with the song — word-timed highlighting, adaptive scrolling, translation, and pronunciation where the data allows it.\n• Artwork that takes the stage — an audio-reactive Lyricify background behind Now Playing and its lyrics, rendered on the GPU.\n• Playback that holds — AirPlay 2, gapless queues, Crossfade, lossless where the source and route allow it, ReplayGain, offline downloads, and queue controls.\n• Your library, everywhere — Siri, Shortcuts, Spotlight, widgets, Lock Screen controls, VoiceOver, Dynamic Type, and English/Korean localization.\n\nLuma is a client, not a music server and not a streaming catalog. You need your own compatible server to sign in; Luma provides no music of its own.\n\nPrivacy: server credentials stay in the system Keychain, there is no advertising SDK, and optional Crashlytics/Performance diagnostics are off by default. LRCLIB fallback, optional OpenAI translation, and optional metadata lookups can send the data described in the privacy guide.\n\nRequires iOS or iPadOS 18.6 or later. RC3 (build 261116) is a pre-release; the stable 1.0 build is targeted for early 2027 and will also ship through GitHub with sideloading. TestFlight and App Store releases are planned for later in 2027.\n\nLinks: https://github.com/GimGyumin/Luma-Music — Release notes: https://github.com/GimGyumin/Luma-Music/blob/main/docs/releases/v1.0.0-rc3.md — Privacy & support: https://github.com/GimGyumin/Luma-Music/blob/main/docs/SUPPORT.md\n\nLuma Music is developed from the Cassette project (MPL-2.0) and includes components derived from Apple Music Like Lyrics (AMLL, AGPL-3.0-only). Distribution of a combined binary must satisfy all applicable license terms.",
       "iconURL": "https://raw.githubusercontent.com/GimGyumin/Luma-Music/main/Luma/Assets.xcassets/AppIcon.appiconset/luma-icon-1024.png",
-      "tintColor": "#377EEC",
+      "tintColor": "#007AFF",
       "category": "entertainment",
       "screenshots": [
         {
@@ -46,6 +68,13 @@
           "width": 706,
           "height": 1536
         }
+      ],
+      "screenshotURLs": [
+        "https://raw.githubusercontent.com/GimGyumin/Luma-Music/main/assets/screenshots/now-playing.jpg",
+        "https://raw.githubusercontent.com/GimGyumin/Luma-Music/main/assets/screenshots/lyrics-translation.jpg",
+        "https://raw.githubusercontent.com/GimGyumin/Luma-Music/main/assets/screenshots/lyrics-pronunciation.jpg",
+        "https://raw.githubusercontent.com/GimGyumin/Luma-Music/main/assets/screenshots/album-page-hopeless-romantic.jpg",
+        "https://raw.githubusercontent.com/GimGyumin/Luma-Music/main/assets/screenshots/lock-screen-childhood.jpg"
       ],
       "versions": [
         {

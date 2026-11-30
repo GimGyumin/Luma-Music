@@ -8,16 +8,41 @@
 <p align="center">
   <a href="https://github.com/GimGyumin/Luma-Music/releases/tag/v1.0.0-rc3"><strong>Get Luma Music</strong></a>
   &nbsp; · &nbsp;
+  <a href="#install-in-altstore-or-sidestore">AltStore / SideStore source (planned)</a>
+  &nbsp; · &nbsp;
   <a href="#discover-luma">Explore</a>
   &nbsp; · &nbsp;
   <a href="#whats-next">What's next</a>
 </p>
+
+## Install in AltStore or SideStore
+
+**Coming soon.** An AltStore / SideStore source is planned to make future release candidates available as updates. The source is not published yet.
+
+```text
+https://raw.githubusercontent.com/GimGyumin/Luma-Music/main/source.json
+```
+
+The URL above is reserved for the planned source and will work only after publication. For now, download the IPA from [Releases](https://github.com/GimGyumin/Luma-Music/releases) and open it in your sideloading app.
 
 https://github.com/user-attachments/assets/308c76b8-a228-4f1f-b423-77c5fea9aab3
 
 <p align="center"><img src="./Luma-Music-README-Hero.png" alt="Luma Music" width="100%" /></p>
 
 <p align="center"><sub>iOS &amp; iPadOS 18.6 or later &nbsp; · &nbsp; Navidrome &nbsp; · &nbsp; OpenSubsonic &nbsp; · &nbsp; Supported Jellyfin libraries</sub></p>
+
+---
+
+## What Luma adds
+
+<h2 align="center">It grew out of Cassette. Three places it goes its own way.</h2>
+<p align="center">The parts of the player you notice in the first minute.</p>
+
+| | | |
+| :--- | :--- | :--- |
+| **Lyrics at the speed of the words.**<br>TTML word-timed highlighting with adaptive scrolling, optional translation, and RC3's English-to-Korean pronunciation fallback built on CMUdict. Line-synced lyrics are the starting point, not the whole story. | **Artwork that moves with the music.**<br>The Lyricify background renders your cover and audio-reactive motion on the GPU with Metal, behind the player and its lyrics. | **Playback that holds together.**<br>AirPlay 2, gapless queues, and Crossfade share one native playback engine, and Crossfade steps aside automatically on Bluetooth and AirPlay routes. |
+
+Word timings, translation, pronunciation, and immersive artwork depend on the lyric and cover data that your server or configured source provides. Audio quality depends on the source and output route. Luma Music is developed from the Cassette project and credits it openly; the work above is Luma's own.
 
 ---
 
@@ -72,7 +97,7 @@ Battery use depends on brightness, device, network, media format, and audio outp
 
 The RC3 source code was published on November 28, 2026. [Browse build 261116 source](https://github.com/GimGyumin/Luma-Music/tree/1797cfb53eaae932ae1136b33ddb6bc675c351c6).
 
-Install the IPA using a compatible sideloading method such as SideStore or AltStore, then connect to your own music server. Luma is a client, not a music server or commercial streaming catalog.
+Install the IPA using a compatible sideloading method such as SideStore or AltStore, then connect to your own music server. An [AltStore / SideStore source](#install-in-altstore-or-sidestore) is planned; manual IPA installation remains available. Luma is a client, not a music server or commercial streaming catalog.
 
 **iPad update:** Previously reported iPad UI issues have been addressed in RC3. RC3 is recommended for iPad users.
 
@@ -97,8 +122,12 @@ The January release will be distributed through GitHub via sideloading, not thro
 
 **Your interest could bring them closer.** Star the repository, share Luma Music, and tell us what you'd love to see next. Your support could help bring TestFlight and App Store availability forward.
 
+**Star to support it, watch to hear about it first.** A star helps more people find Luma — **Watch → Custom → Releases** is what actually delivers the news. Turn it on to receive GitHub release notifications for future release candidates and the 1.0 build.
+
 <p align="center">
   <a href="https://github.com/GimGyumin/Luma-Music"><strong>Star Luma Music</strong></a>
+  &nbsp; · &nbsp;
+  <a href="https://github.com/GimGyumin/Luma-Music/subscription"><strong>Watch for releases</strong></a>
   &nbsp; · &nbsp;
   <a href="https://github.com/GimGyumin/Luma-Music/discussions">Join the discussion</a>
   &nbsp; · &nbsp;

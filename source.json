@@ -4,7 +4,7 @@
   "subtitle": "Your music, beautifully. A native player for the server you already own.",
   "description": "Luma Music is a native iOS and iPadOS player for the music you already own — Navidrome, OpenSubsonic, and supported Jellyfin libraries.\n\nAdd this source once and each release candidate arrives as an update. Luma pairs line- and word-timed lyrics (with optional translation and an English-to-Korean pronunciation fallback) with artwork that moves to the music, and plays through a native engine built for AirPlay 2, gapless albums, and Crossfade.\n\nLuma is a client, not a music server or a streaming catalog: you sign in with your own server. Open source under MPL-2.0, built on the Cassette project and including components derived from Apple Music Like Lyrics (AMLL). RC3 is a pre-release; the stable 1.0 build is targeted for early 2027, first through GitHub and sideloading.",
   "iconURL": "https://raw.githubusercontent.com/GimGyumin/Luma-Music/main/Luma/Assets.xcassets/AppIcon.appiconset/luma-icon-1024.png",
-  "headerURL": "https://raw.githubusercontent.com/GimGyumin/Luma-Music/main/Luma-Music-README-Hero.png",
+  "headerURL": "https://raw.githubusercontent.com/GimGyumin/Luma-Music/main/assets/source-header.png",
   "website": "https://github.com/GimGyumin/Luma-Music",
   "tintColor": "#007AFF",
   "featuredApps": [

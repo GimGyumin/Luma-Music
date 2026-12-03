@@ -1,4 +1,4 @@
-<p align="center"><sub>LUMA MUSIC &nbsp; / &nbsp; 1.0 RC3</sub></p>
+<p align="center"><sub>LUMA MUSIC &nbsp; / &nbsp; 1.0 RC3 · PUBLIC PRE-RELEASE</sub></p>
 
 <p align="center"><img src="./Luma/Assets.xcassets/AppIcon.appiconset/luma-icon-1024.png" alt="Luma Music" width="112" /></p>
 
@@ -8,7 +8,7 @@
 <p align="center">A native, open-source music player for iPhone and iPad.</p>
 
 <p align="center">
-  <a href="https://github.com/GimGyumin/Luma-Music/releases"><img src="https://img.shields.io/github/v/release/GimGyumin/Luma-Music?style=flat-square&color=007AFF&label=release" alt="Latest release" /></a>
+  <a href="https://github.com/GimGyumin/Luma-Music/releases"><img src="https://img.shields.io/github/v/release/GimGyumin/Luma-Music?style=flat-square&color=007AFF&label=release&include_prereleases" alt="Latest release" /></a>
   <a href="https://github.com/GimGyumin/Luma-Music/blob/main/LICENSE"><img src="https://img.shields.io/github/license/GimGyumin/Luma-Music?style=flat-square&color=3B7A57" alt="License" /></a>
   <a href="#requirements"><img src="https://img.shields.io/badge/platform-iOS%20%2F%20iPadOS%2018.6%2B-5B5BD6?style=flat-square" alt="Platform" /></a>
   <a href="docs/support/README.md"><img src="https://img.shields.io/badge/docs-Apple--style%20support-8E8E93?style=flat-square" alt="Support docs" /></a>
@@ -57,6 +57,8 @@ https://raw.githubusercontent.com/GimGyumin/Luma-Music/main/source.json
 **1.** Open your sideloading app → **Sources** → **+** → paste the address above.
 **2.** Open **Luma Music** → **Get**.
 **3.** Sign in to your own music server and listen.
+
+**Current public build:** 1.0 RC3 (261116). RC4 is in development.
 
 Prefer a manual install? Download the IPA from [Releases](https://github.com/GimGyumin/Luma-Music/releases/tag/v1.0.0-rc3) and open it in your sideloading app. SideStore and AltStore need to re-sign free-Apple-ID builds on their own schedule; updating through the source keeps that in one place.
 
@@ -149,21 +151,22 @@ Luma stores server credentials in the system Keychain and has no built-in advert
 ## What's next
 
 <h2 align="center">The beginning of something beautiful.</h2>
-<p align="center">Luma Music 1.0 is scheduled for January 2027.</p>
+<p align="center">Luma Music 1.0 is targeted for January 2027.</p>
 
 | Milestone | Target |
 | :--- | :--- |
-| **RC4** — Final release candidate | Coming soon |
+| **RC4** — Next release candidate | In development |
 | **Luma Music 1.0** — First stable iOS/iPadOS release | January 2027 |
 | **TestFlight** | Later in 2027 |
-| **App Store** | Later in 2027 |
+| **App Store** | Target: late 2027 |
 | **Dedicated macOS app** | 2027 |
+| **Dedicated watchOS app** | 2027 |
 
-The January release will be distributed through GitHub via sideloading, not through TestFlight or the App Store. TestFlight and App Store releases are planned for later in 2027; there is no confirmed date yet. All targets remain subject to readiness.
+The January release will be distributed through GitHub via sideloading, not through TestFlight or the App Store. TestFlight is planned for later in 2027, and App Store availability is targeted for late 2027; there is no confirmed date yet. All targets remain subject to testing, licensing compliance, and platform review where applicable.
 
 **Your interest could bring them closer.** Star the repository, share Luma Music, and tell us what you'd love to see next. Your support could help bring TestFlight and App Store availability forward.
 
-**Star to support it, watch to hear about it first.** A star helps more people find Luma — **Watch → Custom → Releases** is what actually delivers the news. Turn it on and the next release candidate, the 1.0 build, and any TestFlight invitation reach your inbox the day they ship.
+**Star to support it, watch to hear about it first.** A star helps more people find Luma — **Watch → Custom → Releases** is what actually delivers the news. Turn it on to receive GitHub release notifications when new builds are published. TestFlight availability will be announced separately.
 
 <p align="center">
   <a href="https://github.com/GimGyumin/Luma-Music"><strong>Star Luma Music</strong></a>

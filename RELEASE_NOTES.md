@@ -102,7 +102,7 @@ This release focuses on a complete listening experience: browse a large library 
 
 ## Compatibility and limitations
 
-- Luma Music requires iOS 18.6 or later on iPhone and iPad, and macOS 15.6 or later on Mac.
+- The published RC1 IPA requires iOS or iPadOS 18.6 or later. The original macOS 15.6+ target referred to development support, not a publicly released Mac app.
 - Available audio formats, lossless delivery, transcoding choices, lyrics, artwork, and metadata depend on the connected server and its media files.
 - Offline playback is available only for media that has completed a valid download or cache operation on the device.
 - Optional integrations contact their respective services only when enabled; server lyric fallback can be disabled in Settings.

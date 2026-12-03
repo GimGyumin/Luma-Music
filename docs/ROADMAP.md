@@ -11,15 +11,15 @@ The app and this GitHub repository are still being refined. We're focusing on pl
 
 ## November 2026. RC3: player, lyrics, and iPad improvements.
 
-RC3 addresses the previously reported iPad interface issues and substantially updates the player, lyric backgrounds, adaptive lyric scrolling, and English-to-Korean pronunciation fallback. **iPad users should install RC3 once its signed IPA is published.** Until then, RC2 remains the currently available build and does not include these fixes. See the [RC3 preview notes](releases/v1.0.0-rc3.md).
+RC3 addresses the previously reported iPad interface issues and substantially updates the player, lyric backgrounds, adaptive lyric scrolling, and English-to-Korean pronunciation fallback. **RC3 is publicly available.** iPad users on earlier previews are encouraged to update. See the [RC3 release notes](releases/v1.0.0-rc3.md) or [download RC3](https://github.com/GimGyumin/Luma-Music/releases/tag/v1.0.0-rc3).
 
-## Next. Validate RC3 and keep refining.
+## Next. RC4 and continued refinement.
 
-**Release candidates will continue** while we work toward stable 1.0. Priorities include release-build verification, real-device testing, data retention, and any remaining regressions. Timing depends on readiness.
+**RC4 is in development; additional release candidates may follow if needed** while we work toward stable 1.0. Priorities include release-build verification, real-device testing, data retention, and any remaining regressions. Timing depends on readiness.
 
-## Early 2027. Luma Music 1.0.
+## January 2027. Luma Music 1.0.
 
-We no longer expect to meet our original **end-of-2026** launch target. The first stable release of **Luma Music 1.0 for iPhone and iPad** is now **targeted for early 2027**, subject to final testing and readiness. We appreciate your patience as we prioritize stability and the iPad experience.
+We no longer expect to meet our original **end-of-2026** launch target. The first stable release of **Luma Music 1.0 for iPhone and iPad** is now **targeted for January 2027**, subject to final testing and readiness. The initial stable release is planned for GitHub and sideloading, not TestFlight or the App Store. We appreciate your patience as we prioritize stability and the iPad experience.
 
 ## Next. Easier to understand.
 
@@ -30,6 +30,10 @@ We no longer expect to meet our original **end-of-2026** launch target. The firs
 | **Simpler onboarding** | More approachable IPA installation and troubleshooting documentation. |
 
 A basic [installation guide](GETTING_STARTED.md) and [feature overview](FEATURES.md) are available now. More detailed tutorials are planned.
+
+## Later in 2027. Distribution and platform expansion.
+
+TestFlight is planned for later in 2027. App Store availability is targeted for late 2027, subject to licensing compliance, testing, and platform review. No date is confirmed.
 
 ## 2027. On Mac and Apple Watch.
 

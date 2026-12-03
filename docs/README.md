@@ -27,9 +27,9 @@ Quick answers to common questions and a safe way to report bugs.
 
 ## Stay in the loop.
 
-**[Roadmap →](ROADMAP.md)** — Stable iPhone/iPad 1.0 now targeted for early 2027, with continued RC builds and macOS/watchOS plans.
+**[Roadmap →](ROADMAP.md)** — Stable iPhone/iPad 1.0 now targeted for January 2027, with continued RC builds and macOS/watchOS plans.
 
-**[RC3 preview notes →](releases/v1.0.0-rc3.md)** — New player and lyrics experience, plus the iPad UI fixes that shipped in RC3. RC3 is the latest published preview.
+**[RC3 release notes →](releases/v1.0.0-rc3.md)** — New player and lyrics experience, plus the iPad UI fixes that shipped in RC3. RC3 is the latest published preview.
 
 **[RC2 release notes →](releases/v1.0.0-rc2.md)** — Historical notes for the RC2 IPA and its iPad advisory.
 

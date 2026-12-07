@@ -149,6 +149,9 @@ def check_manifest():
         other = "en" if lang == "ko" else "ko"
         if (other, kind, slug) not in by_key:
             err(f"{doc['source']}: no {other} counterpart for slug '{slug}'")
+        for rel in doc.get("related") or []:
+            if (lang, "article", rel) not in by_key and (lang, "guide", rel) not in by_key:
+                warn(f"{doc['source']}: related slug '{rel}' does not exist")
     # search index coverage
     for lang in ("ko", "en"):
         ipath = os.path.join(SUPPORT, f"search-{lang}.json")

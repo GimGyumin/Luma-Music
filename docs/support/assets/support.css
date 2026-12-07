@@ -216,7 +216,7 @@ aside.note {
   margin: 0 0 20px;
 }
 aside.note p:last-child { margin-bottom: 0; }
-aside.note strong:first-child { display: block; margin-bottom: 4px; }
+aside.note strong:first-child { margin-right: 4px; }
 
 /* ------------------------------------------------------------------- rail */
 .rail { position: sticky; top: 84px; font-size: 14px; }

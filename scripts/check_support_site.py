@@ -162,10 +162,7 @@ def check_manifest():
         for entry in index:
             if not entry.get("t") or not entry.get("u"):
                 err(f"search-{lang}.json: entry without title or url")
-            target = entry["u"].replace(f"/support/{lang}/", "")
-            if target.endswith("/"):
-                target += "index.html"
-            target = target.replace(".html", ".html")
+            target = entry["u"]
             fpath = os.path.join(SUPPORT, lang, target)
             if not os.path.exists(fpath):
                 err(f"search-{lang}.json points at missing page {entry['u']}")

@@ -701,7 +701,7 @@ def render_site():
                 "t": meta_get(meta, "title", d["slug"]),
                 "s": meta_get(meta, "summary", ""),
                 "k": meta_get(meta, "keywords", ""),
-                "u": doc_url(d),
+                "u": (f"guide/{d['slug']}.html" if d["kind"] == "guide" else f"{d['slug']}.html"),
                 "c": CATEGORIES.get(meta_get(meta, "category", ""), {}).get(lang, ""),
                 "b": re.sub(r"\s+", " ", text)[:4000],
                 "i": meta_get(meta, "id", ""),

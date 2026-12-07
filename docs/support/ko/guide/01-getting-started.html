@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>1. Luma Music 시작하기 — Luma Music 지원</title>
+<link rel="stylesheet" href="../../assets/support.css">
+<link rel="canonical" href="https://github.com/GimGyumin/Luma-Music/blob/main/docs/support/ko/guide/01-getting-started.md">
+<meta name="description" content="앱의 목적과 구성, 설치, 첫 로그인과 보관함 준비까지의 흐름을 설명합니다.">
+<link rel="alternate" hreflang="en" href="../../en/guide/01-getting-started.html">
+</head>
+<body class="doc-page">
+<a class="skip" href="#main">본문으로 건너뛰기</a>
+<header class="site-header">
+  <div class="bar">
+    <a class="brand" href="../../ko/">
+      <span class="mark" aria-hidden="true">L</span>
+      <span>Luma Music 지원</span>
+    </a>
+    <nav class="site-nav" aria-label="Luma Music 지원">
+      <a href="../../ko/">지원</a><a href="../../ko/guide/" aria-current="page">사용자 설명서</a><a href="../../ko/search.html">검색</a>
+      <a class="lang" href="../../en/" hreflang="en" lang="en">English</a>
+    </nav>
+  </div>
+</header>
+<main id="main" tabindex="-1">
+
+<div class="layout">
+  <article class="doc">
+    <nav class="crumbs" aria-label="위치"><a href="../../ko/guide/">사용자 설명서</a> <span aria-hidden="true">›</span> <span>사용자 설명서</span></nav>
+    <h1>1. Luma Music 시작하기</h1>
+    <p class="doc-meta">업데이트 <time datetime="2026-12-07">2026년 12월 7일</time> · 적용 대상 Luma Music 1.0 (빌드 261116) · 참고</p>
+    <p>Luma Music은 직접 운영하는 음악 서버의 보관함을 iPhone과 iPad에서 재생하는 앱입니다. 이 설명서는 앱을 처음 열어 기본 설정을 마치는 순간부터 고급 설정까지 순서대로 설명합니다. 특정 문제를 찾고 있다면 <a href="../../ko/">지원 문서</a>가 더 빠를 수 있습니다.</p>
+<h2 id="이-설명서를-읽는-방법">이 설명서를 읽는 방법</h2>
+<p>1장부터 순서대로 읽으면 앱의 구조를 자연스럽게 익힐 수 있습니다. 이미 사용 중이라면 필요한 장만 골라 읽으십시오.</p>
+<div class="table-wrap"><table><thead><tr><th scope="col">장</th><th scope="col">내용</th></tr></thead><tbody><tr><td>2장. 기본 기능</td><td>탭 구성, 계정 화면, 공통 조작</td></tr><tr><td>3장. 음악 보관함</td><td>앨범·아티스트·곡, 검색, 재생목록</td></tr><tr><td>4장. 음악 재생</td><td>재생 화면, 대기열, AirPlay</td></tr><tr><td>5장. 재생 설정</td><td>음질, 노래 전환, 음량 보정</td></tr><tr><td>6장. 계정 및 서버</td><td>서버 연결, Quick Connect, 설정 변경</td></tr><tr><td>7장. 다운로드</td><td>오프라인 재생과 저장 공간</td></tr><tr><td>8장. 가사</td><td>동기 가사, 번역, 발음</td></tr><tr><td>9장. 고급 기능</td><td>Siri, 단축어, 위젯, ListenBrainz</td></tr><tr><td>10장. 개인정보 보호</td><td>데이터 저장과 전송</td></tr><tr><td>11장. 손쉬운 사용</td><td>VoiceOver, 글자 크기, 햅틱</td></tr><tr><td>12장. 문제 해결</td><td>증상별 확인과 신고</td></tr></tbody></table></div>
+<h2 id="luma-music이-하는-일">Luma Music이 하는 일</h2>
+<ul>
+<li>서버의 음악을 찾아 정리하고 재생합니다.</li>
+<li>서버가 보내는 원본 파일을 그대로 재생하거나, 필요하면 변환을 요청합니다.</li>
+<li>다운로드한 음악을 오프라인에서 재생합니다.</li>
+<li>가사, 번역, 발음을 표시합니다.</li>
+<li>Siri, 단축어, 위젯과 연결됩니다.</li>
+</ul>
+<p>음악을 제공하거나 보관하지는 않습니다. 서버와 계정이 필요합니다.</p>
+<h2 id="설치">설치</h2>
+<p>Luma Music은 GitHub Releases의 IPA 파일로 배포됩니다. App Store나 TestFlight에서는 설치할 수 없습니다.</p>
+<ol>
+<li><a href="https://github.com/GimGyumin/Luma-Music/releases">Releases</a>에서 최신 IPA를 내려받거나, 사이드로딩 도구에 소스를 추가합니다.</li>
+<li>도구의 안내에 따라 설치하고 서명합니다.</li>
+<li>무료 Apple ID로 서명한 앱은 기간이 지나면 다시 서명해야 합니다.</li>
+</ol>
+<p>자세한 절차는 <a href="../../ko/install-and-update.html">Luma Music 설치 및 업데이트하기</a>에 있습니다.</p>
+<h2 id="첫-실행">첫 실행</h2>
+<p>처음 열면 다섯 단계로 설정합니다.</p>
+<ol>
+<li><strong>언어 선택</strong> — 한국어 또는 English.</li>
+<li><strong>서버 연결</strong> — 주소와 계정을 입력합니다. Jellyfin이면 Quick Connect를 쓸 수 있습니다.</li>
+<li><strong>캐시 설정</strong> — 캐시 한도, 형식, 셀룰러 사용 여부.</li>
+<li><strong>앨범 커버</strong> — 전체 커버를 받거나 나중에 받습니다.</li>
+<li><strong>소개</strong> — 주요 기능을 확인하고 시작합니다.</li>
+</ol>
+<h2 id="보관함-준비">보관함 준비</h2>
+<p>첫 연결 뒤 앱이 서버의 보관함을 정리합니다. 화면에 <strong>라이브러리 업데이트 중</strong>이 표시되고, 인덱싱 → 커버와 색상 → 동기화 순서로 진행됩니다. 화면을 닫아도 준비는 계속되며, 진행 상태는 프로필 버튼을 눌러 계정 화면에서 확인합니다.</p>
+<p>준비가 끝나면 검색, Siri, 위젯에서 보관함을 사용할 수 있습니다. 보관함이 큰 경우 시간이 걸릴 수 있습니다.</p>
+<h2 id="다음-장">다음 장</h2>
+<p>2장에서는 앱의 화면 구성과 공통 조작을 살펴봅니다.</p>
+<h2 id="더-알아보기">더 알아보기</h2>
+<ul>
+<li><a href="../../ko/about-luma-music.html">Luma Music에 관하여</a></li>
+<li><a href="../../ko/set-up-luma-music.html">iPhone 또는 iPad에서 Luma Music 설정하기</a></li>
+<li><a href="../../ko/library-indexing.html">보관함 인덱싱에 관하여</a></li>
+</ul>
+    <section class="related" aria-labelledby="related-h"><h2 id="related-h">관련 문서</h2><ul><li><a href="../../ko/about-luma-music.html">Luma Music에 관하여</a></li><li><a href="../../ko/set-up-luma-music.html">iPhone 또는 iPad에서 Luma Music 설정하기</a></li><li><a href="../../ko/library-indexing.html">보관함 인덱싱에 관하여</a></li></ul></section>
+    <section class="feedback" aria-labelledby="fb-h">
+      <h2 id="fb-h">문제 신고</h2>
+      <p>문서가 실제 화면과 다르거나 문제가 해결되지 않으면 알려 주십시오.</p>
+      <p><a class="btn" href="https://github.com/GimGyumin/Luma-Music/issues/new/choose">문제 신고</a></p>
+    </section>
+    <nav class="pager" aria-label="이전 / 다음"><a class="next" rel="next" href="../../ko/guide/02-basics.html"><span>다음</span>2. 기본 기능</a></nav>
+    <p class="doc-id">문서 ID: MAN-01 · <a href="https://github.com/GimGyumin/Luma-Music/blob/main/docs/support/ko/guide/01-getting-started.md">Markdown</a></p>
+  </article>
+  <aside class="rail">
+    <nav class="toc" aria-label="이 페이지의 내용"><h2>이 페이지의 내용</h2><ul><li class="lvl2"><a href="#이-설명서를-읽는-방법">이 설명서를 읽는 방법</a></li><li class="lvl2"><a href="#luma-music이-하는-일">Luma Music이 하는 일</a></li><li class="lvl2"><a href="#설치">설치</a></li><li class="lvl2"><a href="#첫-실행">첫 실행</a></li><li class="lvl2"><a href="#보관함-준비">보관함 준비</a></li><li class="lvl2"><a href="#다음-장">다음 장</a></li><li class="lvl2"><a href="#더-알아보기">더 알아보기</a></li></ul></nav>
+    <nav class="rail-lang" aria-label="언어">
+      <a href="../../en/guide/01-getting-started.html" hreflang="en" lang="en">English</a>
+    </nav>
+  </aside>
+</div>
+</main>
+<footer class="site-footer">
+  <div class="bar">
+    <p>Luma Music은 Apple과 무관한 독립 오픈소스 프로젝트입니다. Apple, iPhone, iPad, AirPlay, Siri는 Apple Inc.의 상표입니다.</p>
+    <p class="links">
+      <a href="https://github.com/GimGyumin/Luma-Music/issues/new/choose">문제 신고</a>
+      <a href="https://github.com/GimGyumin/Luma-Music">GitHub</a>
+    </p>
+  </div>
+</footer>
+</body>
+</html>

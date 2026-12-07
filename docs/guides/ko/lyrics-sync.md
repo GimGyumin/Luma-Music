@@ -45,4 +45,4 @@
 
 - [가사, 번역, 발음](../../support/ko/lyrics.md) — 가사 기능 전체 안내
 - [개인정보 보호에 관하여](privacy.md) — 번역과 가사 조회로 전송되는 정보
-- [문제 해결](../../support/ko/troubleshooting.md) — 가사가 늦게 나올 때
+- [가사 문제](../../support/ko/lyrics-problems.md) — 가사가 늦게 나올 때

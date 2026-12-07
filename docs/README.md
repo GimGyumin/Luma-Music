@@ -7,7 +7,9 @@
 
 ## Support center.
 
-**[Support &amp; help →](support/README.md)** — Apple-style articles for every part of the app: getting started, servers, audio quality, playback, lyrics, downloads, system features, troubleshooting, privacy, and accessibility. English index: [English](support/en/README.md).
+**[Support &amp; help →](support/README.md)** — 45 articles for every part of the app: getting started, servers, library, playback, audio quality, lyrics, downloads, battery, privacy, Siri and widgets, troubleshooting. English index: [English](support/en/README.md).
+
+**[User guide →](support/en/guide/README.md)** — the app explained in order, from first launch to advanced settings. 한국어: [사용자 설명서](support/ko/guide/README.md).
 
 ## Start here.
 

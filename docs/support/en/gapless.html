@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>About gapless playback — Luma Music Support</title>
+<link rel="stylesheet" href="../assets/support.css">
+<link rel="canonical" href="https://github.com/GimGyumin/Luma-Music/blob/main/docs/support/en/gapless.md">
+<meta name="description" content="How Luma Music plays consecutive album tracks without a break, and when it can&#x27;t.">
+<link rel="alternate" hreflang="ko" href="../ko/gapless.html">
+</head>
+<body class="doc-page">
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="bar">
+    <a class="brand" href="../en/">
+      <span class="mark" aria-hidden="true">L</span>
+      <span>Luma Music Support</span>
+    </a>
+    <nav class="site-nav" aria-label="Luma Music Support">
+      <a href="../en/" aria-current="page">Support</a><a href="../en/guide/">User Guide</a><a href="../en/search.html">Search</a>
+      <a class="lang" href="../ko/" hreflang="ko" lang="ko">한국어</a>
+    </nav>
+  </div>
+</header>
+<main id="main" tabindex="-1">
+
+<div class="layout">
+  <article class="doc">
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="../en/">Support</a> <span aria-hidden="true">›</span> <span>Playback</span></nav>
+    <h1>About gapless playback</h1>
+    <p class="doc-meta">Updated <time datetime="2026-12-07">December 7, 2026</time> · Applies to Luma Music 1.0 (build 261116) · About</p>
+    <p>Gapless playback removes the empty time a player inserts between two consecutive tracks on an album. Live albums and song cycles that run together play through without a break.</p>
+<h2 id="default-setting">Default setting</h2>
+<p>Gapless is on by default. To turn it off:</p>
+<ol>
+<li>Tap the profile button at the top of Home.</li>
+<li>Go to <strong>Settings → Music → Audio</strong>.</li>
+<li>Tap <strong>Song Transitions</strong>.</li>
+<li>Turn <strong>Gapless</strong> off.</li>
+</ol>
+<p>The change applies from the next song.</p>
+<h2 id="how-it-works">How it works</h2>
+<p>Before the current song ends, Luma Music prepares the next song, then starts it at the exact point the current one finishes. This removes the gap a player would otherwise leave while switching tracks.</p>
+<p>Preparing the next song depends on a few conditions:</p>
+<ul>
+<li>The next track must be consecutive on the same album for the app to prepare a join.</li>
+<li>The next file must be available to fetch ahead of time.</li>
+<li>The current playback path must support joining tracks.</li>
+</ul>
+<h2 id="when-tracks-dont-join">When tracks don&#x27;t join</h2>
+<p>You may hear a short gap in these situations. It&#x27;s a limit of the playback path, not a fault.</p>
+<ul>
+<li><strong>Dolby Atmos or multichannel tracks</strong> — spatial and surround audio plays through the system player, which doesn&#x27;t continue a prepared queue.</li>
+<li><strong>Lossless tracks that aren&#x27;t 44.1 kHz</strong> — these play through the system player to keep their original sample rate.</li>
+<li><strong>Data-saving settings on cellular</strong> — if you&#x27;ve chosen not to use data for prefetching, the next song isn&#x27;t fetched ahead.</li>
+<li><strong>A device limited by heat or memory</strong> — the app plays without preparing ahead.</li>
+<li><strong>No next song, or the end of the list</strong> — there is nothing to join.</li>
+<li><strong>A section where crossfade applies</strong> — crossfade takes priority over gapless.</li>
+</ul>
+<h2 id="what-gapless-doesnt-remove">What gapless doesn&#x27;t remove</h2>
+<p>Gapless removes only the empty time the player adds. Silence recorded in the music itself — a quiet tail at the end of a track, or an intentional pause in an album — still plays. Tracks that sound separated in that case are behaving correctly.</p>
+<h2 id="listen-by-album">Listen by album</h2>
+<p>Gapless works best with consecutive album tracks. With shuffle on, the order changes, so the app can&#x27;t identify a consecutive pair and doesn&#x27;t prepare a join. Turn shuffle off when you want to hear an album from start to finish.</p>
+<h2 id="how-it-relates-to-crossfade">How it relates to crossfade</h2>
+<p>Luma Music doesn&#x27;t use gapless and crossfade together. With crossfade on, tracks fade out and in rather than join, and gapless doesn&#x27;t apply in that stretch. Crossfade settings include an option to skip fading between consecutive album tracks. See <a href="../en/crossfade.html">Use crossfade</a>.</p>
+<h2 id="learn-more">Learn more</h2>
+<ul>
+<li><a href="../en/crossfade.html">Use crossfade</a></li>
+<li><a href="../en/dolby-atmos.html">About Dolby Atmos playback</a></li>
+<li><a href="../en/playback-problems.html">If music won&#x27;t play or playback keeps stopping</a></li>
+</ul>
+    <section class="related" aria-labelledby="related-h"><h2 id="related-h">Related articles</h2><ul><li><a href="../en/crossfade.html">Use crossfade</a></li><li><a href="../en/play-music.html">Play music</a></li><li><a href="../en/dolby-atmos.html">About Dolby Atmos playback</a></li></ul></section>
+    <section class="feedback" aria-labelledby="fb-h">
+      <h2 id="fb-h">Report a problem</h2>
+      <p>Tell us if a page doesn&#x27;t match what you see or doesn&#x27;t solve the problem.</p>
+      <p><a class="btn" href="https://github.com/GimGyumin/Luma-Music/issues/new/choose">Report a problem</a></p>
+    </section>
+    <nav class="pager" aria-label="Previous / Next"><a class="prev" rel="prev" href="../en/now-playing-and-queue.html"><span>Previous</span>Use Now Playing and the queue</a><a class="next" rel="next" href="../en/crossfade.html"><span>Next</span>Use crossfade</a></nav>
+    <p class="doc-id">Document ID: SU-4003 · <a href="https://github.com/GimGyumin/Luma-Music/blob/main/docs/support/en/gapless.md">Markdown</a></p>
+  </article>
+  <aside class="rail">
+    <nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="lvl2"><a href="#default-setting">Default setting</a></li><li class="lvl2"><a href="#how-it-works">How it works</a></li><li class="lvl2"><a href="#when-tracks-dont-join">When tracks don&#x27;t join</a></li><li class="lvl2"><a href="#what-gapless-doesnt-remove">What gapless doesn&#x27;t remove</a></li><li class="lvl2"><a href="#listen-by-album">Listen by album</a></li><li class="lvl2"><a href="#how-it-relates-to-crossfade">How it relates to crossfade</a></li><li class="lvl2"><a href="#learn-more">Learn more</a></li></ul></nav>
+    <nav class="rail-lang" aria-label="Language">
+      <a href="../ko/gapless.html" hreflang="ko" lang="ko">한국어</a>
+    </nav>
+  </aside>
+</div>
+</main>
+<footer class="site-footer">
+  <div class="bar">
+    <p>Luma Music is an independent open-source project, not affiliated with Apple. Apple, iPhone, iPad, AirPlay, and Siri are trademarks of Apple Inc.</p>
+    <p class="links">
+      <a href="https://github.com/GimGyumin/Luma-Music/issues/new/choose">Report a problem</a>
+      <a href="https://github.com/GimGyumin/Luma-Music">GitHub</a>
+    </p>
+  </div>
+</footer>
+</body>
+</html>

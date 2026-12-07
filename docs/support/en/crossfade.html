@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Use crossfade — Luma Music Support</title>
+<link rel="stylesheet" href="../assets/support.css">
+<link rel="canonical" href="https://github.com/GimGyumin/Luma-Music/blob/main/docs/support/en/crossfade.md">
+<meta name="description" content="Fade one song out and the next in, choose the length, and learn where fades don&#x27;t apply.">
+<link rel="alternate" hreflang="ko" href="../ko/crossfade.html">
+</head>
+<body class="doc-page">
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="bar">
+    <a class="brand" href="../en/">
+      <span class="mark" aria-hidden="true">L</span>
+      <span>Luma Music Support</span>
+    </a>
+    <nav class="site-nav" aria-label="Luma Music Support">
+      <a href="../en/" aria-current="page">Support</a><a href="../en/guide/">User Guide</a><a href="../en/search.html">Search</a>
+      <a class="lang" href="../ko/" hreflang="ko" lang="ko">한국어</a>
+    </nav>
+  </div>
+</header>
+<main id="main" tabindex="-1">
+
+<div class="layout">
+  <article class="doc">
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="../en/">Support</a> <span aria-hidden="true">›</span> <span>Playback</span></nav>
+    <h1>Use crossfade</h1>
+    <p class="doc-meta">Updated <time datetime="2026-12-07">December 7, 2026</time> · Applies to Luma Music 1.0 (build 261116) · How to</p>
+    <p>Crossfade fades the current song out and the next one in. Luma Music&#x27;s crossfade doesn&#x27;t overlap the two songs; it fades the current track out, then fades the next track in.</p>
+<h2 id="turn-crossfade-on">Turn crossfade on</h2>
+<ol>
+<li>Tap the profile button at the top of Home.</li>
+<li>Go to <strong>Settings → Music → Audio → Song Transitions</strong>.</li>
+<li>Turn on <strong>Crossfade</strong>.</li>
+<li>Move the <strong>Crossfade Duration</strong> slider to set the fade time.</li>
+</ol>
+<p>The length runs from 0 to 12 seconds, and 0 seconds means off. The default is off.</p>
+<h2 id="when-it-applies">When it applies</h2>
+<ul>
+<li>It applies when a song changes and the next track is ready.</li>
+<li>For consecutive album tracks, <strong>Disable for gapless albums</strong> decides whether to fade. With it on, connected album tracks join without a fade.</li>
+<li>Skipping a song yourself changes tracks immediately, without a fade.</li>
+</ul>
+<h2 id="where-it-doesnt-apply">Where it doesn&#x27;t apply</h2>
+<p>Fades are bypassed on these paths:</p>
+<ul>
+<li><strong>Bluetooth output</strong> — wireless codec latency makes sequential fades unreliable.</li>
+<li><strong>AirPlay output</strong> — fades are bypassed for the same reason.</li>
+<li><strong>Dolby Atmos and multichannel</strong> — fades don&#x27;t apply while the system player handles the track.</li>
+</ul>
+<p>In those cases the song changes normally.</p>
+<h2 id="using-it-with-gapless">Using it with gapless</h2>
+<p>With crossfade on, transitions use fades so there&#x27;s no empty time between songs. Gapless therefore doesn&#x27;t run in the stretch where crossfade applies. If seamless albums matter to you, keep <strong>Disable for gapless albums</strong> on.</p>
+<h2 id="choosing-a-length">Choosing a length</h2>
+<ul>
+<li>1–3 seconds: a gentle change that doesn&#x27;t alter the mood much.</li>
+<li>4–6 seconds: natural transitions when you listen through a playlist.</li>
+<li>8 seconds or more: a clear transition; with many short songs, the start of each song can be cut into noticeably.</li>
+</ul>
+<p>A fade longer than the song itself swallows much of the track, so check the length you choose.</p>
+<h2 id="if-you-dont-hear-a-crossfade">If you don&#x27;t hear a crossfade</h2>
+<ul>
+<li>Check whether the output is Bluetooth or AirPlay. Fades don&#x27;t apply there.</li>
+<li>If both the end and the start of the songs are quiet, a fade is hard to notice.</li>
+<li>If the gapless option is on, album tracks may join without a fade.</li>
+<li>The setting applies from the next song; if you changed it during playback, check the next transition.</li>
+</ul>
+<h2 id="learn-more">Learn more</h2>
+<ul>
+<li><a href="../en/gapless.html">About gapless playback</a></li>
+<li><a href="../en/airplay.html">Stream audio with AirPlay</a></li>
+<li><a href="../en/volume-leveling.html">About volume leveling</a></li>
+</ul>
+    <section class="related" aria-labelledby="related-h"><h2 id="related-h">Related articles</h2><ul><li><a href="../en/gapless.html">About gapless playback</a></li><li><a href="../en/play-music.html">Play music</a></li><li><a href="../en/airplay.html">Stream audio with AirPlay</a></li></ul></section>
+    <section class="feedback" aria-labelledby="fb-h">
+      <h2 id="fb-h">Report a problem</h2>
+      <p>Tell us if a page doesn&#x27;t match what you see or doesn&#x27;t solve the problem.</p>
+      <p><a class="btn" href="https://github.com/GimGyumin/Luma-Music/issues/new/choose">Report a problem</a></p>
+    </section>
+    <nav class="pager" aria-label="Previous / Next"><a class="prev" rel="prev" href="../en/gapless.html"><span>Previous</span>About gapless playback</a><a class="next" rel="next" href="../en/airplay.html"><span>Next</span>Stream audio with AirPlay</a></nav>
+    <p class="doc-id">Document ID: SU-4004 · <a href="https://github.com/GimGyumin/Luma-Music/blob/main/docs/support/en/crossfade.md">Markdown</a></p>
+  </article>
+  <aside class="rail">
+    <nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="lvl2"><a href="#turn-crossfade-on">Turn crossfade on</a></li><li class="lvl2"><a href="#when-it-applies">When it applies</a></li><li class="lvl2"><a href="#where-it-doesnt-apply">Where it doesn&#x27;t apply</a></li><li class="lvl2"><a href="#using-it-with-gapless">Using it with gapless</a></li><li class="lvl2"><a href="#choosing-a-length">Choosing a length</a></li><li class="lvl2"><a href="#if-you-dont-hear-a-crossfade">If you don&#x27;t hear a crossfade</a></li><li class="lvl2"><a href="#learn-more">Learn more</a></li></ul></nav>
+    <nav class="rail-lang" aria-label="Language">
+      <a href="../ko/crossfade.html" hreflang="ko" lang="ko">한국어</a>
+    </nav>
+  </aside>
+</div>
+</main>
+<footer class="site-footer">
+  <div class="bar">
+    <p>Luma Music is an independent open-source project, not affiliated with Apple. Apple, iPhone, iPad, AirPlay, and Siri are trademarks of Apple Inc.</p>
+    <p class="links">
+      <a href="https://github.com/GimGyumin/Luma-Music/issues/new/choose">Report a problem</a>
+      <a href="https://github.com/GimGyumin/Luma-Music">GitHub</a>
+    </p>
+  </div>
+</footer>
+</body>
+</html>

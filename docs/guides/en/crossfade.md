@@ -25,6 +25,6 @@ Blend the end of one song into the start of the next.
 
 ## See also
 
-- [Playback and song transitions](../../support/en/playback.md) — using both features
+- [Play music](../../support/en/play-music.md) — using both features
 - [About gapless playback](gapless.md) — continuing without silence
-- [Troubleshooting](../../support/en/troubleshooting.md) — when volume suddenly drops
+- [Playback problems](../../support/en/playback-problems.md) — when volume suddenly drops

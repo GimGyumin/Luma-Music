@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>About supported music servers — Luma Music Support</title>
+<link rel="stylesheet" href="../assets/support.css">
+<link rel="canonical" href="https://github.com/GimGyumin/Luma-Music/blob/main/docs/support/en/supported-servers.md">
+<meta name="description" content="How Luma Music connects to OpenSubsonic and Subsonic servers, and what a Jellyfin library adds.">
+<link rel="alternate" hreflang="ko" href="../ko/supported-servers.html">
+</head>
+<body class="doc-page">
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="bar">
+    <a class="brand" href="../en/">
+      <span class="mark" aria-hidden="true">L</span>
+      <span>Luma Music Support</span>
+    </a>
+    <nav class="site-nav" aria-label="Luma Music Support">
+      <a href="../en/" aria-current="page">Support</a><a href="../en/guide/">User Guide</a><a href="../en/search.html">Search</a>
+      <a class="lang" href="../ko/" hreflang="ko" lang="ko">한국어</a>
+    </nav>
+  </div>
+</header>
+<main id="main" tabindex="-1">
+
+<div class="layout">
+  <article class="doc">
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="../en/">Support</a> <span aria-hidden="true">›</span> <span>Accounts and servers</span></nav>
+    <h1>About supported music servers</h1>
+    <p class="doc-meta">Updated <time datetime="2026-12-07">December 7, 2026</time> · Applies to Luma Music 1.0 (build 261116) · About</p>
+    <p>Luma Music doesn&#x27;t provide music. It connects to a music server you already run and plays that library. The app speaks the OpenSubsonic and Subsonic APIs, and a Jellyfin server can add authentication and extra playback methods on top.</p>
+<h2 id="the-base-opensubsonic-and-subsonic">The base: OpenSubsonic and Subsonic</h2>
+<p>Navidrome and most other self-hosted music servers offer the Subsonic API, and recent servers add OpenSubsonic extensions. Luma Music uses that API to:</p>
+<ul>
+<li>Read artists, albums, songs, and playlists from your library</li>
+<li>Sync favorites and playback activity</li>
+<li>Stream original files and ask the server to transcode</li>
+<li>Read lyrics the server provides</li>
+</ul>
+<p>What the server supports changes what you see. If a server doesn&#x27;t offer the lyrics extension, for example, the app uses an external lyrics provider or shows no lyrics.</p>
+<h2 id="jellyfin-servers">Jellyfin servers</h2>
+<p>Adding a Jellyfin account lets you use the same server the Jellyfin way.</p>
+<ul>
+<li><strong>Quick Connect</strong> — connect by approving a code on a device that&#x27;s already signed in, without typing a password.</li>
+<li><strong>Playback method</strong> — choose Automatic, Direct Play, Universal Transcoding, HLS, Original File, or OpenSubsonic.</li>
+<li><strong>Playback details</strong> — see how a track is being delivered and what codec actually arrives.</li>
+</ul>
+<p>Jellyfin authentication is optional and sits on top of the OpenSubsonic connection. Without a Jellyfin account, you can still use the server through OpenSubsonic.</p>
+<h2 id="whats-worth-preparing-on-the-server">What&#x27;s worth preparing on the server</h2>
+<div class="table-wrap"><table><thead><tr><th scope="col">Item</th><th scope="col">Why it matters</th></tr></thead><tbody><tr><td>An HTTPS address with a valid certificate</td><td>Keeps your username and password encrypted in transit.</td></tr><tr><td>Library access for the account you use</td><td>Otherwise songs and playlists may not appear.</td></tr><tr><td>The server&#x27;s transcoding settings</td><td>They affect quality, data use, and playback compatibility.</td></tr><tr><td>OpenSubsonic extensions</td><td>Improve lyrics, pronunciation, and some metadata.</td></tr></tbody></table></div>
+<h2 id="configurations-that-arent-supported">Configurations that aren&#x27;t supported</h2>
+<ul>
+<li>Accounts on streaming services that provide the music themselves (Apple Music, Spotify, and so on)</li>
+<li>A plain file or web server that doesn&#x27;t offer the Subsonic API</li>
+<li>A Luma-specific server — the app doesn&#x27;t ship a server program</li>
+</ul>
+<h2 id="before-you-connect">Before you connect</h2>
+<p>With an address and account ready, follow <a href="../en/add-a-server.html">Add a server to Luma Music</a>. To connect to Jellyfin without a password, see <a href="../en/quick-connect.html">Sign in with Quick Connect</a>.</p>
+<h2 id="learn-more">Learn more</h2>
+<ul>
+<li><a href="../en/add-a-server.html">Add a server to Luma Music</a></li>
+<li><a href="../en/change-server-settings.html">Manage multiple servers and accounts</a></li>
+<li><a href="../en/cant-connect-to-server.html">If you can&#x27;t connect to your server</a></li>
+</ul>
+    <section class="related" aria-labelledby="related-h"><h2 id="related-h">Related articles</h2><ul><li><a href="../en/add-a-server.html">Add a server to Luma Music</a></li><li><a href="../en/quick-connect.html">Sign in with Quick Connect</a></li><li><a href="../en/cant-connect-to-server.html">If you can&#x27;t connect to your server</a></li></ul></section>
+    <section class="feedback" aria-labelledby="fb-h">
+      <h2 id="fb-h">Report a problem</h2>
+      <p>Tell us if a page doesn&#x27;t match what you see or doesn&#x27;t solve the problem.</p>
+      <p><a class="btn" href="https://github.com/GimGyumin/Luma-Music/issues/new/choose">Report a problem</a></p>
+    </section>
+    <nav class="pager" aria-label="Previous / Next"><a class="prev" rel="prev" href="../en/set-up-luma-music.html"><span>Previous</span>Set up Luma Music on iPhone or iPad</a><a class="next" rel="next" href="../en/add-a-server.html"><span>Next</span>Add a server to Luma Music</a></nav>
+    <p class="doc-id">Document ID: SU-2001 · <a href="https://github.com/GimGyumin/Luma-Music/blob/main/docs/support/en/supported-servers.md">Markdown</a></p>
+  </article>
+  <aside class="rail">
+    <nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="lvl2"><a href="#the-base-opensubsonic-and-subsonic">The base: OpenSubsonic and Subsonic</a></li><li class="lvl2"><a href="#jellyfin-servers">Jellyfin servers</a></li><li class="lvl2"><a href="#whats-worth-preparing-on-the-server">What&#x27;s worth preparing on the server</a></li><li class="lvl2"><a href="#configurations-that-arent-supported">Configurations that aren&#x27;t supported</a></li><li class="lvl2"><a href="#before-you-connect">Before you connect</a></li><li class="lvl2"><a href="#learn-more">Learn more</a></li></ul></nav>
+    <nav class="rail-lang" aria-label="Language">
+      <a href="../ko/supported-servers.html" hreflang="ko" lang="ko">한국어</a>
+    </nav>
+  </aside>
+</div>
+</main>
+<footer class="site-footer">
+  <div class="bar">
+    <p>Luma Music is an independent open-source project, not affiliated with Apple. Apple, iPhone, iPad, AirPlay, and Siri are trademarks of Apple Inc.</p>
+    <p class="links">
+      <a href="https://github.com/GimGyumin/Luma-Music/issues/new/choose">Report a problem</a>
+      <a href="https://github.com/GimGyumin/Luma-Music">GitHub</a>
+    </p>
+  </div>
+</footer>
+</body>
+</html>

@@ -39,4 +39,4 @@ Siri, 단축어, Spotlight에서 Luma의 음악을 찾아 열고 재생합니다
 
 - [Luma 위젯 사용 방법](widgets.md) — 홈 화면 위젯
 - [개인정보 보호에 관하여](privacy.md) — Spotlight와 Siri로 전달되는 정보
-- [문제 해결](../../support/ko/troubleshooting.md) — 검색 결과가 비어 있을 때
+- [검색](../../support/ko/search.md) — 검색 결과가 비어 있을 때

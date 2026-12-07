@@ -45,4 +45,4 @@ Show lyrics in time with playback, with word-level highlighting and optional tra
 
 - [Lyrics, translation, and pronunciation](../../support/en/lyrics.md) — the full lyrics guide
 - [About privacy](privacy.md) — what translation and lyric lookups send
-- [Troubleshooting](../../support/en/troubleshooting.md) — when lyrics arrive late
+- [Lyrics problems](../../support/en/lyrics-problems.md) — when lyrics arrive late

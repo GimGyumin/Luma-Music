@@ -25,6 +25,6 @@
 
 ## 더 알아보기
 
-- [재생과 노래 전환](../../support/ko/playback.md) — 갭리스 재생과 크로스페이드
+- [음악 재생](../../support/ko/play-music.md) — 갭리스 재생과 크로스페이드
 - [무손실 오디오에 관하여](lossless-audio.md) — 음질 설정
 - [음질과 Dolby Atmos](../../support/ko/audio-quality.md) — 공간 음향 재생

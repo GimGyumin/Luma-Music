@@ -32,6 +32,6 @@ Look back at what you listened to, with monthly and yearly recaps that lead into
 
 ## See also
 
-- [Library and artwork](../../support/en/library-artwork.md) — Listen Again and personalized mixes
+- [Library and artwork](../../support/en/use-your-library.md) — Listen Again and personalized mixes
 - [About privacy](privacy.md) — where listening history is stored
 - [About personalized recommendations](playlist-recommendations.md) — the rule behind Listen Again

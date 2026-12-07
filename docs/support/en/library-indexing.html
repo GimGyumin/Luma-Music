@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>About library indexing — Luma Music Support</title>
+<link rel="stylesheet" href="../assets/support.css">
+<link rel="canonical" href="https://github.com/GimGyumin/Luma-Music/blob/main/docs/support/en/library-indexing.md">
+<meta name="description" content="Why the app organizes library information after you connect, how to follow progress, and how to sync again.">
+<link rel="alternate" hreflang="ko" href="../ko/library-indexing.html">
+</head>
+<body class="doc-page">
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="bar">
+    <a class="brand" href="../en/">
+      <span class="mark" aria-hidden="true">L</span>
+      <span>Luma Music Support</span>
+    </a>
+    <nav class="site-nav" aria-label="Luma Music Support">
+      <a href="../en/" aria-current="page">Support</a><a href="../en/guide/">User Guide</a><a href="../en/search.html">Search</a>
+      <a class="lang" href="../ko/" hreflang="ko" lang="ko">한국어</a>
+    </nav>
+  </div>
+</header>
+<main id="main" tabindex="-1">
+
+<div class="layout">
+  <article class="doc">
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="../en/">Support</a> <span aria-hidden="true">›</span> <span>Library</span></nav>
+    <h1>About library indexing</h1>
+    <p class="doc-meta">Updated <time datetime="2026-12-07">December 7, 2026</time> · Applies to Luma Music 1.0 (build 261116) · About</p>
+    <p>To show your server&#x27;s library quickly, Luma Music organizes library information on the device when you first connect and when the server&#x27;s library changes. The app calls this indexing.</p>
+<h2 id="why-indexing-happens">Why indexing happens</h2>
+<p>No matter how large your library is, asking the server for everything each time a screen draws makes lists slow to appear. Luma Music keeps the following information on the device:</p>
+<ul>
+<li>Basic artist, album, and song information</li>
+<li>Album covers and the colors taken from them</li>
+<li>The lists that search, Siri, and widgets use</li>
+</ul>
+<p>When it&#x27;s done, the library, search, Siri, and widgets open without waiting for the server to respond.</p>
+<h2 id="the-steps">The steps</h2>
+<p>On a first connection, or when the library syncs again, the <strong>Updating your library</strong> screen shows three steps.</p>
+<ol>
+<li><strong>Library indexing</strong> — receives the lists from the server and organizes them on the device.</li>
+<li><strong>Album covers and background colors</strong> — prepares covers and calculates the colors used in the player.</li>
+<li><strong>Syncing your library</strong> — applies the latest changes.</li>
+</ol>
+<p>Each step is marked complete as it finishes.</p>
+<h2 id="follow-progress">Follow progress</h2>
+<ul>
+<li>While it runs, the <strong>Updating your library</strong> screen shows the current step and cover progress.</li>
+<li>Closing that screen with <strong>Download Later</strong> doesn&#x27;t stop preparation.</li>
+<li>To see it again, tap the profile button at the top of Home. The account screen shows library preparation at the top.</li>
+<li>On iPhone, a Live Activity on the Lock Screen and in the Dynamic Island also shows progress.</li>
+</ul>
+<h2 id="how-long-it-takes">How long it takes</h2>
+<p>Time depends on the size of your library, how fast the server responds, the network, and the device. Libraries with many songs and large covers take longer. The app doesn&#x27;t promise a finish time; it reports progress and the current step.</p>
+<h2 id="what-you-can-do-while-it-runs">What you can do while it runs</h2>
+<p>You can browse and play from lists already received before indexing finishes. These become complete only after preparation ends:</p>
+<ul>
+<li>Full search results</li>
+<li>Library search from Siri and Shortcuts</li>
+<li>Recent items in widgets</li>
+</ul>
+<h2 id="sync-again">Sync again</h2>
+<p>If you added music to the server and the app doesn&#x27;t show it:</p>
+<ol>
+<li>Open <strong>Account</strong> from the profile button.</li>
+<li>Tap <strong>Sync Library Data</strong>.</li>
+<li>To rebuild everything, use <strong>Quick Scan</strong>.</li>
+</ol>
+<div class="table-wrap"><table><thead><tr><th scope="col">Item</th><th scope="col">What it does</th></tr></thead><tbody><tr><td>Sync Library Data</td><td>Fetches the server&#x27;s current lists and updates the device.</td></tr><tr><td>Quick Scan</td><td>Checks quickly for changes.</td></tr></tbody></table></div>
+<p>If you rescanned the library on the server itself, the app picks up the change on the next launch or sync.</p>
+<h2 id="if-indexing-doesnt-finish">If indexing doesn&#x27;t finish</h2>
+<p>The app asks iOS to continue preparation in the background when you close it, but iOS doesn&#x27;t always grant background time. Reopening the app continues the remaining work. If progress hasn&#x27;t moved for a long time, see <a href="../en/library-missing-or-stuck.html">If music is missing or your library won&#x27;t finish updating</a>.</p>
+<h2 id="learn-more">Learn more</h2>
+<ul>
+<li><a href="../en/background-tasks-and-battery.html">Understand background tasks and battery use</a></li>
+<li><a href="../en/storage-and-cache.html">Manage storage and cache</a></li>
+<li><a href="../en/library-missing-or-stuck.html">If music is missing or your library won&#x27;t finish updating</a></li>
+</ul>
+    <section class="related" aria-labelledby="related-h"><h2 id="related-h">Related articles</h2><ul><li><a href="../en/use-your-library.html">Use your music library</a></li><li><a href="../en/background-tasks-and-battery.html">Understand background tasks and battery use</a></li><li><a href="../en/library-missing-or-stuck.html">If music is missing or your library won&#x27;t finish updating</a></li></ul></section>
+    <section class="feedback" aria-labelledby="fb-h">
+      <h2 id="fb-h">Report a problem</h2>
+      <p>Tell us if a page doesn&#x27;t match what you see or doesn&#x27;t solve the problem.</p>
+      <p><a class="btn" href="https://github.com/GimGyumin/Luma-Music/issues/new/choose">Report a problem</a></p>
+    </section>
+    <nav class="pager" aria-label="Previous / Next"><a class="prev" rel="prev" href="../en/use-your-library.html"><span>Previous</span>Use your music library</a><a class="next" rel="next" href="../en/search.html"><span>Next</span>Search for songs, albums, and artists</a></nav>
+    <p class="doc-id">Document ID: SU-3002 · <a href="https://github.com/GimGyumin/Luma-Music/blob/main/docs/support/en/library-indexing.md">Markdown</a></p>
+  </article>
+  <aside class="rail">
+    <nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="lvl2"><a href="#why-indexing-happens">Why indexing happens</a></li><li class="lvl2"><a href="#the-steps">The steps</a></li><li class="lvl2"><a href="#follow-progress">Follow progress</a></li><li class="lvl2"><a href="#how-long-it-takes">How long it takes</a></li><li class="lvl2"><a href="#what-you-can-do-while-it-runs">What you can do while it runs</a></li><li class="lvl2"><a href="#sync-again">Sync again</a></li><li class="lvl2"><a href="#if-indexing-doesnt-finish">If indexing doesn&#x27;t finish</a></li><li class="lvl2"><a href="#learn-more">Learn more</a></li></ul></nav>
+    <nav class="rail-lang" aria-label="Language">
+      <a href="../ko/library-indexing.html" hreflang="ko" lang="ko">한국어</a>
+    </nav>
+  </aside>
+</div>
+</main>
+<footer class="site-footer">
+  <div class="bar">
+    <p>Luma Music is an independent open-source project, not affiliated with Apple. Apple, iPhone, iPad, AirPlay, and Siri are trademarks of Apple Inc.</p>
+    <p class="links">
+      <a href="https://github.com/GimGyumin/Luma-Music/issues/new/choose">Report a problem</a>
+      <a href="https://github.com/GimGyumin/Luma-Music">GitHub</a>
+    </p>
+  </div>
+</footer>
+</body>
+</html>

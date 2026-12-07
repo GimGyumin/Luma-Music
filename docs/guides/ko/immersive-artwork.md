@@ -26,6 +26,6 @@
 
 ## 더 알아보기
 
-- [보관함과 아트워크](../../support/ko/library-artwork.md) — 아트워크와 재생 화면 전체 안내
+- [보관함과 아트워크](../../support/ko/use-your-library.md) — 아트워크와 재생 화면 전체 안내
 - [개인정보 보호에 관하여](privacy.md) — Apple Music 조회로 전송되는 정보
-- [문제 해결](../../support/ko/troubleshooting.md) — 커버가 늦게 뜰 때
+- [앨범 사진](../../support/ko/artwork-problems.md) — 커버가 늦게 뜰 때

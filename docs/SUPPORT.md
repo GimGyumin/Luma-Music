@@ -10,14 +10,16 @@ The [support center](support/README.md) has a full article for each part of the 
 
 | Topic | Article |
 | :--- | :--- |
-| Install and first setup | [Getting started](support/en/getting-started.md) · [Install and update](support/en/install.md) |
-| Server connection | [Server connection and compatibility](support/en/servers.md) |
-| Sound | [Audio quality and Dolby Atmos](support/en/audio-quality.md) · [Playback and song transitions](support/en/playback.md) |
-| Lyrics | [Lyrics, translation, and pronunciation](support/en/lyrics.md) |
-| Storage | [Downloads and cache](support/en/downloads.md) |
-| Library and system | [Library and artwork](support/en/library-artwork.md) · [Siri, Shortcuts, widgets, and Spotlight](support/en/siri-widgets.md) |
-| When something breaks | [Troubleshooting](support/en/troubleshooting.md) |
-| Data and access | [Privacy and data](support/en/privacy.md) · [Accessibility](support/en/accessibility.md) |
+| Install and first setup | [Set up Luma Music](support/en/set-up-luma-music.md) · [Install and update](support/en/install-and-update.md) |
+| Server connection | [About supported servers](support/en/supported-servers.md) · [Add a server](support/en/add-a-server.md) · [Quick Connect](support/en/quick-connect.md) |
+| Sound | [Audio quality](support/en/audio-quality.md) · [Lossless audio](support/en/lossless-audio.md) · [Dolby Atmos](support/en/dolby-atmos.md) |
+| Playback | [Play music](support/en/play-music.md) · [Gapless](support/en/gapless.md) · [Crossfade](support/en/crossfade.md) · [AirPlay](support/en/airplay.md) |
+| Lyrics | [Lyrics](support/en/lyrics.md) · [Translation and pronunciation](support/en/lyrics-translation.md) |
+| Storage | [Downloads](support/en/downloads.md) · [Storage and cache](support/en/storage-and-cache.md) |
+| Library and system | [Your library](support/en/use-your-library.md) · [Siri and Shortcuts](support/en/siri-and-shortcuts.md) · [Widgets](support/en/widgets.md) |
+| When something breaks | [Report a problem](support/en/report-a-problem.md) · [Sign-in](support/en/cant-sign-in.md) · [Playback](support/en/playback-problems.md) |
+| Data and access | [Privacy](support/en/privacy.md) · [Accessibility](support/en/accessibility-in-luma-music.md) |
+| Learn in order | [User guide](support/en/guide/README.md) |
 
 한국어: [지원 센터](support/README.md)에서 모든 문서를 볼 수 있습니다.
 
@@ -49,7 +51,7 @@ Include the steps to reproduce the problem, your Luma build, device and OS versi
 
 **Before posting:** Remove passwords, tokens, private server URLs, account identifiers, and other sensitive information from screenshots and logs. Custom diagnostics exclude song titles, lyrics, account details, server addresses, and credentials, but diagnostics are never attached automatically.
 
-[GitHub Discussions](https://github.com/GimGyumin/Luma-Music/discussions) &nbsp; · &nbsp; [Open an issue](https://github.com/GimGyumin/Luma-Music/issues/new/choose) &nbsp; · &nbsp; [Troubleshooting](support/en/troubleshooting.md)
+[GitHub Discussions](https://github.com/GimGyumin/Luma-Music/discussions) &nbsp; · &nbsp; [Open an issue](https://github.com/GimGyumin/Luma-Music/issues/new/choose) &nbsp; · &nbsp; [Report a problem](support/en/report-a-problem.md)
 
 ---
 

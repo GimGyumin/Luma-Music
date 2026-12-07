@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Luma Music 및 개인정보 보호 — Luma Music 지원</title>
+<link rel="stylesheet" href="../assets/support.css">
+<link rel="canonical" href="https://github.com/GimGyumin/Luma-Music/blob/main/docs/support/ko/privacy.md">
+<meta name="description" content="계정 정보가 어디에 저장되는지, 어떤 데이터가 기기 밖으로 나가는지, 사용자가 데이터를 관리하는 방법입니다.">
+<link rel="alternate" hreflang="en" href="../en/privacy.html">
+</head>
+<body class="doc-page">
+<a class="skip" href="#main">본문으로 건너뛰기</a>
+<header class="site-header">
+  <div class="bar">
+    <a class="brand" href="../ko/">
+      <span class="mark" aria-hidden="true">L</span>
+      <span>Luma Music 지원</span>
+    </a>
+    <nav class="site-nav" aria-label="Luma Music 지원">
+      <a href="../ko/" aria-current="page">지원</a><a href="../ko/guide/">사용자 설명서</a><a href="../ko/search.html">검색</a>
+      <a class="lang" href="../en/" hreflang="en" lang="en">English</a>
+    </nav>
+  </div>
+</header>
+<main id="main" tabindex="-1">
+
+<div class="layout">
+  <article class="doc">
+    <nav class="crumbs" aria-label="위치"><a href="../ko/">지원</a> <span aria-hidden="true">›</span> <span>개인정보 보호 및 외부 서비스</span></nav>
+    <h1>Luma Music 및 개인정보 보호</h1>
+    <p class="doc-meta">업데이트 <time datetime="2026-12-07">2026년 12월 7일</time> · 적용 대상 Luma Music 1.0 (빌드 261116) · 기능 설명</p>
+    <p>Luma Music은 사용자의 음악 서버에 연결하는 앱입니다. 앱을 운영하는 쪽에 계정을 만들지 않으며, 보관함과 계정은 사용자의 서버에 있습니다. 이 문서는 앱이 기기에 무엇을 저장하고, 어떤 정보를 어디로 보내는지 설명합니다.</p>
+<h2 id="기기에-저장되는-정보">기기에 저장되는 정보</h2>
+<div class="table-wrap"><table><thead><tr><th scope="col">정보</th><th scope="col">저장 위치</th></tr></thead><tbody><tr><td>서버 주소, 표시 이름, 사용자 이름</td><td>앱의 로컬 데이터베이스</td></tr><tr><td>서버 암호, Jellyfin 토큰, 사용자 지정 헤더</td><td>기기의 Keychain</td></tr><tr><td>ListenBrainz 사용자 이름과 토큰</td><td>Keychain</td></tr><tr><td>OpenAI API 키(사용하는 경우)</td><td>Keychain</td></tr><tr><td>보관함 정보, 즐겨찾기, 재생목록 메타데이터</td><td>앱의 로컬 데이터베이스</td></tr><tr><td>다운로드한 음악, 캐시, 커버</td><td>앱의 문서 및 캐시 폴더</td></tr><tr><td>재생 기록, 재생 대기 목록, 검색 기록</td><td>앱의 로컬 데이터베이스</td></tr></tbody></table></div>
+<p>이 데이터는 기기에만 저장되며 iCloud나 다른 기기와 동기화되지 않습니다. 앱에 iCloud 동기화 기능은 켜져 있지 않습니다.</p>
+<h2 id="기기-밖으로-나가는-정보">기기 밖으로 나가는 정보</h2>
+<p>앱은 다음 경우에만 외부와 통신합니다.</p>
+<ul>
+<li><strong>사용자의 음악 서버</strong> — 보관함 조회, 스트리밍, 다운로드, 즐겨찾기와 재생 기록 동기화. 서버 주소와 인증 정보가 사용됩니다.</li>
+<li><strong>LRCLIB</strong> — 가사 출처가 외부를 허용할 때 곡 제목, 아티스트, 앨범, 길이를 보내 가사를 찾습니다.</li>
+<li><strong>MusicBrainz, Wikipedia, Spotify</strong> — &#x27;앨범 및 아티스트 정보 보강&#x27;이 켜져 있을 때 앨범·아티스트 설명과 링크를 가져옵니다.</li>
+<li><strong>ListenBrainz</strong> — 연결하고 전송을 켰을 때 재생 기록을 보냅니다.</li>
+<li><strong>OpenAI</strong> — 번역 엔진을 OpenAI로 골랐을 때 가사 텍스트를 번역합니다. 앱 안내에 따르면 OpenAI는 입력을 최대 30일 동안 보관할 수 있습니다.</li>
+<li><strong>Apple Translation</strong> — 지원되는 번역은 기기에서 처리됩니다.</li>
+<li><strong>GitHub</strong> — 앱 안 도움말(가이드) 문서를 저장소에서 불러옵니다. 마지막으로 저장된 문서는 오프라인에서도 열립니다.</li>
+<li><strong>Firebase</strong> — &#x27;진단 공유&#x27;를 직접 켰을 때만 성능·충돌 진단을 보냅니다.</li>
+</ul>
+<p>각 기능은 설정에서 끌 수 있습니다. 사용하지 않는 외부 서비스는 연결을 해제하십시오.</p>
+<h2 id="진단-데이터">진단 데이터</h2>
+<ul>
+<li><strong>진단 공유</strong>는 기본으로 꺼져 있습니다.</li>
+<li>켜면 성능과 충돌 정보를 Firebase로 보냅니다. 앱 안내에 따르면 곡 제목, 가사, 계정 정보, 서버 주소는 사용자 지정 보고서에서 제외됩니다.</li>
+<li>끄면 새 사용자 지정 추적은 즉시 중단되지만, 이미 대기 중인 충돌 데이터는 전송될 수 있습니다.</li>
+<li>문제 신고 시 진단 로그나 서버 주소는 자동으로 첨부되지 않습니다.</li>
+</ul>
+<h2 id="앱-밖으로-알려지지-않는-것">앱 밖으로 알려지지 않는 것</h2>
+<p>Luma Music은 광고를 표시하지 않고, 사용자를 추적하지 않습니다. 앱의 개인정보 보호 매니페스트에는 추적 없음이 선언되어 있습니다.</p>
+<h2 id="데이터-관리하기">데이터 관리하기</h2>
+<ul>
+<li><strong>다운로드와 캐시 지우기</strong> — 설정 → 저장 공간</li>
+<li><strong>가사·번역 캐시 지우기</strong> — 설정 → 저장 공간의 해당 항목</li>
+<li><strong>검색 기록 지우기</strong> — 검색 화면</li>
+<li><strong>ListenBrainz 연결 해제</strong> — 설정 → 계정 → ListenBrainz</li>
+<li><strong>로그아웃</strong> — 계정 화면. 저장된 서버 계정, 다운로드, 캐시, 고정 항목, 검색 기록이 기기에서 지워집니다.</li>
+</ul>
+<p>서버의 보관함과 계정 데이터는 서버에서 관리합니다. 앱은 서버의 음악을 삭제하지 않습니다.</p>
+<h2 id="앱이-제공하지-않는-것">앱이 제공하지 않는 것</h2>
+<ul>
+<li>Luma Music 계정, 클라우드 저장소, 동기화 서비스</li>
+<li>사용자 데이터 판매나 광고 목적의 공유</li>
+</ul>
+<h2 id="법적-문서에-관하여">법적 문서에 관하여</h2>
+<p>이 문서는 앱의 실제 동작을 설명하는 지원 문서입니다. 개인정보 처리방침이나 이용약관 같은 법적 문서가 아닙니다. 배포 방식이 바뀌거나 데이터 처리 범위가 달라지면 별도의 법적 검토가 필요합니다.</p>
+<h2 id="더-알아보기">더 알아보기</h2>
+<ul>
+<li><a href="../ko/external-services.html">외부 서비스와 메타데이터 보강 관리하기</a></li>
+<li><a href="../ko/listenbrainz.html">ListenBrainz 연결하기</a></li>
+<li><a href="../ko/change-server-settings.html">서버 설정 변경 및 로그아웃하기</a></li>
+</ul>
+    <section class="related" aria-labelledby="related-h"><h2 id="related-h">관련 문서</h2><ul><li><a href="../ko/external-services.html">외부 서비스와 메타데이터 보강 관리하기</a></li><li><a href="../ko/listenbrainz.html">ListenBrainz 연결하기</a></li><li><a href="../ko/change-server-settings.html">서버 설정 변경 및 로그아웃하기</a></li></ul></section>
+    <section class="feedback" aria-labelledby="fb-h">
+      <h2 id="fb-h">문제 신고</h2>
+      <p>문서가 실제 화면과 다르거나 문제가 해결되지 않으면 알려 주십시오.</p>
+      <p><a class="btn" href="https://github.com/GimGyumin/Luma-Music/issues/new/choose">문제 신고</a></p>
+    </section>
+    <nav class="pager" aria-label="이전 / 다음"><a class="prev" rel="prev" href="../ko/background-tasks-and-battery.html"><span>이전</span>백그라운드 작업과 배터리 사용량 이해하기</a><a class="next" rel="next" href="../ko/listenbrainz.html"><span>다음</span>ListenBrainz 연결하기</a></nav>
+    <p class="doc-id">문서 ID: SU-9001 · <a href="https://github.com/GimGyumin/Luma-Music/blob/main/docs/support/ko/privacy.md">Markdown</a></p>
+  </article>
+  <aside class="rail">
+    <nav class="toc" aria-label="이 페이지의 내용"><h2>이 페이지의 내용</h2><ul><li class="lvl2"><a href="#기기에-저장되는-정보">기기에 저장되는 정보</a></li><li class="lvl2"><a href="#기기-밖으로-나가는-정보">기기 밖으로 나가는 정보</a></li><li class="lvl2"><a href="#진단-데이터">진단 데이터</a></li><li class="lvl2"><a href="#앱-밖으로-알려지지-않는-것">앱 밖으로 알려지지 않는 것</a></li><li class="lvl2"><a href="#데이터-관리하기">데이터 관리하기</a></li><li class="lvl2"><a href="#앱이-제공하지-않는-것">앱이 제공하지 않는 것</a></li><li class="lvl2"><a href="#법적-문서에-관하여">법적 문서에 관하여</a></li><li class="lvl2"><a href="#더-알아보기">더 알아보기</a></li></ul></nav>
+    <nav class="rail-lang" aria-label="언어">
+      <a href="../en/privacy.html" hreflang="en" lang="en">English</a>
+    </nav>
+  </aside>
+</div>
+</main>
+<footer class="site-footer">
+  <div class="bar">
+    <p>Luma Music은 Apple과 무관한 독립 오픈소스 프로젝트입니다. Apple, iPhone, iPad, AirPlay, Siri는 Apple Inc.의 상표입니다.</p>
+    <p class="links">
+      <a href="https://github.com/GimGyumin/Luma-Music/issues/new/choose">문제 신고</a>
+      <a href="https://github.com/GimGyumin/Luma-Music">GitHub</a>
+    </p>
+  </div>
+</footer>
+</body>
+</html>

@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>8. 가사 — Luma Music 지원</title>
+<link rel="stylesheet" href="../../assets/support.css">
+<link rel="canonical" href="https://github.com/GimGyumin/Luma-Music/blob/main/docs/support/ko/guide/08-lyrics.md">
+<meta name="description" content="가사 출처와 동기 표시, 번역 엔진, 발음, 글자 크기를 설명합니다.">
+<link rel="alternate" hreflang="en" href="../../en/guide/08-lyrics.html">
+</head>
+<body class="doc-page">
+<a class="skip" href="#main">본문으로 건너뛰기</a>
+<header class="site-header">
+  <div class="bar">
+    <a class="brand" href="../../ko/">
+      <span class="mark" aria-hidden="true">L</span>
+      <span>Luma Music 지원</span>
+    </a>
+    <nav class="site-nav" aria-label="Luma Music 지원">
+      <a href="../../ko/">지원</a><a href="../../ko/guide/" aria-current="page">사용자 설명서</a><a href="../../ko/search.html">검색</a>
+      <a class="lang" href="../../en/" hreflang="en" lang="en">English</a>
+    </nav>
+  </div>
+</header>
+<main id="main" tabindex="-1">
+
+<div class="layout">
+  <article class="doc">
+    <nav class="crumbs" aria-label="위치"><a href="../../ko/guide/">사용자 설명서</a> <span aria-hidden="true">›</span> <span>사용자 설명서</span></nav>
+    <h1>8. 가사</h1>
+    <p class="doc-meta">업데이트 <time datetime="2026-12-07">2026년 12월 7일</time> · 적용 대상 Luma Music 1.0 (빌드 261116) · 참고</p>
+    <p>가사는 지금 재생 중 화면의 가사 버튼으로 엽니다. 서버의 가사 데이터가 좋을수록 표시도 정확해집니다.</p>
+<h2 id="가사-출처">가사 출처</h2>
+<p><strong>설정 → 화면 및 가사 → 가사 및 번역 → 가사 출처</strong>에서 정합니다.</p>
+<ul>
+<li><strong>서버만</strong> — 서버 가사만 사용합니다.</li>
+<li><strong>외부(LRCLIB)</strong> — 항상 외부에서 찾습니다.</li>
+<li><strong>서버 우선, 이후 외부</strong> — 서버 가사를 먼저 쓰고, 없거나 약하면 외부에서 보완합니다. 기본값입니다.</li>
+</ul>
+<p>외부 검색에는 곡 제목, 아티스트, 앨범, 길이가 사용됩니다.</p>
+<h2 id="동기-가사">동기 가사</h2>
+<p>타이밍 정보가 있으면 현재 줄이 강조됩니다. 서버가 단어 단위 타이밍을 주면 단어별로 표시됩니다. 타이밍이 없으면 전체 가사가 함께 표시됩니다.</p>
+<p>단어 타이밍과 발음은 서버가 제공하는 데이터에만 의존하며, 앱이 임의로 만들지 않습니다.</p>
+<h2 id="번역">번역</h2>
+<p><strong>가사 및 번역</strong>에서 번역을 켭니다.</p>
+<ul>
+<li><strong>Apple Translation</strong> — 기기에서 번역합니다.</li>
+<li><strong>OpenAI Translation</strong> — 사용자의 API 키로 번역하며, 가사가 OpenAI로 전송됩니다. 앱 안내에 따르면 입력이 최대 30일 보관될 수 있습니다.</li>
+</ul>
+<p>번역 언어와 방식을 고를 수 있고, 자동 번역을 켜면 곡을 열 때 바로 번역합니다.</p>
+<h2 id="발음">발음</h2>
+<p>서버가 발음 정보(예: 후리가나)를 제공하면 원문과 함께 표시됩니다. 발음이 없으면 번역만 표시됩니다.</p>
+<h2 id="글자-크기">글자 크기</h2>
+<p><strong>가사 글자 크기</strong>에서 가사와 발음 중 큰 글자로 볼 대상을 고릅니다.</p>
+<h2 id="오프라인">오프라인</h2>
+<p>이미 본 가사와 번역은 기기에 캐시되어 오프라인에서도 표시됩니다. 캐시에 없는 곡은 가사를 불러오지 못할 수 있습니다.</p>
+<h2 id="더-알아보기">더 알아보기</h2>
+<ul>
+<li><a href="../../ko/lyrics.html">가사 보기</a></li>
+<li><a href="../../ko/lyrics-translation.html">가사 번역 및 발음 보기</a></li>
+<li><a href="../../ko/privacy.html">Luma Music 및 개인정보 보호</a></li>
+</ul>
+    <section class="related" aria-labelledby="related-h"><h2 id="related-h">관련 문서</h2><ul><li><a href="../../ko/lyrics.html">가사 보기</a></li><li><a href="../../ko/lyrics-translation.html">가사 번역 및 발음 보기</a></li><li><a href="../../ko/privacy.html">Luma Music 및 개인정보 보호</a></li></ul></section>
+    <section class="feedback" aria-labelledby="fb-h">
+      <h2 id="fb-h">문제 신고</h2>
+      <p>문서가 실제 화면과 다르거나 문제가 해결되지 않으면 알려 주십시오.</p>
+      <p><a class="btn" href="https://github.com/GimGyumin/Luma-Music/issues/new/choose">문제 신고</a></p>
+    </section>
+    <nav class="pager" aria-label="이전 / 다음"><a class="prev" rel="prev" href="../../ko/guide/07-downloads.html"><span>이전</span>7. 다운로드 및 오프라인 사용</a><a class="next" rel="next" href="../../ko/guide/09-advanced.html"><span>다음</span>9. 고급 기능</a></nav>
+    <p class="doc-id">문서 ID: MAN-08 · <a href="https://github.com/GimGyumin/Luma-Music/blob/main/docs/support/ko/guide/08-lyrics.md">Markdown</a></p>
+  </article>
+  <aside class="rail">
+    <nav class="toc" aria-label="이 페이지의 내용"><h2>이 페이지의 내용</h2><ul><li class="lvl2"><a href="#가사-출처">가사 출처</a></li><li class="lvl2"><a href="#동기-가사">동기 가사</a></li><li class="lvl2"><a href="#번역">번역</a></li><li class="lvl2"><a href="#발음">발음</a></li><li class="lvl2"><a href="#글자-크기">글자 크기</a></li><li class="lvl2"><a href="#오프라인">오프라인</a></li><li class="lvl2"><a href="#더-알아보기">더 알아보기</a></li></ul></nav>
+    <nav class="rail-lang" aria-label="언어">
+      <a href="../../en/guide/08-lyrics.html" hreflang="en" lang="en">English</a>
+    </nav>
+  </aside>
+</div>
+</main>
+<footer class="site-footer">
+  <div class="bar">
+    <p>Luma Music은 Apple과 무관한 독립 오픈소스 프로젝트입니다. Apple, iPhone, iPad, AirPlay, Siri는 Apple Inc.의 상표입니다.</p>
+    <p class="links">
+      <a href="https://github.com/GimGyumin/Luma-Music/issues/new/choose">문제 신고</a>
+      <a href="https://github.com/GimGyumin/Luma-Music">GitHub</a>
+    </p>
+  </div>
+</footer>
+</body>
+</html>

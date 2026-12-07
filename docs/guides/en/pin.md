@@ -27,5 +27,5 @@ Keep the albums, playlists, songs, and artists you reach for at the top of Home.
 ## See also
 
 - [Using Luma widgets](widgets.md) — Home Screen and Lock Screen widgets
-- [Library and artwork](../../support/en/library-artwork.md) — organizing the library
+- [Library and artwork](../../support/en/use-your-library.md) — organizing the library
 - [About personalized recommendations](playlist-recommendations.md) — mixes and Listen Again

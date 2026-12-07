@@ -1,75 +1,73 @@
-# Lyrics, translation, and pronunciation
-
-Load lyrics from your server or an external source, follow them word by word, and read translation and pronunciation alongside.
-
-## How lyrics appear
-
-- **Line sync**: the current LRC line is emphasized.
-- **Word-level highlight**: LRC or TTML with word timing fills in as the words are sung.
-- **OpenSubsonic lyrics v2**: translations and pronunciation supplied by the server are used as provided.
-- **Auto-scroll**: keeps the current line centered. Scrolling yourself pauses it.
-- **Seeking**: jumps straight to the line at the new position.
-
-## Choose a lyrics source
-
-1. Open Settings → Display & Lyrics → Lyrics & Translation.
-2. Choose a source.
-
-| Setting | Behavior |
-| :--- | :--- |
-| Server only | uses only server lyrics |
-| External (LRCLIB) | always fetches from LRCLIB, preferring synced lyrics |
-| Server first, then external | uses LRCLIB when the server has none or only unsynced lyrics |
-
-> **Note**: External lyrics send the song title and artist to LRCLIB. Choose Server only to stop that request.
-
-## Translation
-
-1. Turn on Translate Lyrics.
-2. Choose a translation engine.
-
-### Apple Translation
-
-- Supported languages are translated on device.
-- You can choose a strategy: Automatic, High quality preferred, Faster translation, or Standard.
-- With iOS 26 or later and Apple Intelligence, you can save an Apple Intelligence prompt to set the style. A prompt uses the on-device model instead of the translation strategy.
-
-### OpenAI
-
-- Enter an API key; it is stored in the Keychain.
-- Lyric text is sent to OpenAI, which may retain inputs for up to 30 days.
-
-### Both
-
-- Translation languages: Korean, English, Japanese, Chinese, Spanish, French.
-- Auto-Translate on Load translates as soon as lyrics open.
-- Translations are cached on the device and can be cleared in Lyrics & Translation.
-
-## Pronunciation
-
-Show English lyrics with Korean pronunciation.
-
-1. Set Lyrics Text Size to Pronunciation.
-2. Read pronunciation under the words in the player.
-
-- Supported words come from the CMU pronouncing dictionary.
-- Proper nouns and abbreviations missing from the dictionary may have no pronunciation.
-
-## If lyrics do not appear
-
-1. Check that the server has lyrics.
-2. Check that the source is not fixed to Server only.
-3. If words do not highlight, the lyrics may be line-synced only.
-4. If translation does not appear, check that it is on and the engine and language are correct.
-5. Clear the translation cache and reopen.
-
-## See also
-
-- [About lyrics sync](../../guides/en/lyrics-sync.md) — the short in-app guide
-- [Playback and song transitions](playback.md) — the playhead and lyric position
-- [Privacy and data](privacy.md) — what translation and lyric lookups send
-- [Troubleshooting](troubleshooting.md) — when lyrics arrive late
-
+---
+id: SU-6001
+title: View lyrics
+category: lyrics-artwork
+type: task
+order: 1
+summary: Open lyrics in the player, choose where they come from, set the text size, and understand timed lyrics.
+keywords: [lyrics, sync, LRC, TTML, karaoke, word timing, source, LRCLIB]
+applies_to: Luma Music 1.0 (build 261116)
+os: iOS 18.6, iPadOS 18.6
+reviewed: 2026-12-07
+status: published
+popular: true
+related: [lyrics-translation, lyrics-problems, privacy]
 ---
 
-Need more help? [Discussions](https://github.com/GimGyumin/Luma-Music/discussions) · [Report an issue](https://github.com/GimGyumin/Luma-Music/issues/new/choose)
+Luma Music shows the lyrics for the song that's playing in the player. When your server provides lyrics and timing, you also get lyrics that follow the song and word-by-word display.
+
+## Open lyrics
+
+1. Play a song.
+2. Open Now Playing.
+3. Tap the **lyrics** button.
+
+Lyrics replace the queue in the same space. Tap the queue button to return.
+
+## Where lyrics come from
+
+Lyrics can come from two places:
+
+- **Server lyrics** — provided through the OpenSubsonic lyrics extension. LRC or TTML formats can include timing.
+- **External provider (LRCLIB)** — an external lyrics service used when the server has none. The app sends the title, artist, album, and duration to find a match.
+
+Choose the method in **Settings → Display & Lyrics → Lyrics & Translation → Lyrics Source**.
+
+| Option | Behaviour |
+| :--- | :--- |
+| Server only | Uses only lyrics from your server. |
+| External (LRCLIB) | Always looks up the external provider. |
+| Server first, then external | Uses server lyrics first, and looks externally when they're missing or unsynced. This is the default. |
+
+## Timed lyrics
+
+- When lyrics carry timing, the current line is highlighted as the song plays.
+- If the server provides word-level timing, words are shown individually.
+- Lyrics without timing display as a whole.
+- During instrumental sections, a dot indicator can show progress.
+
+Word timing and pronunciation depend entirely on the lyric data your server provides. The app doesn't invent timing.
+
+## Text size
+
+Choose the size of lyrics and pronunciation in **Settings → Display & Lyrics → Lyrics & Translation → Lyrics Text Size**. This helps on a large iPad screen or when you want lyrics bigger.
+
+## When there are no lyrics
+
+- If the server has none and the external provider finds no match, the lyrics button may be absent or the view may be empty.
+- If the title or artist is stored differently on your server, the external lookup can fail.
+- With the source set to **Server only**, the app doesn't look externally.
+
+The full sequence of checks is in [If lyrics don't appear or don't match](lyrics-problems.md).
+
+## Offline
+
+- Lyrics you've already viewed are cached on the device and display offline.
+- Songs that aren't cached may have no lyrics.
+- The external provider needs a network.
+
+## Learn more
+
+- [See lyric translations and pronunciation](lyrics-translation.md)
+- [If lyrics don't appear or don't match](lyrics-problems.md)
+- [Privacy and Luma Music](privacy.md)

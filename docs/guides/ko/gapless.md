@@ -25,6 +25,6 @@
 
 ## 더 알아보기
 
-- [재생과 곡 전환](../../support/ko/playback.md) — Gapless와 Crossfade의 차이
+- [음악 재생](../../support/ko/play-music.md) — Gapless와 Crossfade의 차이
 - [Crossfade에 관하여](crossfade.md) — 곡 사이를 부드럽게 잇는 방법
-- [문제 해결](../../support/ko/troubleshooting.md) — 재생이 끊길 때
+- [재생 문제](../../support/ko/playback-problems.md) — 재생이 끊길 때

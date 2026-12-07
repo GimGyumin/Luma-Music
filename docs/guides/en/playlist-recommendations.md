@@ -26,6 +26,6 @@ How the Made for You mixes and Listen Again on Home are chosen.
 
 ## See also
 
-- [Library and artwork](../../support/en/library-artwork.md) — shaping Home and the library
+- [Library and artwork](../../support/en/use-your-library.md) — shaping Home and the library
 - [About Replay](replay.md) — listening history and recaps
 - [Using Luma widgets](widgets.md) — the recommendations widget

@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Understand background tasks and battery use — Luma Music Support</title>
+<link rel="stylesheet" href="../assets/support.css">
+<link rel="canonical" href="https://github.com/GimGyumin/Luma-Music/blob/main/docs/support/en/background-tasks-and-battery.md">
+<meta name="description" content="What the app does in the background, why battery use and heat can rise after setup, and how to reduce them.">
+<link rel="alternate" hreflang="ko" href="../ko/background-tasks-and-battery.html">
+</head>
+<body class="doc-page">
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="bar">
+    <a class="brand" href="../en/">
+      <span class="mark" aria-hidden="true">L</span>
+      <span>Luma Music Support</span>
+    </a>
+    <nav class="site-nav" aria-label="Luma Music Support">
+      <a href="../en/" aria-current="page">Support</a><a href="../en/guide/">User Guide</a><a href="../en/search.html">Search</a>
+      <a class="lang" href="../ko/" hreflang="ko" lang="ko">한국어</a>
+    </nav>
+  </div>
+</header>
+<main id="main" tabindex="-1">
+
+<div class="layout">
+  <article class="doc">
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="../en/">Support</a> <span aria-hidden="true">›</span> <span>Battery and performance</span></nav>
+    <h1>Understand background tasks and battery use</h1>
+    <p class="doc-meta">Updated <time datetime="2026-12-07">December 7, 2026</time> · Applies to Luma Music 1.0 (build 261116) · About</p>
+    <p>Beyond playback, Luma Music does quiet work on the device: organizing the library, preparing covers, and maintaining the cache. That work uses battery and data, and it can be noticeable after you first connect.</p>
+<h2 id="what-happens-in-the-background">What happens in the background</h2>
+<ul>
+<li><strong>Library indexing</strong> — organizes the lists received from the server on the device.</li>
+<li><strong>Covers and colors</strong> — downloads and stores album covers, and calculates the colors used in the player.</li>
+<li><strong>Cache maintenance</strong> — trims the cache when it exceeds its limit.</li>
+<li><strong>Downloads</strong> — continues transfers already in progress.</li>
+<li><strong>Monthly summary</strong> — builds a listening recap from your history.</li>
+</ul>
+<p>iOS doesn&#x27;t always allow this work while the app is in the background. When it doesn&#x27;t, the app continues next time you open it.</p>
+<h2 id="what-can-change-after-setup">What can change after setup</h2>
+<p>On first connection the app has to organize the whole library. During that time you may notice:</p>
+<ul>
+<li>Higher battery use than usual</li>
+<li>A device that feels warm</li>
+<li>More network data used</li>
+<li>Screens that feel briefly slow</li>
+</ul>
+<p>This comes from a one-time preparation, and most of it falls away when preparation ends. If battery still drains quickly afterwards, or the device stays hot, don&#x27;t treat it as normal; look for a cause.</p>
+<h2 id="reduce-battery-use">Reduce battery use</h2>
+<ul>
+<li>Play downloaded music offline.</li>
+<li>Use High Quality or High Efficiency on cellular, and keep lossless for Wi-Fi.</li>
+<li>Turn off the moving background.</li>
+<li>Download album covers only as far as you need.</li>
+<li>Keep the cache limit reasonable.</li>
+<li>Disconnect external services you don&#x27;t use.</li>
+</ul>
+<h2 id="when-the-device-gets-warm">When the device gets warm</h2>
+<ul>
+<li>Long playback of high-resolution lossless files takes more power to decode and transfer.</li>
+<li>Preparing covers and colors for a large library at once uses CPU and network heavily.</li>
+<li>Charging while streaming wirelessly adds heat.</li>
+</ul>
+<p>iOS limits performance when the device is hot. Lower the playback quality, pause the cover download, and take the device off the charger to let it cool. If it&#x27;s very hot, close the app and let the device cool down.</p>
+<h2 id="manage-data-use">Manage data use</h2>
+<ul>
+<li>Lower cellular streaming quality in <strong>Settings → Music → Audio</strong>.</li>
+<li>Turn off automatic downloads over cellular in <strong>Settings → Downloads</strong>.</li>
+<li>Turn off the cellular cache in <strong>Settings → Storage</strong>.</li>
+<li>Turning off metadata enrichment stops album and artist descriptions from being fetched.</li>
+</ul>
+<h2 id="if-the-app-feels-slow">If the app feels slow</h2>
+<ul>
+<li>Check whether indexing is running; lists can be slow to appear while it does.</li>
+<li>If storage is nearly full, iOS can slow the app down.</li>
+<li>Restart the device and check again.</li>
+<li>If it stays slow, see <a href="../en/library-missing-or-stuck.html">If music is missing or your library won&#x27;t finish updating</a> and <a href="../en/storage-problems.html">If Luma Music uses more storage than expected</a>.</li>
+</ul>
+<h2 id="learn-more">Learn more</h2>
+<ul>
+<li><a href="../en/library-indexing.html">About library indexing</a></li>
+<li><a href="../en/storage-and-cache.html">Manage storage and cache</a></li>
+<li><a href="../en/audio-quality.html">Change audio quality</a></li>
+</ul>
+    <section class="related" aria-labelledby="related-h"><h2 id="related-h">Related articles</h2><ul><li><a href="../en/library-indexing.html">About library indexing</a></li><li><a href="../en/storage-and-cache.html">Manage storage and cache</a></li><li><a href="../en/audio-quality.html">Change audio quality</a></li></ul></section>
+    <section class="feedback" aria-labelledby="fb-h">
+      <h2 id="fb-h">Report a problem</h2>
+      <p>Tell us if a page doesn&#x27;t match what you see or doesn&#x27;t solve the problem.</p>
+      <p><a class="btn" href="https://github.com/GimGyumin/Luma-Music/issues/new/choose">Report a problem</a></p>
+    </section>
+    <nav class="pager" aria-label="Previous / Next"><a class="prev" rel="prev" href="../en/storage-and-cache.html"><span>Previous</span>Manage storage and cache</a><a class="next" rel="next" href="../en/privacy.html"><span>Next</span>Privacy and Luma Music</a></nav>
+    <p class="doc-id">Document ID: SU-8001 · <a href="https://github.com/GimGyumin/Luma-Music/blob/main/docs/support/en/background-tasks-and-battery.md">Markdown</a></p>
+  </article>
+  <aside class="rail">
+    <nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="lvl2"><a href="#what-happens-in-the-background">What happens in the background</a></li><li class="lvl2"><a href="#what-can-change-after-setup">What can change after setup</a></li><li class="lvl2"><a href="#reduce-battery-use">Reduce battery use</a></li><li class="lvl2"><a href="#when-the-device-gets-warm">When the device gets warm</a></li><li class="lvl2"><a href="#manage-data-use">Manage data use</a></li><li class="lvl2"><a href="#if-the-app-feels-slow">If the app feels slow</a></li><li class="lvl2"><a href="#learn-more">Learn more</a></li></ul></nav>
+    <nav class="rail-lang" aria-label="Language">
+      <a href="../ko/background-tasks-and-battery.html" hreflang="ko" lang="ko">한국어</a>
+    </nav>
+  </aside>
+</div>
+</main>
+<footer class="site-footer">
+  <div class="bar">
+    <p>Luma Music is an independent open-source project, not affiliated with Apple. Apple, iPhone, iPad, AirPlay, and Siri are trademarks of Apple Inc.</p>
+    <p class="links">
+      <a href="https://github.com/GimGyumin/Luma-Music/issues/new/choose">Report a problem</a>
+      <a href="https://github.com/GimGyumin/Luma-Music">GitHub</a>
+    </p>
+  </div>
+</footer>
+</body>
+</html>

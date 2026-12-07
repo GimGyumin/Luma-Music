@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>음량 보정에 관하여 — Luma Music 지원</title>
+<link rel="stylesheet" href="../assets/support.css">
+<link rel="canonical" href="https://github.com/GimGyumin/Luma-Music/blob/main/docs/support/ko/volume-leveling.md">
+<meta name="description" content="ReplayGain 태그로 곡마다 다른 음량을 고르게 맞추는 방법과, 재생 경로에 따른 제한입니다.">
+<link rel="alternate" hreflang="en" href="../en/volume-leveling.html">
+</head>
+<body class="doc-page">
+<a class="skip" href="#main">본문으로 건너뛰기</a>
+<header class="site-header">
+  <div class="bar">
+    <a class="brand" href="../ko/">
+      <span class="mark" aria-hidden="true">L</span>
+      <span>Luma Music 지원</span>
+    </a>
+    <nav class="site-nav" aria-label="Luma Music 지원">
+      <a href="../ko/" aria-current="page">지원</a><a href="../ko/guide/">사용자 설명서</a><a href="../ko/search.html">검색</a>
+      <a class="lang" href="../en/" hreflang="en" lang="en">English</a>
+    </nav>
+  </div>
+</header>
+<main id="main" tabindex="-1">
+
+<div class="layout">
+  <article class="doc">
+    <nav class="crumbs" aria-label="위치"><a href="../ko/">지원</a> <span aria-hidden="true">›</span> <span>오디오 품질</span></nav>
+    <h1>음량 보정에 관하여</h1>
+    <p class="doc-meta">업데이트 <time datetime="2026-12-07">2026년 12월 7일</time> · 적용 대상 Luma Music 1.0 (빌드 261116) · 기능 설명</p>
+    <p>음량 보정은 곡마다 다른 음량 차이를 줄여, 조용한 곡과 큰 곡을 오갈 때 볼륨을 다시 맞추지 않아도 되게 합니다. Luma Music은 서버가 제공하는 ReplayGain 태그를 사용합니다.</p>
+<h2 id="켜기">켜기</h2>
+<ol>
+<li>홈 위쪽의 프로필 버튼을 탭합니다.</li>
+<li><strong>설정 → 음악 → 오디오</strong>로 이동합니다.</li>
+<li><strong>음량 보정</strong>을 켭니다.</li>
+<li>세부 설정을 바꾸려면 <strong>음량 보정 설정</strong>을 탭합니다.</li>
+</ol>
+<h2 id="세부-설정">세부 설정</h2>
+<div class="table-wrap"><table><thead><tr><th scope="col">설정</th><th scope="col">의미</th></tr></thead><tbody><tr><td>모드: 트랙</td><td>곡마다 따로 음량을 맞춥니다. 재생 목록을 섞어 들을 때 적합합니다.</td></tr><tr><td>모드: 앨범</td><td>앨범 단위로 음량을 맞춥니다. 앨범 안 곡 사이의 음량 차이는 그대로 유지됩니다.</td></tr><tr><td>프리앰프</td><td>전체 음량을 일정하게 올리거나 내립니다.</td></tr><tr><td>클리핑 방지</td><td>음량을 올릴 때 소리가 찢어지지 않도록 제한합니다.</td></tr></tbody></table></div>
+<h2 id="태그가-없으면">태그가 없으면</h2>
+<p>음량 보정은 서버가 보내는 ReplayGain 태그를 사용합니다. 곡에 태그가 없으면 조정하지 않고 원래 음량으로 재생합니다. 곡 정보 화면에서 음량 보정이 적용되었는지 확인할 수 있습니다.</p>
+<h2 id="재생-경로에-따른-제한">재생 경로에 따른 제한</h2>
+<p>Luma Music은 곡에 따라 두 가지 재생 경로를 사용합니다.</p>
+<ul>
+<li><strong>시스템 플레이어</strong>를 쓰는 곡(Dolby Atmos, 멀티채널, 44.1kHz가 아닌 무손실)에서는 음량을 원래보다 키울 수 없고, 줄이는 방향의 조정만 적용됩니다.</li>
+<li>이 경우 곡 정보 화면에 양의 게인을 적용할 수 없다는 상태가 표시됩니다.</li>
+</ul>
+<p>이 제한은 원본 신호를 그대로 유지하기 위한 것입니다.</p>
+<h2 id="원본-파일은-바뀌지-않습니다">원본 파일은 바뀌지 않습니다</h2>
+<p>음량 보정은 재생할 때 적용되는 조정입니다. 서버의 파일이나 다운로드한 파일을 수정하지 않습니다. 설정을 끄면 다음 곡부터 원래 음량으로 재생됩니다.</p>
+<h2 id="음량이-갑자기-달라지는-경우">음량이 갑자기 달라지는 경우</h2>
+<ul>
+<li>모드가 앨범으로 되어 있으면 앨범 안에서 곡별 보정이 적용되지 않습니다.</li>
+<li>태그가 없는 곡은 주변 곡과 음량이 다를 수 있습니다.</li>
+<li>Bluetooth 스피커의 자체 음량 조절이 함께 동작하면 체감이 달라질 수 있습니다.</li>
+</ul>
+<h2 id="더-알아보기">더 알아보기</h2>
+<ul>
+<li><a href="../ko/audio-quality.html">오디오 품질 변경하기</a></li>
+<li><a href="../ko/lossless-audio.html">무손실 오디오에 관하여</a></li>
+<li><a href="../ko/play-music.html">음악 재생하기</a></li>
+</ul>
+    <section class="related" aria-labelledby="related-h"><h2 id="related-h">관련 문서</h2><ul><li><a href="../ko/lossless-audio.html">무손실 오디오에 관하여</a></li><li><a href="../ko/audio-quality.html">오디오 품질 변경하기</a></li><li><a href="../ko/play-music.html">음악 재생하기</a></li></ul></section>
+    <section class="feedback" aria-labelledby="fb-h">
+      <h2 id="fb-h">문제 신고</h2>
+      <p>문서가 실제 화면과 다르거나 문제가 해결되지 않으면 알려 주십시오.</p>
+      <p><a class="btn" href="https://github.com/GimGyumin/Luma-Music/issues/new/choose">문제 신고</a></p>
+    </section>
+    <nav class="pager" aria-label="이전 / 다음"><a class="prev" rel="prev" href="../ko/dolby-atmos.html"><span>이전</span>Dolby Atmos 재생에 관하여</a><a class="next" rel="next" href="../ko/lyrics.html"><span>다음</span>가사 보기</a></nav>
+    <p class="doc-id">문서 ID: SU-5004 · <a href="https://github.com/GimGyumin/Luma-Music/blob/main/docs/support/ko/volume-leveling.md">Markdown</a></p>
+  </article>
+  <aside class="rail">
+    <nav class="toc" aria-label="이 페이지의 내용"><h2>이 페이지의 내용</h2><ul><li class="lvl2"><a href="#켜기">켜기</a></li><li class="lvl2"><a href="#세부-설정">세부 설정</a></li><li class="lvl2"><a href="#태그가-없으면">태그가 없으면</a></li><li class="lvl2"><a href="#재생-경로에-따른-제한">재생 경로에 따른 제한</a></li><li class="lvl2"><a href="#원본-파일은-바뀌지-않습니다">원본 파일은 바뀌지 않습니다</a></li><li class="lvl2"><a href="#음량이-갑자기-달라지는-경우">음량이 갑자기 달라지는 경우</a></li><li class="lvl2"><a href="#더-알아보기">더 알아보기</a></li></ul></nav>
+    <nav class="rail-lang" aria-label="언어">
+      <a href="../en/volume-leveling.html" hreflang="en" lang="en">English</a>
+    </nav>
+  </aside>
+</div>
+</main>
+<footer class="site-footer">
+  <div class="bar">
+    <p>Luma Music은 Apple과 무관한 독립 오픈소스 프로젝트입니다. Apple, iPhone, iPad, AirPlay, Siri는 Apple Inc.의 상표입니다.</p>
+    <p class="links">
+      <a href="https://github.com/GimGyumin/Luma-Music/issues/new/choose">문제 신고</a>
+      <a href="https://github.com/GimGyumin/Luma-Music">GitHub</a>
+    </p>
+  </div>
+</footer>
+</body>
+</html>

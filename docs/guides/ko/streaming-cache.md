@@ -28,4 +28,4 @@
 
 - [다운로드와 캐시](../../support/ko/downloads.md) — 두 저장 방식의 차이
 - [오프라인 다운로드에 관하여](offline-downloads.md) — 지워지지 않는 저장 음악
-- [문제 해결](../../support/ko/troubleshooting.md) — 저장 공간이 부족할 때
+- [저장 공간](../../support/ko/storage-problems.md) — 저장 공간이 부족할 때

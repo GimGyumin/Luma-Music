@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in with Quick Connect — Luma Music Support</title>
+<link rel="stylesheet" href="../assets/support.css">
+<link rel="canonical" href="https://github.com/GimGyumin/Luma-Music/blob/main/docs/support/en/quick-connect.md">
+<meta name="description" content="Sign in to a Jellyfin server by approving a code instead of typing a password.">
+<link rel="alternate" hreflang="ko" href="../ko/quick-connect.html">
+</head>
+<body class="doc-page">
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="bar">
+    <a class="brand" href="../en/">
+      <span class="mark" aria-hidden="true">L</span>
+      <span>Luma Music Support</span>
+    </a>
+    <nav class="site-nav" aria-label="Luma Music Support">
+      <a href="../en/" aria-current="page">Support</a><a href="../en/guide/">User Guide</a><a href="../en/search.html">Search</a>
+      <a class="lang" href="../ko/" hreflang="ko" lang="ko">한국어</a>
+    </nav>
+  </div>
+</header>
+<main id="main" tabindex="-1">
+
+<div class="layout">
+  <article class="doc">
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="../en/">Support</a> <span aria-hidden="true">›</span> <span>Accounts and servers</span></nav>
+    <h1>Sign in with Quick Connect</h1>
+    <p class="doc-meta">Updated <time datetime="2026-12-07">December 7, 2026</time> · Applies to Luma Music 1.0 (build 261116) · How to</p>
+    <p>Quick Connect signs you in to a Jellyfin server without typing a password. Luma Music shows a code, and you approve that code on a device or admin screen that&#x27;s already signed in to Jellyfin.</p>
+<h2 id="what-you-need">What you need</h2>
+<ul>
+<li>A Jellyfin server with <strong>Quick Connect</strong> turned on in its settings</li>
+<li>A network that can reach the same server as Luma Music</li>
+<li>A device that can approve the code — the Jellyfin web admin screen, or another app already signed in to Jellyfin</li>
+</ul>
+<h2 id="get-a-code">Get a code</h2>
+<ol>
+<li>Open Luma Music and enter the server address.</li>
+<li>On the sign-in method screen, tap <strong>Quick Connect</strong>.</li>
+<li>Note the code shown on screen.</li>
+</ol>
+<p>If the server doesn&#x27;t have Quick Connect turned on, this option doesn&#x27;t appear. Sign in with your username and password instead.</p>
+<h2 id="approve-the-code-on-the-server">Approve the code on the server</h2>
+<ol>
+<li>Sign in to the Jellyfin web interface as an administrator or user.</li>
+<li>Open <strong>Quick Connect</strong> in your user settings.</li>
+<li>Enter the code shown in Luma Music and approve it.</li>
+<li>Return to Luma Music.</li>
+</ol>
+<p>When the approval is seen, the app signs in and starts preparing your library, usually within a few seconds.</p>
+<h2 id="if-the-code-expires">If the code expires</h2>
+<ul>
+<li>A code expires after a set time. Luma Music keeps checking for approval for about 10 minutes.</li>
+<li>After that, the screen offers to try again. Tap <strong>Try Quick Connect Again</strong> for a new code.</li>
+<li>With a new code, enter the new code on the server.</li>
+</ul>
+<h2 id="if-you-leave-the-app">If you leave the app</h2>
+<p>While the screen is open, Luma Music checks for approval at short intervals. If you send the app to the background, iOS may suspend it and the checks stop. Come back and finish approving within the remaining time to continue, or request a new code if the time has passed.</p>
+<p>Luma Music doesn&#x27;t keep authentication alive with a Live Activity. During library preparation a Live Activity shows progress, but it doesn&#x27;t keep a Quick Connect approval running in the background.</p>
+<h2 id="if-approval-doesnt-sign-you-in">If approval doesn&#x27;t sign you in</h2>
+<ul>
+<li>Make sure the app and the server refer to the same server address. If the internal and external addresses differ, the approval may apply somewhere else.</li>
+<li>If the server clock is far off, code validation can fail.</li>
+<li>If nothing happens after approval, tap <strong>Try Quick Connect Again</strong> and approve the new code on the server.</li>
+</ul>
+<p>The full sequence of checks is in <a href="../en/quick-connect-issues.html">If your Quick Connect code doesn&#x27;t appear or sign-in doesn&#x27;t finish</a>.</p>
+<h2 id="use-a-password-instead">Use a password instead</h2>
+<p>To sign in with a username and password, tap <strong>Change</strong> on the sign-in method screen and choose <strong>Username and Password</strong>, then enter your Jellyfin account password.</p>
+<h2 id="learn-more">Learn more</h2>
+<ul>
+<li><a href="../en/add-a-server.html">Add a server to Luma Music</a></li>
+<li><a href="../en/supported-servers.html">About supported music servers</a></li>
+<li><a href="../en/cant-sign-in.html">If you can&#x27;t sign in</a></li>
+</ul>
+    <section class="related" aria-labelledby="related-h"><h2 id="related-h">Related articles</h2><ul><li><a href="../en/add-a-server.html">Add a server to Luma Music</a></li><li><a href="../en/cant-sign-in.html">If you can&#x27;t sign in</a></li><li><a href="../en/supported-servers.html">About supported music servers</a></li></ul></section>
+    <section class="feedback" aria-labelledby="fb-h">
+      <h2 id="fb-h">Report a problem</h2>
+      <p>Tell us if a page doesn&#x27;t match what you see or doesn&#x27;t solve the problem.</p>
+      <p><a class="btn" href="https://github.com/GimGyumin/Luma-Music/issues/new/choose">Report a problem</a></p>
+    </section>
+    <nav class="pager" aria-label="Previous / Next"><a class="prev" rel="prev" href="../en/add-a-server.html"><span>Previous</span>Add a server to Luma Music</a><a class="next" rel="next" href="../en/change-server-settings.html"><span>Next</span>Change server settings or sign out</a></nav>
+    <p class="doc-id">Document ID: SU-2003 · <a href="https://github.com/GimGyumin/Luma-Music/blob/main/docs/support/en/quick-connect.md">Markdown</a></p>
+  </article>
+  <aside class="rail">
+    <nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="lvl2"><a href="#what-you-need">What you need</a></li><li class="lvl2"><a href="#get-a-code">Get a code</a></li><li class="lvl2"><a href="#approve-the-code-on-the-server">Approve the code on the server</a></li><li class="lvl2"><a href="#if-the-code-expires">If the code expires</a></li><li class="lvl2"><a href="#if-you-leave-the-app">If you leave the app</a></li><li class="lvl2"><a href="#if-approval-doesnt-sign-you-in">If approval doesn&#x27;t sign you in</a></li><li class="lvl2"><a href="#use-a-password-instead">Use a password instead</a></li><li class="lvl2"><a href="#learn-more">Learn more</a></li></ul></nav>
+    <nav class="rail-lang" aria-label="Language">
+      <a href="../ko/quick-connect.html" hreflang="ko" lang="ko">한국어</a>
+    </nav>
+  </aside>
+</div>
+</main>
+<footer class="site-footer">
+  <div class="bar">
+    <p>Luma Music is an independent open-source project, not affiliated with Apple. Apple, iPhone, iPad, AirPlay, and Siri are trademarks of Apple Inc.</p>
+    <p class="links">
+      <a href="https://github.com/GimGyumin/Luma-Music/issues/new/choose">Report a problem</a>
+      <a href="https://github.com/GimGyumin/Luma-Music">GitHub</a>
+    </p>
+  </div>
+</footer>
+</body>
+</html>

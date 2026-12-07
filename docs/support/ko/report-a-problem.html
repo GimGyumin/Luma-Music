@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Luma Music 지원에 문제 리포트하기 — Luma Music 지원</title>
+<link rel="stylesheet" href="../assets/support.css">
+<link rel="canonical" href="https://github.com/GimGyumin/Luma-Music/blob/main/docs/support/ko/report-a-problem.md">
+<meta name="description" content="버그나 재생 문제를 신고할 때 필요한 정보와, 절대 포함하면 안 되는 정보를 정리합니다.">
+<link rel="alternate" hreflang="en" href="../en/report-a-problem.html">
+</head>
+<body class="doc-page">
+<a class="skip" href="#main">본문으로 건너뛰기</a>
+<header class="site-header">
+  <div class="bar">
+    <a class="brand" href="../ko/">
+      <span class="mark" aria-hidden="true">L</span>
+      <span>Luma Music 지원</span>
+    </a>
+    <nav class="site-nav" aria-label="Luma Music 지원">
+      <a href="../ko/" aria-current="page">지원</a><a href="../ko/guide/">사용자 설명서</a><a href="../ko/search.html">검색</a>
+      <a class="lang" href="../en/" hreflang="en" lang="en">English</a>
+    </nav>
+  </div>
+</header>
+<main id="main" tabindex="-1">
+
+<div class="layout">
+  <article class="doc">
+    <nav class="crumbs" aria-label="위치"><a href="../ko/">지원</a> <span aria-hidden="true">›</span> <span>문제 해결</span></nav>
+    <h1>Luma Music 지원에 문제 리포트하기</h1>
+    <p class="doc-meta">업데이트 <time datetime="2026-12-07">2026년 12월 7일</time> · 적용 대상 Luma Music 1.0 (빌드 261116) · 사용 방법</p>
+    <p>문제를 정확히 알려 주시면 원인을 더 빨리 찾을 수 있습니다. Luma Music은 GitHub Issues에서 문제를 받습니다.</p>
+<h2 id="신고하기-전에">신고하기 전에</h2>
+<ul>
+<li>이 지원 문서에서 해당 증상을 먼저 찾아보십시오.</li>
+<li>앱을 최신 빌드로 업데이트했는지 확인합니다.</li>
+<li>문제를 다시 만들어 보고, 같은 절차에서 반복되는지 확인합니다.</li>
+</ul>
+<h2 id="문제-신고-열기">문제 신고 열기</h2>
+<p>앱에서 <strong>설정 → 도움말 및 지원 → 피드백 보내기</strong>를 탭하면 신고 양식이 열립니다. 또는 <a href="https://github.com/GimGyumin/Luma-Music/issues/new/choose">Issues</a>에서 새 문제를 만듭니다.</p>
+<h2 id="포함하면-좋은-정보">포함하면 좋은 정보</h2>
+<div class="table-wrap"><table><thead><tr><th scope="col">항목</th><th scope="col">확인 방법</th></tr></thead><tbody><tr><td>앱 버전과 빌드</td><td>설정 → 정보</td></tr><tr><td>기기와 iOS 버전</td><td>iOS 설정 → 일반 → 정보</td></tr><tr><td>서버 종류와 버전</td><td>서버 화면의 서버 정보</td></tr><tr><td>문제가 생긴 화면</td><td>예: 지금 재생 중, 보관함 → 앨범</td></tr><tr><td>그 직전에 한 작업</td><td>재생, 설정 변경, 다운로드 시작 등</td></tr><tr><td>재현 여부</td><td>매번 / 가끔 / 한 번</td></tr><tr><td>재생 문제라면 곡 정보 값</td><td>재생 위치, 전달 방식, 실제 코덱, 비트레이트</td></tr><tr><td>오류 문구</td><td>화면에 표시된 문구 그대로</td></tr></tbody></table></div>
+<h2 id="포함하지-말아야-하는-정보">포함하지 말아야 하는 정보</h2>
+<p>다음 정보는 공개된 곳에 올리지 마십시오. 필요하면 일부를 가린 뒤 알려 주십시오.</p>
+<ul>
+<li>서버 암호, API 토큰, ListenBrainz 토큰, OpenAI API 키</li>
+<li>사용자 지정 헤더 값</li>
+<li>공개를 원하지 않는 서버 주소나 내부 IP</li>
+<li>가사 전문이나 개인 정보가 담긴 화면 캡처</li>
+</ul>
+<p>진단 로그와 서버 주소는 자동으로 첨부되지 않습니다. 첨부하기 전에 내용을 직접 확인하십시오.</p>
+<h2 id="재생-문제를-신고할-때">재생 문제를 신고할 때</h2>
+<p>다음을 함께 적으면 원인 파악이 빨라집니다.</p>
+<ul>
+<li>곡 정보 화면의 재생 위치(서버 스트림, 캐시, 다운로드)</li>
+<li>전달 방식(직접 재생, 트랜스코딩, HLS 등)</li>
+<li>실제 코덱과 비트레이트</li>
+<li>네트워크(Wi-Fi, 셀룰러, VPN)</li>
+<li>출력 기기(내장 스피커, Bluetooth, AirPlay)</li>
+</ul>
+<h2 id="신고한-뒤">신고한 뒤</h2>
+<ul>
+<li>답변이 늦을 수 있습니다. 같은 문제를 중복으로 올리기보다 기존 신고에 정보를 추가해 주십시오.</li>
+<li>해결 방법을 찾으면 문서로 정리해 지원 사이트에 반영합니다.</li>
+</ul>
+<h2 id="더-알아보기">더 알아보기</h2>
+<ul>
+<li><a href="../ko/app-stability.html">Luma Music이 예기치 않게 종료되거나 반응하지 않는 경우</a></li>
+<li><a href="../ko/playback-problems.html">음악을 재생할 수 없거나 재생이 끊기는 경우</a></li>
+<li><a href="../ko/privacy.html">Luma Music 및 개인정보 보호</a></li>
+</ul>
+    <section class="related" aria-labelledby="related-h"><h2 id="related-h">관련 문서</h2><ul><li><a href="../ko/app-stability.html">Luma Music이 예기치 않게 종료되거나 반응하지 않는 경우</a></li><li><a href="../ko/playback-problems.html">음악을 재생할 수 없거나 재생이 끊기는 경우</a></li><li><a href="../ko/privacy.html">Luma Music 및 개인정보 보호</a></li></ul></section>
+    <section class="feedback" aria-labelledby="fb-h">
+      <h2 id="fb-h">문제 신고</h2>
+      <p>문서가 실제 화면과 다르거나 문제가 해결되지 않으면 알려 주십시오.</p>
+      <p><a class="btn" href="https://github.com/GimGyumin/Luma-Music/issues/new/choose">문제 신고</a></p>
+    </section>
+    <nav class="pager" aria-label="이전 / 다음"><a class="prev" rel="prev" href="../ko/storage-problems.html"><span>이전</span>저장 공간이 예상보다 많이 사용되는 경우</a><a class="next" rel="next" href="../ko/accessibility-in-luma-music.html"><span>다음</span>손쉬운 사용 기능</a></nav>
+    <p class="doc-id">문서 ID: TS-1012 · <a href="https://github.com/GimGyumin/Luma-Music/blob/main/docs/support/ko/report-a-problem.md">Markdown</a></p>
+  </article>
+  <aside class="rail">
+    <nav class="toc" aria-label="이 페이지의 내용"><h2>이 페이지의 내용</h2><ul><li class="lvl2"><a href="#신고하기-전에">신고하기 전에</a></li><li class="lvl2"><a href="#문제-신고-열기">문제 신고 열기</a></li><li class="lvl2"><a href="#포함하면-좋은-정보">포함하면 좋은 정보</a></li><li class="lvl2"><a href="#포함하지-말아야-하는-정보">포함하지 말아야 하는 정보</a></li><li class="lvl2"><a href="#재생-문제를-신고할-때">재생 문제를 신고할 때</a></li><li class="lvl2"><a href="#신고한-뒤">신고한 뒤</a></li><li class="lvl2"><a href="#더-알아보기">더 알아보기</a></li></ul></nav>
+    <nav class="rail-lang" aria-label="언어">
+      <a href="../en/report-a-problem.html" hreflang="en" lang="en">English</a>
+    </nav>
+  </aside>
+</div>
+</main>
+<footer class="site-footer">
+  <div class="bar">
+    <p>Luma Music은 Apple과 무관한 독립 오픈소스 프로젝트입니다. Apple, iPhone, iPad, AirPlay, Siri는 Apple Inc.의 상표입니다.</p>
+    <p class="links">
+      <a href="https://github.com/GimGyumin/Luma-Music/issues/new/choose">문제 신고</a>
+      <a href="https://github.com/GimGyumin/Luma-Music">GitHub</a>
+    </p>
+  </div>
+</footer>
+</body>
+</html>

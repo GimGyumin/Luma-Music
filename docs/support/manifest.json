@@ -1,0 +1,3475 @@
+[
+ {
+  "id": "SU-1001",
+  "lang": "ko",
+  "kind": "article",
+  "slug": "about-luma-music",
+  "title": "Luma Music에 관하여",
+  "summary": "Luma Music이 무엇을 하고 무엇을 하지 않는지, 어떤 서버와 함께 쓰는 앱인지 설명합니다.",
+  "category": "getting-started",
+  "type": "concept",
+  "keywords": [
+   "Luma Music",
+   "소개",
+   "음악 클라이언트",
+   "Navidrome",
+   "OpenSubsonic",
+   "Jellyfin",
+   "오픈소스"
+  ],
+  "applies_to": "Luma Music 1.0 (빌드 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "system-requirements",
+   "supported-servers",
+   "set-up-luma-music"
+  ],
+  "url": "/support/ko/about-luma-music.html",
+  "source": "docs/support/ko/about-luma-music.md"
+ },
+ {
+  "id": "SU-9004",
+  "lang": "ko",
+  "kind": "article",
+  "slug": "accessibility-in-luma-music",
+  "title": "손쉬운 사용 기능",
+  "summary": "VoiceOver, 동작 줄이기, 음악 햅틱, 글자 크기 등 Luma Music에서 사용할 수 있는 손쉬운 사용 기능입니다.",
+  "category": "accessibility",
+  "type": "reference",
+  "keywords": [
+   "손쉬운 사용",
+   "접근성",
+   "VoiceOver",
+   "동작 줄이기",
+   "음악 햅틱",
+   "글자 크기",
+   "대비"
+  ],
+  "applies_to": "Luma Music 1.0 (빌드 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "lyrics",
+   "play-music",
+   "widgets"
+  ],
+  "url": "/support/ko/accessibility-in-luma-music.html",
+  "source": "docs/support/ko/accessibility-in-luma-music.md"
+ },
+ {
+  "id": "SU-2002",
+  "lang": "ko",
+  "kind": "article",
+  "slug": "add-a-server",
+  "title": "Luma Music에 서버 추가하기",
+  "summary": "서버 주소를 입력하거나 주변 서버를 골라 연결하고, 사용자 이름과 암호로 로그인하는 방법입니다.",
+  "category": "servers",
+  "type": "task",
+  "keywords": [
+   "서버 추가",
+   "서버 주소",
+   "로그인",
+   "주변 서버",
+   "사용자 이름",
+   "비밀번호",
+   "역방향 프록시",
+   "사용자 지정 헤더",
+   "퀵 커넥트"
+  ],
+  "applies_to": "Luma Music 1.0 (빌드 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "supported-servers",
+   "quick-connect",
+   "cant-sign-in"
+  ],
+  "url": "/support/ko/add-a-server.html",
+  "source": "docs/support/ko/add-a-server.md"
+ },
+ {
+  "id": "TS-1008",
+  "lang": "ko",
+  "kind": "article",
+  "slug": "airplay-problems",
+  "title": "AirPlay를 사용할 수 없는 경우",
+  "summary": "AirPlay 기기가 목록에 없거나 소리가 나오지 않고 끊길 때의 확인 순서입니다.",
+  "category": "troubleshooting",
+  "type": "troubleshooting",
+  "keywords": [
+   "AirPlay",
+   "에어플레이",
+   "기기 없음",
+   "소리 없음",
+   "끊김",
+   "네트워크",
+   "블루투스"
+  ],
+  "applies_to": "Luma Music 1.0 (빌드 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "airplay",
+   "cant-connect-to-server",
+   "playback-problems"
+  ],
+  "url": "/support/ko/airplay-problems.html",
+  "source": "docs/support/ko/airplay-problems.md"
+ },
+ {
+  "id": "SU-4005",
+  "lang": "ko",
+  "kind": "article",
+  "slug": "airplay",
+  "title": "AirPlay로 오디오 스트리밍하기",
+  "summary": "iPhone이나 iPad의 소리를 AirPlay 기기로 보내는 방법과, 이때 달라지는 재생 동작입니다.",
+  "category": "playback",
+  "type": "task",
+  "keywords": [
+   "AirPlay",
+   "에어플레이",
+   "스피커",
+   "HomePod",
+   "Apple TV",
+   "출력",
+   "무선"
+  ],
+  "applies_to": "Luma Music 1.0 (빌드 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "play-music",
+   "crossfade",
+   "airplay-problems"
+  ],
+  "url": "/support/ko/airplay.html",
+  "source": "docs/support/ko/airplay.md"
+ },
+ {
+  "id": "TS-1010",
+  "lang": "ko",
+  "kind": "article",
+  "slug": "app-stability",
+  "title": "Luma Music이 예기치 않게 종료되거나 반응하지 않는 경우",
+  "summary": "앱이 갑자기 닫히거나 화면이 멈출 때, 데이터를 잃지 않고 확인하는 순서입니다.",
+  "category": "troubleshooting",
+  "type": "troubleshooting",
+  "keywords": [
+   "종료",
+   "강제 종료",
+   "멈춤",
+   "반응 없음",
+   "버그",
+   "진단",
+   "안정성"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "storage-problems",
+   "report-a-problem",
+   "privacy"
+  ],
+  "url": "/support/ko/app-stability.html",
+  "source": "docs/support/ko/app-stability.md"
+ },
+ {
+  "id": "TS-1009",
+  "lang": "ko",
+  "kind": "article",
+  "slug": "artwork-problems",
+  "title": "앨범 사진이 표시되지 않는 경우",
+  "summary": "앨범 커버가 비어 있거나 일부만 보이고, 몰입형 아트워크가 적용되지 않을 때의 확인 순서입니다.",
+  "category": "troubleshooting",
+  "type": "troubleshooting",
+  "keywords": [
+   "앨범 커버",
+   "아트워크",
+   "사진",
+   "이미지",
+   "몰입형",
+   "색상"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "artwork",
+   "storage-and-cache",
+   "library-missing-or-stuck"
+  ],
+  "url": "/support/ko/artwork-problems.html",
+  "source": "docs/support/ko/artwork-problems.md"
+ },
+ {
+  "id": "SU-6003",
+  "lang": "ko",
+  "kind": "article",
+  "slug": "artwork",
+  "title": "앨범 사진과 재생 화면 색상",
+  "summary": "몰입형 앨범 아트워크, 움직이는 배경, 앨범 커버에서 뽑은 색상이 재생 화면에 적용되는 방식입니다.",
+  "category": "lyrics-artwork",
+  "type": "concept",
+  "keywords": [
+   "앨범 커버",
+   "아트워크",
+   "몰입형",
+   "움직이는 배경",
+   "앨범 색상",
+   "배경색",
+   "커버",
+   "앨범 이미지"
+  ],
+  "applies_to": "Luma Music 1.0 (빌드 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "use-your-library",
+   "storage-and-cache",
+   "artwork-problems"
+  ],
+  "url": "/support/ko/artwork.html",
+  "source": "docs/support/ko/artwork.md"
+ },
+ {
+  "id": "SU-5002",
+  "lang": "ko",
+  "kind": "article",
+  "slug": "audio-quality",
+  "title": "오디오 품질 변경하기",
+  "summary": "네트워크별 스트리밍 품질과 다운로드 품질, 서버 재생 방식을 바꾸는 방법과 각 단계의 의미입니다.",
+  "category": "audio",
+  "type": "task",
+  "keywords": [
+   "음질",
+   "오디오 품질",
+   "스트리밍",
+   "다운로드 품질",
+   "AAC",
+   "Opus",
+   "트랜스코딩",
+   "데이터 절약"
+  ],
+  "applies_to": "Luma Music 1.0 (빌드 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "lossless-audio",
+   "dolby-atmos",
+   "downloads"
+  ],
+  "url": "/support/ko/audio-quality.html",
+  "source": "docs/support/ko/audio-quality.md"
+ },
+ {
+  "id": "SU-4006",
+  "lang": "ko",
+  "kind": "article",
+  "slug": "background-playback",
+  "title": "백그라운드에서 음악 재생하기",
+  "summary": "앱을 닫거나 화면을 잠가도 음악이 이어지게 하는 조건과 잠금 화면 제어 방법입니다.",
+  "category": "playback",
+  "type": "task",
+  "keywords": [
+   "백그라운드",
+   "잠금 화면",
+   "이어 듣기",
+   "오디오 세션",
+   "전화 수신",
+   "끊김"
+  ],
+  "applies_to": "Luma Music 1.0 (빌드 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "play-music",
+   "now-playing-and-queue",
+   "background-tasks-and-battery"
+  ],
+  "url": "/support/ko/background-playback.html",
+  "source": "docs/support/ko/background-playback.md"
+ },
+ {
+  "id": "SU-8001",
+  "lang": "ko",
+  "kind": "article",
+  "slug": "background-tasks-and-battery",
+  "title": "백그라운드 작업과 배터리 사용량 이해하기",
+  "summary": "앱이 백그라운드에서 하는 일, 처음 설정 후 배터리와 발열이 늘 수 있는 이유, 줄이는 방법입니다.",
+  "category": "performance",
+  "type": "concept",
+  "keywords": [
+   "배터리",
+   "발열",
+   "백그라운드",
+   "인덱싱",
+   "성능",
+   "캐시 정리",
+   "데이터 사용량"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "library-indexing",
+   "storage-and-cache",
+   "audio-quality"
+  ],
+  "url": "/support/ko/background-tasks-and-battery.html",
+  "source": "docs/support/ko/background-tasks-and-battery.md"
+ },
+ {
+  "id": "TS-1002",
+  "lang": "ko",
+  "kind": "article",
+  "slug": "cant-connect-to-server",
+  "title": "서버에 연결할 수 없는 경우",
+  "summary": "서버 주소가 맞는데 연결되지 않거나 목록이 비어 있을 때 네트워크부터 순서대로 확인합니다.",
+  "category": "troubleshooting",
+  "type": "troubleshooting",
+  "keywords": [
+   "연결",
+   "서버 연결",
+   "오류",
+   "네트워크",
+   "DNS",
+   "포트",
+   "역방향 프록시",
+   "로컬 네트워크"
+  ],
+  "applies_to": "Luma Music 1.0 (빌드 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "cant-sign-in",
+   "supported-servers",
+   "add-a-server"
+  ],
+  "url": "/support/ko/cant-connect-to-server.html",
+  "source": "docs/support/ko/cant-connect-to-server.md"
+ },
+ {
+  "id": "TS-1001",
+  "lang": "ko",
+  "kind": "article",
+  "slug": "cant-sign-in",
+  "title": "로그인할 수 없는 경우",
+  "summary": "서버 주소와 계정은 맞는데 로그인이 되지 않을 때, 부담이 적은 확인부터 순서대로 설명합니다.",
+  "category": "troubleshooting",
+  "type": "troubleshooting",
+  "keywords": [
+   "로그인",
+   "로그인 실패",
+   "암호",
+   "계정",
+   "인증",
+   "서버 주소",
+   "오류",
+   "퀵 커넥트",
+   "로그인 오류"
+  ],
+  "applies_to": "Luma Music 1.0 (빌드 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "add-a-server",
+   "quick-connect-issues",
+   "cant-connect-to-server"
+  ],
+  "url": "/support/ko/cant-sign-in.html",
+  "source": "docs/support/ko/cant-sign-in.md"
+ },
+ {
+  "id": "SU-2004",
+  "lang": "ko",
+  "kind": "article",
+  "slug": "change-server-settings",
+  "title": "서버 설정 변경 및 로그아웃하기",
+  "summary": "서버 주소와 표시 이름, 계정 암호, 사용자 지정 헤더를 바꾸고, 로그아웃할 때 기기에서 무엇이 지워지는지 설명합니다.",
+  "category": "servers",
+  "type": "task",
+  "keywords": [
+   "서버 설정",
+   "주소 변경",
+   "암호 변경",
+   "로그아웃",
+   "서버 제거",
+   "헤더",
+   "Keychain"
+  ],
+  "applies_to": "Luma Music 1.0 (빌드 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "add-a-server",
+   "quick-connect",
+   "privacy"
+  ],
+  "url": "/support/ko/change-server-settings.html",
+  "source": "docs/support/ko/change-server-settings.md"
+ },
+ {
+  "id": "SU-4004",
+  "lang": "ko",
+  "kind": "article",
+  "slug": "crossfade",
+  "title": "크로스페이드 사용하기",
+  "summary": "곡이 바뀔 때 페이드 아웃과 페이드 인을 넣는 방법, 길이 설정, 적용되지 않는 조건입니다.",
+  "category": "playback",
+  "type": "task",
+  "keywords": [
+   "크로스페이드",
+   "crossfade",
+   "페이드",
+   "노래 전환",
+   "겹치기",
+   "블루투스",
+   "AirPlay",
+   "크로스 페이드"
+  ],
+  "applies_to": "Luma Music 1.0 (빌드 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "gapless",
+   "play-music",
+   "airplay"
+  ],
+  "url": "/support/ko/crossfade.html",
+  "source": "docs/support/ko/crossfade.md"
+ },
+ {
+  "id": "SU-5003",
+  "lang": "ko",
+  "kind": "article",
+  "slug": "dolby-atmos",
+  "title": "Dolby Atmos 재생에 관하여",
+  "summary": "공간 음향 버전을 찾아 재생하는 방법과, 셀룰러·다운로드 설정, 적용되지 않는 조건입니다.",
+  "category": "audio",
+  "type": "concept",
+  "keywords": [
+   "Dolby Atmos",
+   "돌비 애트모스",
+   "공간 음향",
+   "서라운드",
+   "버전 선택",
+   "다운로드"
+  ],
+  "applies_to": "Luma Music 1.0 (빌드 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "lossless-audio",
+   "audio-quality",
+   "playback-problems"
+  ],
+  "url": "/support/ko/dolby-atmos.html",
+  "source": "docs/support/ko/dolby-atmos.md"
+ },
+ {
+  "id": "TS-1006",
+  "lang": "ko",
+  "kind": "article",
+  "slug": "download-problems",
+  "title": "음악을 다운로드할 수 없거나 오프라인에서 재생되지 않는 경우",
+  "summary": "다운로드가 시작되지 않거나 멈추고, 저장한 음악이 오프라인에서 재생되지 않을 때의 확인 순서입니다.",
+  "category": "troubleshooting",
+  "type": "troubleshooting",
+  "keywords": [
+   "다운로드",
+   "오프라인",
+   "다운로드 실패",
+   "저장 공간",
+   "다운로드 멈춤",
+   "재생 안 됨"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "downloads",
+   "storage-and-cache",
+   "cant-connect-to-server"
+  ],
+  "url": "/support/ko/download-problems.html",
+  "source": "docs/support/ko/download-problems.md"
+ },
+ {
+  "id": "SU-7001",
+  "lang": "ko",
+  "kind": "article",
+  "slug": "downloads",
+  "title": "음악을 다운로드하여 오프라인으로 재생하기",
+  "summary": "곡과 앨범을 기기에 저장하고, 다운로드 품질과 자동 다운로드를 설정하며, 오프라인에서 재생하는 방법입니다.",
+  "category": "downloads",
+  "type": "task",
+  "keywords": [
+   "다운로드",
+   "오프라인",
+   "자동 다운로드",
+   "셀룰러 다운로드",
+   "다운로드 품질",
+   "제거",
+   "오프라인 저장",
+   "내려받기"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "storage-and-cache",
+   "audio-quality",
+   "download-problems"
+  ],
+  "url": "/support/ko/downloads.html",
+  "source": "docs/support/ko/downloads.md"
+ },
+ {
+  "id": "SU-9003",
+  "lang": "ko",
+  "kind": "article",
+  "slug": "external-services",
+  "title": "외부 서비스와 메타데이터 보강 관리하기",
+  "summary": "앨범·아티스트 정보를 외부에서 보강하는 기능과 외부 릴리스 링크, 번역 엔진을 켜고 끄는 방법입니다.",
+  "category": "privacy",
+  "type": "concept",
+  "keywords": [
+   "외부 서비스",
+   "메타데이터",
+   "MusicBrainz",
+   "Wikipedia",
+   "Spotify",
+   "릴리스 링크",
+   "정보 보강"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "privacy",
+   "lyrics-translation",
+   "use-your-library"
+  ],
+  "url": "/support/ko/external-services.html",
+  "source": "docs/support/ko/external-services.md"
+ },
+ {
+  "id": "SU-4003",
+  "lang": "ko",
+  "kind": "article",
+  "slug": "gapless",
+  "title": "끊김 없는 재생에 관하여",
+  "summary": "앨범의 연속된 트랙 사이에서 소리가 끊기지 않게 재생하는 방법과, 이어지지 않는 조건입니다.",
+  "category": "playback",
+  "type": "concept",
+  "keywords": [
+   "gapless",
+   "갭리스",
+   "끊김",
+   "공백",
+   "앨범",
+   "노래 전환",
+   "트랙",
+   "무음"
+  ],
+  "applies_to": "Luma Music 1.0 (빌드 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "crossfade",
+   "play-music",
+   "dolby-atmos"
+  ],
+  "url": "/support/ko/gapless.html",
+  "source": "docs/support/ko/gapless.md"
+ },
+ {
+  "id": "SU-1003",
+  "lang": "ko",
+  "kind": "article",
+  "slug": "install-and-update",
+  "title": "Luma Music 설치 및 업데이트하기",
+  "summary": "GitHub Releases에서 IPA를 설치하고, 소스를 추가해 새 빌드로 업데이트하는 방법입니다.",
+  "category": "getting-started",
+  "type": "task",
+  "keywords": [
+   "설치",
+   "업데이트",
+   "IPA",
+   "SideStore",
+   "AltStore",
+   "source.json",
+   "재서명",
+   "릴리스"
+  ],
+  "applies_to": "Luma Music 1.0 (빌드 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "system-requirements",
+   "set-up-luma-music",
+   "report-a-problem"
+  ],
+  "url": "/support/ko/install-and-update.html",
+  "source": "docs/support/ko/install-and-update.md"
+ },
+ {
+  "id": "SU-3002",
+  "lang": "ko",
+  "kind": "article",
+  "slug": "library-indexing",
+  "title": "보관함 인덱싱에 관하여",
+  "summary": "처음 연결한 뒤 앱이 보관함 정보를 정리하는 이유와 진행 상태 확인, 다시 동기화하는 방법입니다.",
+  "category": "library",
+  "type": "concept",
+  "keywords": [
+   "인덱싱",
+   "라이브러리 업데이트",
+   "동기화",
+   "준비",
+   "Live Activity",
+   "빠른 스캔",
+   "보관함 데이터 동기화"
+  ],
+  "applies_to": "Luma Music 1.0 (빌드 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "use-your-library",
+   "background-tasks-and-battery",
+   "library-missing-or-stuck"
+  ],
+  "url": "/support/ko/library-indexing.html",
+  "source": "docs/support/ko/library-indexing.md"
+ },
+ {
+  "id": "TS-1004",
+  "lang": "ko",
+  "kind": "article",
+  "slug": "library-missing-or-stuck",
+  "title": "음악이 보이지 않거나 보관함 업데이트가 끝나지 않는 경우",
+  "summary": "서버에 있는 음악이 앱에 없거나 인덱싱이 멈춘 것처럼 보일 때의 확인 순서입니다.",
+  "category": "troubleshooting",
+  "type": "troubleshooting",
+  "keywords": [
+   "보관함",
+   "음악 없음",
+   "인덱싱",
+   "업데이트",
+   "동기화",
+   "빠른 스캔",
+   "누락"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "library-indexing",
+   "use-your-library",
+   "search"
+  ],
+  "url": "/support/ko/library-missing-or-stuck.html",
+  "source": "docs/support/ko/library-missing-or-stuck.md"
+ },
+ {
+  "id": "SU-9002",
+  "lang": "ko",
+  "kind": "article",
+  "slug": "listenbrainz",
+  "title": "ListenBrainz 연결하기",
+  "summary": "ListenBrainz 계정을 연결해 재생 기록을 보내고, 비슷한 아티스트와 새 음악 추천을 받는 방법입니다.",
+  "category": "privacy",
+  "type": "task",
+  "keywords": [
+   "ListenBrainz",
+   "스크로블",
+   "청취 기록",
+   "추천",
+   "토큰",
+   "연결 해제"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "privacy",
+   "external-services",
+   "play-music"
+  ],
+  "url": "/support/ko/listenbrainz.html",
+  "source": "docs/support/ko/listenbrainz.md"
+ },
+ {
+  "id": "SU-5001",
+  "lang": "ko",
+  "kind": "article",
+  "slug": "lossless-audio",
+  "title": "무손실 오디오에 관하여",
+  "summary": "서버의 원본 파일을 변환 없이 받는 무손실 재생의 의미, 고해상도 판정, 출력 경로에 따른 제한을 설명합니다.",
+  "category": "audio",
+  "type": "concept",
+  "keywords": [
+   "무손실",
+   "lossless",
+   "FLAC",
+   "ALAC",
+   "고해상도",
+   "Hi-Res",
+   "샘플레이트",
+   "비트 심도",
+   "DAC",
+   "고음질",
+   "하이레스"
+  ],
+  "applies_to": "Luma Music 1.0 (빌드 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "audio-quality",
+   "dolby-atmos",
+   "volume-leveling"
+  ],
+  "url": "/support/ko/lossless-audio.html",
+  "source": "docs/support/ko/lossless-audio.md"
+ },
+ {
+  "id": "TS-1007",
+  "lang": "ko",
+  "kind": "article",
+  "slug": "lyrics-problems",
+  "title": "가사가 표시되지 않거나 음악과 맞지 않는 경우",
+  "summary": "가사가 없거나, 위치가 어긋나거나, 번역이 나오지 않을 때의 확인 순서입니다.",
+  "category": "troubleshooting",
+  "type": "troubleshooting",
+  "keywords": [
+   "가사",
+   "가사 없음",
+   "동기화",
+   "타이밍",
+   "번역",
+   "LRCLIB",
+   "서버 가사"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "lyrics",
+   "lyrics-translation",
+   "privacy"
+  ],
+  "url": "/support/ko/lyrics-problems.html",
+  "source": "docs/support/ko/lyrics-problems.md"
+ },
+ {
+  "id": "SU-6002",
+  "lang": "ko",
+  "kind": "article",
+  "slug": "lyrics-translation",
+  "title": "가사 번역 및 발음 보기",
+  "summary": "가사 번역을 켜고 번역 엔진과 언어를 고르는 방법, 발음 표시가 나오는 조건과 데이터 전송을 설명합니다.",
+  "category": "lyrics-artwork",
+  "type": "task",
+  "keywords": [
+   "가사 번역",
+   "번역",
+   "발음",
+   "Apple Translation",
+   "OpenAI",
+   "자동 번역",
+   "언어",
+   "후리가나"
+  ],
+  "applies_to": "Luma Music 1.0 (빌드 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "lyrics",
+   "privacy",
+   "external-services"
+  ],
+  "url": "/support/ko/lyrics-translation.html",
+  "source": "docs/support/ko/lyrics-translation.md"
+ },
+ {
+  "id": "SU-6001",
+  "lang": "ko",
+  "kind": "article",
+  "slug": "lyrics",
+  "title": "가사 보기",
+  "summary": "재생 화면에서 가사를 열고, 가사 출처와 글자 크기를 정하며, 동기화된 가사의 동작을 이해하는 방법입니다.",
+  "category": "lyrics-artwork",
+  "type": "task",
+  "keywords": [
+   "가사",
+   "lyrics",
+   "동기화",
+   "LRC",
+   "TTML",
+   "노래방",
+   "단어 타이밍",
+   "출처",
+   "LRCLIB",
+   "자막"
+  ],
+  "applies_to": "Luma Music 1.0 (빌드 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "lyrics-translation",
+   "lyrics-problems",
+   "privacy"
+  ],
+  "url": "/support/ko/lyrics.html",
+  "source": "docs/support/ko/lyrics.md"
+ },
+ {
+  "id": "SU-4002",
+  "lang": "ko",
+  "kind": "article",
+  "slug": "now-playing-and-queue",
+  "title": "지금 재생 중 화면과 재생 대기 목록 사용하기",
+  "summary": "전체 재생 화면의 구성과 재생 대기 목록에서 곡을 추가하고 순서를 바꾸는 방법입니다.",
+  "category": "playback",
+  "type": "task",
+  "keywords": [
+   "지금 재생 중",
+   "재생 대기",
+   "대기열",
+   "큐",
+   "다음 곡",
+   "순서 변경",
+   "곡 정보"
+  ],
+  "applies_to": "Luma Music 1.0 (빌드 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "play-music",
+   "gapless",
+   "lyrics"
+  ],
+  "url": "/support/ko/now-playing-and-queue.html",
+  "source": "docs/support/ko/now-playing-and-queue.md"
+ },
+ {
+  "id": "SU-4001",
+  "lang": "ko",
+  "kind": "article",
+  "slug": "play-music",
+  "title": "음악 재생하기",
+  "summary": "보관함에서 곡을 재생하고, 임의 재생과 반복을 사용하며, 재생 막대에서 다른 화면으로 이동하는 방법입니다.",
+  "category": "playback",
+  "type": "task",
+  "keywords": [
+   "재생",
+   "임의 재생",
+   "셔플",
+   "반복",
+   "재생 막대",
+   "미니 플레이어",
+   "스테이션"
+  ],
+  "applies_to": "Luma Music 1.0 (빌드 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "now-playing-and-queue",
+   "gapless",
+   "audio-quality"
+  ],
+  "url": "/support/ko/play-music.html",
+  "source": "docs/support/ko/play-music.md"
+ },
+ {
+  "id": "TS-1005",
+  "lang": "ko",
+  "kind": "article",
+  "slug": "playback-problems",
+  "title": "음악을 재생할 수 없거나 재생이 끊기는 경우",
+  "summary": "재생이 시작되지 않거나 중간에 멈추고 끊길 때, 곡 정보를 활용해 원인을 좁히는 순서입니다.",
+  "category": "troubleshooting",
+  "type": "troubleshooting",
+  "keywords": [
+   "재생",
+   "재생 안 됨",
+   "끊김",
+   "버퍼링",
+   "트랜스코딩",
+   "형식",
+   "공백",
+   "무손실"
+  ],
+  "applies_to": "Luma Music 1.0 (빌드 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "audio-quality",
+   "gapless",
+   "airplay-problems"
+  ],
+  "url": "/support/ko/playback-problems.html",
+  "source": "docs/support/ko/playback-problems.md"
+ },
+ {
+  "id": "SU-3004",
+  "lang": "ko",
+  "kind": "article",
+  "slug": "playlists-and-favorites",
+  "title": "플레이리스트 생성 및 편집하기",
+  "summary": "앱에서 플레이리스트를 만들고 곡을 넣고 순서를 바꾸며, 즐겨찾기와 홈 고정을 사용하는 방법입니다.",
+  "category": "library",
+  "type": "task",
+  "keywords": [
+   "플레이리스트",
+   "재생목록",
+   "만들기",
+   "편집",
+   "곡 추가",
+   "즐겨찾기",
+   "고정",
+   "커버"
+  ],
+  "applies_to": "Luma Music 1.0 (빌드 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "use-your-library",
+   "search",
+   "add-a-server"
+  ],
+  "url": "/support/ko/playlists-and-favorites.html",
+  "source": "docs/support/ko/playlists-and-favorites.md"
+ },
+ {
+  "id": "SU-9001",
+  "lang": "ko",
+  "kind": "article",
+  "slug": "privacy",
+  "title": "Luma Music 및 개인정보 보호",
+  "summary": "계정 정보가 어디에 저장되는지, 어떤 데이터가 기기 밖으로 나가는지, 사용자가 데이터를 관리하는 방법입니다.",
+  "category": "privacy",
+  "type": "concept",
+  "keywords": [
+   "개인정보",
+   "보안",
+   "Keychain",
+   "데이터",
+   "진단",
+   "iCloud",
+   "서버",
+   "전송"
+  ],
+  "applies_to": "Luma Music 1.0 (빌드 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "external-services",
+   "listenbrainz",
+   "change-server-settings"
+  ],
+  "url": "/support/ko/privacy.html",
+  "source": "docs/support/ko/privacy.md"
+ },
+ {
+  "id": "TS-1003",
+  "lang": "ko",
+  "kind": "article",
+  "slug": "quick-connect-issues",
+  "title": "Quick Connect 인증 코드가 표시되지 않거나 로그인이 완료되지 않는 경우",
+  "summary": "Quick Connect 항목이 없을 때, 코드가 사라질 때, 승인 후에도 로그인이 안 될 때의 확인 순서입니다.",
+  "category": "troubleshooting",
+  "type": "troubleshooting",
+  "keywords": [
+   "Quick Connect",
+   "인증 코드",
+   "코드 없음",
+   "승인",
+   "로그인 안 됨",
+   "Jellyfin",
+   "퀵 커넥트",
+   "코드 안 뜸"
+  ],
+  "applies_to": "Luma Music 1.0 (빌드 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "quick-connect",
+   "cant-sign-in",
+   "supported-servers"
+  ],
+  "url": "/support/ko/quick-connect-issues.html",
+  "source": "docs/support/ko/quick-connect-issues.md"
+ },
+ {
+  "id": "SU-2003",
+  "lang": "ko",
+  "kind": "article",
+  "slug": "quick-connect",
+  "title": "Quick Connect를 사용하여 로그인하기",
+  "summary": "Jellyfin 서버에서 암호 없이 인증 코드를 승인해 Luma Music에 로그인하는 방법과 제한 사항입니다.",
+  "category": "servers",
+  "type": "task",
+  "keywords": [
+   "Quick Connect",
+   "퀵 커넥트",
+   "Jellyfin",
+   "인증 코드",
+   "코드 승인",
+   "암호 없이 로그인"
+  ],
+  "applies_to": "Luma Music 1.0 (빌드 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "add-a-server",
+   "cant-sign-in",
+   "supported-servers"
+  ],
+  "url": "/support/ko/quick-connect.html",
+  "source": "docs/support/ko/quick-connect.md"
+ },
+ {
+  "id": "TS-1012",
+  "lang": "ko",
+  "kind": "article",
+  "slug": "report-a-problem",
+  "title": "Luma Music 지원에 문제 리포트하기",
+  "summary": "버그나 재생 문제를 신고할 때 필요한 정보와, 절대 포함하면 안 되는 정보를 정리합니다.",
+  "category": "troubleshooting",
+  "type": "task",
+  "keywords": [
+   "문제 신고",
+   "버그",
+   "이슈",
+   "피드백",
+   "진단",
+   "리포트",
+   "GitHub",
+   "버그 신고",
+   "문의"
+  ],
+  "applies_to": "Luma Music 1.0 (빌드 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "app-stability",
+   "playback-problems",
+   "privacy"
+  ],
+  "url": "/support/ko/report-a-problem.html",
+  "source": "docs/support/ko/report-a-problem.md"
+ },
+ {
+  "id": "SU-3003",
+  "lang": "ko",
+  "kind": "article",
+  "slug": "search",
+  "title": "노래, 앨범 및 아티스트 검색하기",
+  "summary": "검색 탭에서 보관함과 다운로드를 대상으로 곡, 앨범, 아티스트를 찾는 방법입니다.",
+  "category": "library",
+  "type": "task",
+  "keywords": [
+   "검색",
+   "찾기",
+   "검색 범위",
+   "다운로드 검색",
+   "검색 기록",
+   "오프라인 검색"
+  ],
+  "applies_to": "Luma Music 1.0 (빌드 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "use-your-library",
+   "downloads",
+   "siri-and-shortcuts"
+  ],
+  "url": "/support/ko/search.html",
+  "source": "docs/support/ko/search.md"
+ },
+ {
+  "id": "SU-1004",
+  "lang": "ko",
+  "kind": "article",
+  "slug": "set-up-luma-music",
+  "title": "iPhone 또는 iPad에서 Luma Music 설정하기",
+  "summary": "앱을 처음 열었을 때 언어, 서버, 캐시, 앨범 커버를 설정하고 첫 곡을 재생하기까지의 순서입니다.",
+  "category": "getting-started",
+  "type": "task",
+  "keywords": [
+   "설정",
+   "첫 실행",
+   "온보딩",
+   "서버 연결",
+   "로그인",
+   "캐시",
+   "앨범 커버",
+   "시작하기"
+  ],
+  "applies_to": "Luma Music 1.0 (빌드 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "install-and-update",
+   "add-a-server",
+   "library-indexing"
+  ],
+  "url": "/support/ko/set-up-luma-music.html",
+  "source": "docs/support/ko/set-up-luma-music.md"
+ },
+ {
+  "id": "SU-A001",
+  "lang": "ko",
+  "kind": "article",
+  "slug": "siri-and-shortcuts",
+  "title": "Siri 및 단축어 사용하기",
+  "summary": "Siri와 단축어에서 Luma Music으로 재생, 검색, 대기열, 즐겨찾기를 실행하는 방법과 준비 사항입니다.",
+  "category": "integrations",
+  "type": "task",
+  "keywords": [
+   "Siri",
+   "시리",
+   "단축어",
+   "Shortcuts",
+   "App Intents",
+   "음성",
+   "Spotlight",
+   "검색",
+   "음성 명령",
+   "자동화"
+  ],
+  "applies_to": "Luma Music 1.0 (빌드 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "widgets",
+   "search",
+   "privacy"
+  ],
+  "url": "/support/ko/siri-and-shortcuts.html",
+  "source": "docs/support/ko/siri-and-shortcuts.md"
+ },
+ {
+  "id": "SU-7002",
+  "lang": "ko",
+  "kind": "article",
+  "slug": "storage-and-cache",
+  "title": "저장 공간과 캐시 관리하기",
+  "summary": "다운로드와 스트리밍 캐시의 차이, 캐시 한도와 정리 방법, 저장 공간 화면에서 공간을 확보하는 방법입니다.",
+  "category": "downloads",
+  "type": "concept",
+  "keywords": [
+   "저장 공간",
+   "캐시",
+   "스트리밍 캐시",
+   "캐시 지우기",
+   "용량",
+   "정리",
+   "커버",
+   "캐시 삭제"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "downloads",
+   "artwork",
+   "storage-problems"
+  ],
+  "url": "/support/ko/storage-and-cache.html",
+  "source": "docs/support/ko/storage-and-cache.md"
+ },
+ {
+  "id": "TS-1011",
+  "lang": "ko",
+  "kind": "article",
+  "slug": "storage-problems",
+  "title": "저장 공간이 예상보다 많이 사용되는 경우",
+  "summary": "앱이 차지하는 공간이 예상보다 클 때, 무엇이 공간을 쓰는지 확인하고 줄이는 방법입니다.",
+  "category": "troubleshooting",
+  "type": "troubleshooting",
+  "keywords": [
+   "저장 공간",
+   "용량",
+   "많이 사용",
+   "캐시",
+   "다운로드",
+   "커버",
+   "정리"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "storage-and-cache",
+   "downloads",
+   "artwork"
+  ],
+  "url": "/support/ko/storage-problems.html",
+  "source": "docs/support/ko/storage-problems.md"
+ },
+ {
+  "id": "SU-2001",
+  "lang": "ko",
+  "kind": "article",
+  "slug": "supported-servers",
+  "title": "지원되는 음악 서버에 관하여",
+  "summary": "Luma Music이 연결할 수 있는 OpenSubsonic·Subsonic 서버와 Jellyfin 라이브러리의 차이를 설명합니다.",
+  "category": "servers",
+  "type": "concept",
+  "keywords": [
+   "서버",
+   "Navidrome",
+   "OpenSubsonic",
+   "Subsonic",
+   "Jellyfin",
+   "호환성",
+   "API"
+  ],
+  "applies_to": "Luma Music 1.0 (빌드 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "add-a-server",
+   "quick-connect",
+   "cant-connect-to-server"
+  ],
+  "url": "/support/ko/supported-servers.html",
+  "source": "docs/support/ko/supported-servers.md"
+ },
+ {
+  "id": "SU-1002",
+  "lang": "ko",
+  "kind": "article",
+  "slug": "system-requirements",
+  "title": "Luma Music의 시스템 요구 사항",
+  "summary": "Luma Music을 설치하고 사용하는 데 필요한 기기, 운영 체제, 서버, 네트워크 조건입니다.",
+  "category": "getting-started",
+  "type": "reference",
+  "keywords": [
+   "시스템 요구 사항",
+   "iOS 18.6",
+   "iPadOS",
+   "기기",
+   "서버",
+   "네트워크",
+   "저장 공간"
+  ],
+  "applies_to": "Luma Music 1.0 (빌드 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "about-luma-music",
+   "install-and-update",
+   "supported-servers"
+  ],
+  "url": "/support/ko/system-requirements.html",
+  "source": "docs/support/ko/system-requirements.md"
+ },
+ {
+  "id": "SU-3001",
+  "lang": "ko",
+  "kind": "article",
+  "slug": "use-your-library",
+  "title": "음악 보관함 사용하기",
+  "summary": "보관함 탭에서 앨범, 아티스트, 곡, 재생목록을 찾아 열고, 앨범과 곡의 메뉴를 사용하는 방법입니다.",
+  "category": "library",
+  "type": "task",
+  "keywords": [
+   "보관함",
+   "라이브러리",
+   "앨범",
+   "아티스트",
+   "곡",
+   "최근 추가",
+   "정렬",
+   "공유"
+  ],
+  "applies_to": "Luma Music 1.0 (빌드 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "library-indexing",
+   "search",
+   "playlists-and-favorites"
+  ],
+  "url": "/support/ko/use-your-library.html",
+  "source": "docs/support/ko/use-your-library.md"
+ },
+ {
+  "id": "SU-5004",
+  "lang": "ko",
+  "kind": "article",
+  "slug": "volume-leveling",
+  "title": "음량 보정에 관하여",
+  "summary": "ReplayGain 태그로 곡마다 다른 음량을 고르게 맞추는 방법과, 재생 경로에 따른 제한입니다.",
+  "category": "audio",
+  "type": "concept",
+  "keywords": [
+   "음량 보정",
+   "ReplayGain",
+   "리플레이게인",
+   "프리앰프",
+   "클리핑",
+   "볼륨",
+   "볼륨 평준화",
+   "음량"
+  ],
+  "applies_to": "Luma Music 1.0 (빌드 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "lossless-audio",
+   "audio-quality",
+   "play-music"
+  ],
+  "url": "/support/ko/volume-leveling.html",
+  "source": "docs/support/ko/volume-leveling.md"
+ },
+ {
+  "id": "SU-A002",
+  "lang": "ko",
+  "kind": "article",
+  "slug": "widgets",
+  "title": "Luma 위젯 사용하기",
+  "summary": "홈 화면과 잠금 화면에 Luma 위젯을 추가하고, 위젯이 표시하는 내용과 갱신 방식을 이해하는 방법입니다.",
+  "category": "integrations",
+  "type": "task",
+  "keywords": [
+   "위젯",
+   "홈 화면",
+   "잠금 화면",
+   "지금 재생 중",
+   "최근 재생",
+   "고정",
+   "추천",
+   "홈 화면 위젯"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "siri-and-shortcuts",
+   "use-your-library",
+   "privacy"
+  ],
+  "url": "/support/ko/widgets.html",
+  "source": "docs/support/ko/widgets.md"
+ },
+ {
+  "id": "MAN-01",
+  "lang": "ko",
+  "kind": "guide",
+  "slug": "01-getting-started",
+  "title": "1. Luma Music 시작하기",
+  "summary": "앱의 목적과 구성, 설치, 첫 로그인과 보관함 준비까지의 흐름을 설명합니다.",
+  "category": "manual",
+  "type": "reference",
+  "keywords": [
+   "설명서",
+   "시작하기",
+   "설치",
+   "첫 실행",
+   "보관함 준비"
+  ],
+  "applies_to": "Luma Music 1.0 (빌드 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "about-luma-music",
+   "set-up-luma-music",
+   "library-indexing"
+  ],
+  "url": "/support/ko/guide/01-getting-started.html",
+  "source": "docs/support/ko/guide/01-getting-started.md"
+ },
+ {
+  "id": "MAN-02",
+  "lang": "ko",
+  "kind": "guide",
+  "slug": "02-basics",
+  "title": "2. 기본 기능",
+  "summary": "탭 구성, 홈과 계정 화면, 설정에 이르는 공통 구조와 기본 조작을 설명합니다.",
+  "category": "manual",
+  "type": "reference",
+  "keywords": [
+   "설명서",
+   "기본",
+   "탭",
+   "홈",
+   "계정",
+   "설정",
+   "탐색"
+  ],
+  "applies_to": "Luma Music 1.0 (빌드 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "use-your-library",
+   "play-music",
+   "change-server-settings"
+  ],
+  "url": "/support/ko/guide/02-basics.html",
+  "source": "docs/support/ko/guide/02-basics.md"
+ },
+ {
+  "id": "MAN-03",
+  "lang": "ko",
+  "kind": "guide",
+  "slug": "03-library",
+  "title": "3. 음악 보관함",
+  "summary": "보관함의 항목과 정렬, 검색, 즐겨찾기, 재생목록, 홈 고정을 차례로 설명합니다.",
+  "category": "manual",
+  "type": "reference",
+  "keywords": [
+   "설명서",
+   "보관함",
+   "앨범",
+   "아티스트",
+   "검색",
+   "재생목록",
+   "즐겨찾기",
+   "고정"
+  ],
+  "applies_to": "Luma Music 1.0 (빌드 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "use-your-library",
+   "search",
+   "playlists-and-favorites"
+  ],
+  "url": "/support/ko/guide/03-library.html",
+  "source": "docs/support/ko/guide/03-library.md"
+ },
+ {
+  "id": "MAN-04",
+  "lang": "ko",
+  "kind": "guide",
+  "slug": "04-playback",
+  "title": "4. 음악 재생",
+  "summary": "재생 시작, 지금 재생 중 화면, 재생 대기 목록, 임의 재생과 반복, 백그라운드 재생을 설명합니다.",
+  "category": "manual",
+  "type": "reference",
+  "keywords": [
+   "설명서",
+   "재생",
+   "지금 재생 중",
+   "대기열",
+   "임의 재생",
+   "반복",
+   "백그라운드",
+   "AirPlay"
+  ],
+  "applies_to": "Luma Music 1.0 (빌드 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "play-music",
+   "now-playing-and-queue",
+   "gapless"
+  ],
+  "url": "/support/ko/guide/04-playback.html",
+  "source": "docs/support/ko/guide/04-playback.md"
+ },
+ {
+  "id": "MAN-05",
+  "lang": "ko",
+  "kind": "guide",
+  "slug": "05-playback-settings",
+  "title": "5. 재생 설정",
+  "summary": "오디오 품질, 무손실, Dolby Atmos, 노래 전환, 음량 보정 설정을 한곳에서 설명합니다.",
+  "category": "manual",
+  "type": "reference",
+  "keywords": [
+   "설명서",
+   "음질",
+   "무손실",
+   "Atmos",
+   "크로스페이드",
+   "Gapless",
+   "음량 보정",
+   "설정"
+  ],
+  "applies_to": "Luma Music 1.0 (빌드 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "audio-quality",
+   "lossless-audio",
+   "crossfade"
+  ],
+  "url": "/support/ko/guide/05-playback-settings.html",
+  "source": "docs/support/ko/guide/05-playback-settings.md"
+ },
+ {
+  "id": "MAN-06",
+  "lang": "ko",
+  "kind": "guide",
+  "slug": "06-accounts-and-servers",
+  "title": "6. 계정 및 서버",
+  "summary": "서버 추가와 로그인, Quick Connect, 서버 설정 변경, 로그아웃을 설명합니다.",
+  "category": "manual",
+  "type": "reference",
+  "keywords": [
+   "설명서",
+   "계정",
+   "서버",
+   "로그인",
+   "Quick Connect",
+   "로그아웃"
+  ],
+  "applies_to": "Luma Music 1.0 (빌드 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "add-a-server",
+   "quick-connect",
+   "change-server-settings"
+  ],
+  "url": "/support/ko/guide/06-accounts-and-servers.html",
+  "source": "docs/support/ko/guide/06-accounts-and-servers.md"
+ },
+ {
+  "id": "MAN-07",
+  "lang": "ko",
+  "kind": "guide",
+  "slug": "07-downloads",
+  "title": "7. 다운로드 및 오프라인 사용",
+  "summary": "다운로드 품질, 자동 다운로드, 오프라인 재생, 저장 공간과 캐시 관리를 설명합니다.",
+  "category": "manual",
+  "type": "reference",
+  "keywords": [
+   "설명서",
+   "다운로드",
+   "오프라인",
+   "캐시",
+   "저장 공간",
+   "자동 다운로드"
+  ],
+  "applies_to": "Luma Music 1.0 (빌드 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "downloads",
+   "storage-and-cache",
+   "background-tasks-and-battery"
+  ],
+  "url": "/support/ko/guide/07-downloads.html",
+  "source": "docs/support/ko/guide/07-downloads.md"
+ },
+ {
+  "id": "MAN-08",
+  "lang": "ko",
+  "kind": "guide",
+  "slug": "08-lyrics",
+  "title": "8. 가사",
+  "summary": "가사 출처와 동기 표시, 번역 엔진, 발음, 글자 크기를 설명합니다.",
+  "category": "manual",
+  "type": "reference",
+  "keywords": [
+   "설명서",
+   "가사",
+   "동기화",
+   "번역",
+   "발음",
+   "LRCLIB",
+   "TTML"
+  ],
+  "applies_to": "Luma Music 1.0 (빌드 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "lyrics",
+   "lyrics-translation",
+   "privacy"
+  ],
+  "url": "/support/ko/guide/08-lyrics.html",
+  "source": "docs/support/ko/guide/08-lyrics.md"
+ },
+ {
+  "id": "MAN-09",
+  "lang": "ko",
+  "kind": "guide",
+  "slug": "09-advanced",
+  "title": "9. 고급 기능",
+  "summary": "Siri와 단축어, 위젯, 외부 서비스와 메타데이터 보강, ListenBrainz를 설명합니다.",
+  "category": "manual",
+  "type": "reference",
+  "keywords": [
+   "설명서",
+   "Siri",
+   "단축어",
+   "위젯",
+   "ListenBrainz",
+   "외부 서비스",
+   "메타데이터"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "siri-and-shortcuts",
+   "widgets",
+   "listenbrainz"
+  ],
+  "url": "/support/ko/guide/09-advanced.html",
+  "source": "docs/support/ko/guide/09-advanced.md"
+ },
+ {
+  "id": "MAN-10",
+  "lang": "ko",
+  "kind": "guide",
+  "slug": "10-privacy",
+  "title": "10. 개인정보 보호",
+  "summary": "앱이 기기에 저장하는 정보, 외부로 보내는 정보, 데이터를 관리하는 방법을 설명합니다.",
+  "category": "manual",
+  "type": "reference",
+  "keywords": [
+   "설명서",
+   "개인정보",
+   "보안",
+   "Keychain",
+   "진단",
+   "데이터 삭제"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "privacy",
+   "external-services",
+   "change-server-settings"
+  ],
+  "url": "/support/ko/guide/10-privacy.html",
+  "source": "docs/support/ko/guide/10-privacy.md"
+ },
+ {
+  "id": "MAN-11",
+  "lang": "ko",
+  "kind": "guide",
+  "slug": "11-accessibility",
+  "title": "11. 손쉬운 사용",
+  "summary": "VoiceOver, 동작 줄이기, 음악 햅틱, 글자 크기와 대비 설정을 설명합니다.",
+  "category": "manual",
+  "type": "reference",
+  "keywords": [
+   "설명서",
+   "손쉬운 사용",
+   "VoiceOver",
+   "동작 줄이기",
+   "햅틱",
+   "글자 크기"
+  ],
+  "applies_to": "Luma Music 1.0 (빌드 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "accessibility-in-luma-music",
+   "lyrics",
+   "play-music"
+  ],
+  "url": "/support/ko/guide/11-accessibility.html",
+  "source": "docs/support/ko/guide/11-accessibility.md"
+ },
+ {
+  "id": "MAN-12",
+  "lang": "ko",
+  "kind": "guide",
+  "slug": "12-troubleshooting",
+  "title": "12. 문제 해결",
+  "summary": "증상별로 어느 지원 문서를 봐야 하는지 안내하고, 신고에 필요한 정보를 정리합니다.",
+  "category": "manual",
+  "type": "reference",
+  "keywords": [
+   "설명서",
+   "문제 해결",
+   "오류",
+   "신고",
+   "확인"
+  ],
+  "applies_to": "Luma Music 1.0 (빌드 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "report-a-problem",
+   "cant-sign-in",
+   "playback-problems"
+  ],
+  "url": "/support/ko/guide/12-troubleshooting.html",
+  "source": "docs/support/ko/guide/12-troubleshooting.md"
+ },
+ {
+  "id": "SU-1001",
+  "lang": "en",
+  "kind": "article",
+  "slug": "about-luma-music",
+  "title": "About Luma Music",
+  "summary": "What Luma Music does, what it doesn't do, and which music servers it works with.",
+  "category": "getting-started",
+  "type": "concept",
+  "keywords": [
+   "Luma Music",
+   "overview",
+   "music client",
+   "Navidrome",
+   "OpenSubsonic",
+   "Jellyfin",
+   "open source"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "system-requirements",
+   "supported-servers",
+   "set-up-luma-music"
+  ],
+  "url": "/support/en/about-luma-music.html",
+  "source": "docs/support/en/about-luma-music.md"
+ },
+ {
+  "id": "SU-9004",
+  "lang": "en",
+  "kind": "article",
+  "slug": "accessibility-in-luma-music",
+  "title": "Accessibility features",
+  "summary": "VoiceOver, Reduce Motion, Music Haptics, and text size in Luma Music.",
+  "category": "accessibility",
+  "type": "reference",
+  "keywords": [
+   "accessibility",
+   "VoiceOver",
+   "Reduce Motion",
+   "Music Haptics",
+   "text size",
+   "contrast"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "lyrics",
+   "play-music",
+   "widgets"
+  ],
+  "url": "/support/en/accessibility-in-luma-music.html",
+  "source": "docs/support/en/accessibility-in-luma-music.md"
+ },
+ {
+  "id": "SU-2002",
+  "lang": "en",
+  "kind": "article",
+  "slug": "add-a-server",
+  "title": "Add a server to Luma Music",
+  "summary": "Connect by typing an address or choosing a nearby server, and sign in with your username and password.",
+  "category": "servers",
+  "type": "task",
+  "keywords": [
+   "add server",
+   "server address",
+   "sign in",
+   "nearby servers",
+   "username",
+   "password",
+   "reverse proxy",
+   "custom headers"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "supported-servers",
+   "quick-connect",
+   "cant-sign-in"
+  ],
+  "url": "/support/en/add-a-server.html",
+  "source": "docs/support/en/add-a-server.md"
+ },
+ {
+  "id": "TS-1008",
+  "lang": "en",
+  "kind": "article",
+  "slug": "airplay-problems",
+  "title": "If you can't use AirPlay",
+  "summary": "What to check when AirPlay devices don't appear, there's no sound, or audio keeps dropping.",
+  "category": "troubleshooting",
+  "type": "troubleshooting",
+  "keywords": [
+   "AirPlay",
+   "no devices",
+   "no sound",
+   "drops",
+   "network",
+   "Bluetooth"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "airplay",
+   "cant-connect-to-server",
+   "playback-problems"
+  ],
+  "url": "/support/en/airplay-problems.html",
+  "source": "docs/support/en/airplay-problems.md"
+ },
+ {
+  "id": "SU-4005",
+  "lang": "en",
+  "kind": "article",
+  "slug": "airplay",
+  "title": "Stream audio with AirPlay",
+  "summary": "Send the audio from your iPhone or iPad to an AirPlay device, and what changes when you do.",
+  "category": "playback",
+  "type": "task",
+  "keywords": [
+   "AirPlay",
+   "speakers",
+   "HomePod",
+   "Apple TV",
+   "output",
+   "wireless"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "play-music",
+   "crossfade",
+   "airplay-problems"
+  ],
+  "url": "/support/en/airplay.html",
+  "source": "docs/support/en/airplay.md"
+ },
+ {
+  "id": "TS-1010",
+  "lang": "en",
+  "kind": "article",
+  "slug": "app-stability",
+  "title": "If Luma Music quits unexpectedly or stops responding",
+  "summary": "What to check when the app closes by itself or the screen freezes, without losing your data.",
+  "category": "troubleshooting",
+  "type": "troubleshooting",
+  "keywords": [
+   "crash",
+   "freeze",
+   "not responding",
+   "bug",
+   "diagnostics",
+   "stability"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "storage-problems",
+   "report-a-problem",
+   "privacy"
+  ],
+  "url": "/support/en/app-stability.html",
+  "source": "docs/support/en/app-stability.md"
+ },
+ {
+  "id": "TS-1009",
+  "lang": "en",
+  "kind": "article",
+  "slug": "artwork-problems",
+  "title": "If album artwork doesn't appear",
+  "summary": "What to check when covers are blank or only partly present, or immersive artwork doesn't apply.",
+  "category": "troubleshooting",
+  "type": "troubleshooting",
+  "keywords": [
+   "album artwork",
+   "cover",
+   "image",
+   "immersive",
+   "colors"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "artwork",
+   "storage-and-cache",
+   "library-missing-or-stuck"
+  ],
+  "url": "/support/en/artwork-problems.html",
+  "source": "docs/support/en/artwork-problems.md"
+ },
+ {
+  "id": "SU-6003",
+  "lang": "en",
+  "kind": "article",
+  "slug": "artwork",
+  "title": "Album artwork and player colors",
+  "summary": "How immersive artwork, the moving background, and colors taken from the cover work in the player.",
+  "category": "lyrics-artwork",
+  "type": "concept",
+  "keywords": [
+   "album artwork",
+   "cover",
+   "immersive",
+   "animated background",
+   "album colors",
+   "background"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "use-your-library",
+   "storage-and-cache",
+   "artwork-problems"
+  ],
+  "url": "/support/en/artwork.html",
+  "source": "docs/support/en/artwork.md"
+ },
+ {
+  "id": "SU-5002",
+  "lang": "en",
+  "kind": "article",
+  "slug": "audio-quality",
+  "title": "Change audio quality",
+  "summary": "Set streaming quality per network and download quality, choose a server playback method, and learn what each tier means.",
+  "category": "audio",
+  "type": "task",
+  "keywords": [
+   "audio quality",
+   "streaming",
+   "download quality",
+   "AAC",
+   "Opus",
+   "transcoding",
+   "data saver"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "lossless-audio",
+   "dolby-atmos",
+   "downloads"
+  ],
+  "url": "/support/en/audio-quality.html",
+  "source": "docs/support/en/audio-quality.md"
+ },
+ {
+  "id": "SU-4006",
+  "lang": "en",
+  "kind": "article",
+  "slug": "background-playback",
+  "title": "Play music in the background",
+  "summary": "What keeps music playing after you leave the app or lock the screen, and how to control it from the Lock Screen.",
+  "category": "playback",
+  "type": "task",
+  "keywords": [
+   "background",
+   "lock screen",
+   "audio session",
+   "phone call",
+   "interruption"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "play-music",
+   "now-playing-and-queue",
+   "background-tasks-and-battery"
+  ],
+  "url": "/support/en/background-playback.html",
+  "source": "docs/support/en/background-playback.md"
+ },
+ {
+  "id": "SU-8001",
+  "lang": "en",
+  "kind": "article",
+  "slug": "background-tasks-and-battery",
+  "title": "Understand background tasks and battery use",
+  "summary": "What the app does in the background, why battery use and heat can rise after setup, and how to reduce them.",
+  "category": "performance",
+  "type": "concept",
+  "keywords": [
+   "battery",
+   "heat",
+   "background",
+   "indexing",
+   "performance",
+   "cache",
+   "data use"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "library-indexing",
+   "storage-and-cache",
+   "audio-quality"
+  ],
+  "url": "/support/en/background-tasks-and-battery.html",
+  "source": "docs/support/en/background-tasks-and-battery.md"
+ },
+ {
+  "id": "TS-1002",
+  "lang": "en",
+  "kind": "article",
+  "slug": "cant-connect-to-server",
+  "title": "If you can't connect to your server",
+  "summary": "What to check, starting with the network, when the address looks right but the app can't reach the server.",
+  "category": "troubleshooting",
+  "type": "troubleshooting",
+  "keywords": [
+   "connection",
+   "server",
+   "error",
+   "network",
+   "DNS",
+   "port",
+   "reverse proxy",
+   "local network"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "cant-sign-in",
+   "supported-servers",
+   "add-a-server"
+  ],
+  "url": "/support/en/cant-connect-to-server.html",
+  "source": "docs/support/en/cant-connect-to-server.md"
+ },
+ {
+  "id": "TS-1001",
+  "lang": "en",
+  "kind": "article",
+  "slug": "cant-sign-in",
+  "title": "If you can't sign in",
+  "summary": "What to check, least disruptive first, when the server address and account look right but sign-in fails.",
+  "category": "troubleshooting",
+  "type": "troubleshooting",
+  "keywords": [
+   "sign in",
+   "login failed",
+   "password",
+   "account",
+   "authentication",
+   "server address",
+   "error"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "add-a-server",
+   "quick-connect-issues",
+   "cant-connect-to-server"
+  ],
+  "url": "/support/en/cant-sign-in.html",
+  "source": "docs/support/en/cant-sign-in.md"
+ },
+ {
+  "id": "SU-2004",
+  "lang": "en",
+  "kind": "article",
+  "slug": "change-server-settings",
+  "title": "Change server settings or sign out",
+  "summary": "Change the server address, display name, account password, and custom headers, and see what signing out removes.",
+  "category": "servers",
+  "type": "task",
+  "keywords": [
+   "server settings",
+   "change address",
+   "change password",
+   "sign out",
+   "remove server",
+   "headers",
+   "Keychain"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "add-a-server",
+   "quick-connect",
+   "privacy"
+  ],
+  "url": "/support/en/change-server-settings.html",
+  "source": "docs/support/en/change-server-settings.md"
+ },
+ {
+  "id": "SU-4004",
+  "lang": "en",
+  "kind": "article",
+  "slug": "crossfade",
+  "title": "Use crossfade",
+  "summary": "Fade one song out and the next in, choose the length, and learn where fades don't apply.",
+  "category": "playback",
+  "type": "task",
+  "keywords": [
+   "crossfade",
+   "fade",
+   "song transitions",
+   "Bluetooth",
+   "AirPlay",
+   "gapless albums"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "gapless",
+   "play-music",
+   "airplay"
+  ],
+  "url": "/support/en/crossfade.html",
+  "source": "docs/support/en/crossfade.md"
+ },
+ {
+  "id": "SU-5003",
+  "lang": "en",
+  "kind": "article",
+  "slug": "dolby-atmos",
+  "title": "About Dolby Atmos playback",
+  "summary": "How Luma Music finds and plays a spatial version, the cellular and download options, and when it doesn't apply.",
+  "category": "audio",
+  "type": "concept",
+  "keywords": [
+   "Dolby Atmos",
+   "spatial audio",
+   "surround",
+   "version selection",
+   "download"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "lossless-audio",
+   "audio-quality",
+   "playback-problems"
+  ],
+  "url": "/support/en/dolby-atmos.html",
+  "source": "docs/support/en/dolby-atmos.md"
+ },
+ {
+  "id": "TS-1006",
+  "lang": "en",
+  "kind": "article",
+  "slug": "download-problems",
+  "title": "If you can't download music or it won't play offline",
+  "summary": "What to check when downloads won't start or stall, and when saved music won't play offline.",
+  "category": "troubleshooting",
+  "type": "troubleshooting",
+  "keywords": [
+   "download",
+   "offline",
+   "download failed",
+   "storage",
+   "stalled download",
+   "won't play"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "downloads",
+   "storage-and-cache",
+   "cant-connect-to-server"
+  ],
+  "url": "/support/en/download-problems.html",
+  "source": "docs/support/en/download-problems.md"
+ },
+ {
+  "id": "SU-7001",
+  "lang": "en",
+  "kind": "article",
+  "slug": "downloads",
+  "title": "Download music for offline listening",
+  "summary": "Save songs and albums to the device, set download quality and automatic downloads, and play offline.",
+  "category": "downloads",
+  "type": "task",
+  "keywords": [
+   "download",
+   "offline",
+   "automatic downloads",
+   "cellular downloads",
+   "download quality",
+   "remove"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "storage-and-cache",
+   "audio-quality",
+   "download-problems"
+  ],
+  "url": "/support/en/downloads.html",
+  "source": "docs/support/en/downloads.md"
+ },
+ {
+  "id": "SU-9003",
+  "lang": "en",
+  "kind": "article",
+  "slug": "external-services",
+  "title": "Manage external services and metadata enrichment",
+  "summary": "Turn album and artist enrichment, external release links, and translation engines on or off.",
+  "category": "privacy",
+  "type": "concept",
+  "keywords": [
+   "external services",
+   "metadata",
+   "MusicBrainz",
+   "Wikipedia",
+   "Spotify",
+   "release links",
+   "enrichment"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "privacy",
+   "lyrics-translation",
+   "use-your-library"
+  ],
+  "url": "/support/en/external-services.html",
+  "source": "docs/support/en/external-services.md"
+ },
+ {
+  "id": "SU-4003",
+  "lang": "en",
+  "kind": "article",
+  "slug": "gapless",
+  "title": "About gapless playback",
+  "summary": "How Luma Music plays consecutive album tracks without a break, and when it can't.",
+  "category": "playback",
+  "type": "concept",
+  "keywords": [
+   "gapless",
+   "gaps",
+   "album",
+   "song transitions",
+   "tracks",
+   "silence"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "crossfade",
+   "play-music",
+   "dolby-atmos"
+  ],
+  "url": "/support/en/gapless.html",
+  "source": "docs/support/en/gapless.md"
+ },
+ {
+  "id": "SU-1003",
+  "lang": "en",
+  "kind": "article",
+  "slug": "install-and-update",
+  "title": "Install and update Luma Music",
+  "summary": "Install the IPA from GitHub Releases, and add the source to keep it updated.",
+  "category": "getting-started",
+  "type": "task",
+  "keywords": [
+   "install",
+   "update",
+   "IPA",
+   "SideStore",
+   "AltStore",
+   "source.json",
+   "re-sign",
+   "release"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "system-requirements",
+   "set-up-luma-music",
+   "report-a-problem"
+  ],
+  "url": "/support/en/install-and-update.html",
+  "source": "docs/support/en/install-and-update.md"
+ },
+ {
+  "id": "SU-3002",
+  "lang": "en",
+  "kind": "article",
+  "slug": "library-indexing",
+  "title": "About library indexing",
+  "summary": "Why the app organizes library information after you connect, how to follow progress, and how to sync again.",
+  "category": "library",
+  "type": "concept",
+  "keywords": [
+   "indexing",
+   "updating library",
+   "sync",
+   "preparation",
+   "Live Activity",
+   "quick scan",
+   "sync library data"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "use-your-library",
+   "background-tasks-and-battery",
+   "library-missing-or-stuck"
+  ],
+  "url": "/support/en/library-indexing.html",
+  "source": "docs/support/en/library-indexing.md"
+ },
+ {
+  "id": "TS-1004",
+  "lang": "en",
+  "kind": "article",
+  "slug": "library-missing-or-stuck",
+  "title": "If music is missing or your library won't finish updating",
+  "summary": "What to check when music on the server doesn't appear in the app or preparation seems stuck.",
+  "category": "troubleshooting",
+  "type": "troubleshooting",
+  "keywords": [
+   "library",
+   "missing music",
+   "indexing",
+   "updating",
+   "sync",
+   "quick scan"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "library-indexing",
+   "use-your-library",
+   "search"
+  ],
+  "url": "/support/en/library-missing-or-stuck.html",
+  "source": "docs/support/en/library-missing-or-stuck.md"
+ },
+ {
+  "id": "SU-9002",
+  "lang": "en",
+  "kind": "article",
+  "slug": "listenbrainz",
+  "title": "Connect ListenBrainz",
+  "summary": "Link a ListenBrainz account to submit listening history and get similar artists and fresh releases.",
+  "category": "privacy",
+  "type": "task",
+  "keywords": [
+   "ListenBrainz",
+   "scrobble",
+   "listening history",
+   "recommendations",
+   "token",
+   "disconnect"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "privacy",
+   "external-services",
+   "play-music"
+  ],
+  "url": "/support/en/listenbrainz.html",
+  "source": "docs/support/en/listenbrainz.md"
+ },
+ {
+  "id": "SU-5001",
+  "lang": "en",
+  "kind": "article",
+  "slug": "lossless-audio",
+  "title": "About lossless audio",
+  "summary": "What playing the server's original file means, how Hi-Res is identified, and how the output path limits quality.",
+  "category": "audio",
+  "type": "concept",
+  "keywords": [
+   "lossless",
+   "FLAC",
+   "ALAC",
+   "Hi-Res",
+   "high resolution",
+   "sample rate",
+   "bit depth",
+   "DAC"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "audio-quality",
+   "dolby-atmos",
+   "volume-leveling"
+  ],
+  "url": "/support/en/lossless-audio.html",
+  "source": "docs/support/en/lossless-audio.md"
+ },
+ {
+  "id": "TS-1007",
+  "lang": "en",
+  "kind": "article",
+  "slug": "lyrics-problems",
+  "title": "If lyrics don't appear or don't match the song",
+  "summary": "What to check when lyrics are missing, out of sync, or a translation doesn't appear.",
+  "category": "troubleshooting",
+  "type": "troubleshooting",
+  "keywords": [
+   "lyrics",
+   "no lyrics",
+   "sync",
+   "timing",
+   "translation",
+   "LRCLIB",
+   "server lyrics"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "lyrics",
+   "lyrics-translation",
+   "privacy"
+  ],
+  "url": "/support/en/lyrics-problems.html",
+  "source": "docs/support/en/lyrics-problems.md"
+ },
+ {
+  "id": "SU-6002",
+  "lang": "en",
+  "kind": "article",
+  "slug": "lyrics-translation",
+  "title": "See lyric translations and pronunciation",
+  "summary": "Turn on translation, choose an engine and language, and understand when pronunciation appears and what data is sent.",
+  "category": "lyrics-artwork",
+  "type": "task",
+  "keywords": [
+   "lyric translation",
+   "pronunciation",
+   "Apple Translation",
+   "OpenAI",
+   "auto translate",
+   "language"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "lyrics",
+   "privacy",
+   "external-services"
+  ],
+  "url": "/support/en/lyrics-translation.html",
+  "source": "docs/support/en/lyrics-translation.md"
+ },
+ {
+  "id": "SU-6001",
+  "lang": "en",
+  "kind": "article",
+  "slug": "lyrics",
+  "title": "View lyrics",
+  "summary": "Open lyrics in the player, choose where they come from, set the text size, and understand timed lyrics.",
+  "category": "lyrics-artwork",
+  "type": "task",
+  "keywords": [
+   "lyrics",
+   "sync",
+   "LRC",
+   "TTML",
+   "karaoke",
+   "word timing",
+   "source",
+   "LRCLIB"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "lyrics-translation",
+   "lyrics-problems",
+   "privacy"
+  ],
+  "url": "/support/en/lyrics.html",
+  "source": "docs/support/en/lyrics.md"
+ },
+ {
+  "id": "SU-4002",
+  "lang": "en",
+  "kind": "article",
+  "slug": "now-playing-and-queue",
+  "title": "Use Now Playing and the queue",
+  "summary": "What the full player shows, and how to add, reorder, and remove songs in the queue.",
+  "category": "playback",
+  "type": "task",
+  "keywords": [
+   "now playing",
+   "queue",
+   "play next",
+   "reorder",
+   "song info",
+   "playback details"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "play-music",
+   "gapless",
+   "lyrics"
+  ],
+  "url": "/support/en/now-playing-and-queue.html",
+  "source": "docs/support/en/now-playing-and-queue.md"
+ },
+ {
+  "id": "SU-4001",
+  "lang": "en",
+  "kind": "article",
+  "slug": "play-music",
+  "title": "Play music",
+  "summary": "Play songs from your library, use shuffle and repeat, and move between screens from the player bar.",
+  "category": "playback",
+  "type": "task",
+  "keywords": [
+   "play",
+   "shuffle",
+   "repeat",
+   "player bar",
+   "mini player",
+   "station"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "now-playing-and-queue",
+   "gapless",
+   "audio-quality"
+  ],
+  "url": "/support/en/play-music.html",
+  "source": "docs/support/en/play-music.md"
+ },
+ {
+  "id": "TS-1005",
+  "lang": "en",
+  "kind": "article",
+  "slug": "playback-problems",
+  "title": "If music won't play or playback keeps stopping",
+  "summary": "Narrow down playback that won't start, stops midway, or keeps buffering, using song info.",
+  "category": "troubleshooting",
+  "type": "troubleshooting",
+  "keywords": [
+   "playback",
+   "won't play",
+   "stops",
+   "buffering",
+   "transcoding",
+   "format",
+   "gaps",
+   "lossless"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "audio-quality",
+   "gapless",
+   "airplay-problems"
+  ],
+  "url": "/support/en/playback-problems.html",
+  "source": "docs/support/en/playback-problems.md"
+ },
+ {
+  "id": "SU-3004",
+  "lang": "en",
+  "kind": "article",
+  "slug": "playlists-and-favorites",
+  "title": "Create and edit playlists",
+  "summary": "Make playlists, add and reorder songs, change the cover, and use Favorites and Home pins.",
+  "category": "library",
+  "type": "task",
+  "keywords": [
+   "playlist",
+   "create",
+   "edit",
+   "add songs",
+   "reorder",
+   "favorites",
+   "pin",
+   "cover"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "use-your-library",
+   "search",
+   "add-a-server"
+  ],
+  "url": "/support/en/playlists-and-favorites.html",
+  "source": "docs/support/en/playlists-and-favorites.md"
+ },
+ {
+  "id": "SU-9001",
+  "lang": "en",
+  "kind": "article",
+  "slug": "privacy",
+  "title": "Privacy and Luma Music",
+  "summary": "Where your account information is stored, what leaves the device, and how to manage your data.",
+  "category": "privacy",
+  "type": "concept",
+  "keywords": [
+   "privacy",
+   "security",
+   "Keychain",
+   "data",
+   "diagnostics",
+   "iCloud",
+   "server",
+   "transmission"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "external-services",
+   "listenbrainz",
+   "change-server-settings"
+  ],
+  "url": "/support/en/privacy.html",
+  "source": "docs/support/en/privacy.md"
+ },
+ {
+  "id": "TS-1003",
+  "lang": "en",
+  "kind": "article",
+  "slug": "quick-connect-issues",
+  "title": "If your Quick Connect code doesn't appear or sign-in doesn't finish",
+  "summary": "What to check when the Quick Connect option is missing, the code disappears, or approval doesn't sign you in.",
+  "category": "troubleshooting",
+  "type": "troubleshooting",
+  "keywords": [
+   "Quick Connect",
+   "code",
+   "missing code",
+   "approval",
+   "sign-in",
+   "Jellyfin"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "quick-connect",
+   "cant-sign-in",
+   "supported-servers"
+  ],
+  "url": "/support/en/quick-connect-issues.html",
+  "source": "docs/support/en/quick-connect-issues.md"
+ },
+ {
+  "id": "SU-2003",
+  "lang": "en",
+  "kind": "article",
+  "slug": "quick-connect",
+  "title": "Sign in with Quick Connect",
+  "summary": "Sign in to a Jellyfin server by approving a code instead of typing a password.",
+  "category": "servers",
+  "type": "task",
+  "keywords": [
+   "Quick Connect",
+   "Jellyfin",
+   "code",
+   "approve",
+   "passwordless sign in"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "add-a-server",
+   "cant-sign-in",
+   "supported-servers"
+  ],
+  "url": "/support/en/quick-connect.html",
+  "source": "docs/support/en/quick-connect.md"
+ },
+ {
+  "id": "TS-1012",
+  "lang": "en",
+  "kind": "article",
+  "slug": "report-a-problem",
+  "title": "Report a problem to Luma Music Support",
+  "summary": "The details that help fix a bug or playback problem, and the information you should never include.",
+  "category": "troubleshooting",
+  "type": "task",
+  "keywords": [
+   "report",
+   "bug",
+   "issue",
+   "feedback",
+   "diagnostics",
+   "GitHub"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "app-stability",
+   "playback-problems",
+   "privacy"
+  ],
+  "url": "/support/en/report-a-problem.html",
+  "source": "docs/support/en/report-a-problem.md"
+ },
+ {
+  "id": "SU-3003",
+  "lang": "en",
+  "kind": "article",
+  "slug": "search",
+  "title": "Search for songs, albums, and artists",
+  "summary": "Find songs, albums, and artists in your library or in your downloads from the Search tab.",
+  "category": "library",
+  "type": "task",
+  "keywords": [
+   "search",
+   "find",
+   "search scope",
+   "downloads search",
+   "search history",
+   "offline search"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "use-your-library",
+   "downloads",
+   "siri-and-shortcuts"
+  ],
+  "url": "/support/en/search.html",
+  "source": "docs/support/en/search.md"
+ },
+ {
+  "id": "SU-1004",
+  "lang": "en",
+  "kind": "article",
+  "slug": "set-up-luma-music",
+  "title": "Set up Luma Music on iPhone or iPad",
+  "summary": "Choose a language, connect a server, set up the cache and covers, and play your first song.",
+  "category": "getting-started",
+  "type": "task",
+  "keywords": [
+   "setup",
+   "first launch",
+   "onboarding",
+   "server",
+   "sign in",
+   "cache",
+   "album covers",
+   "get started"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "install-and-update",
+   "add-a-server",
+   "library-indexing"
+  ],
+  "url": "/support/en/set-up-luma-music.html",
+  "source": "docs/support/en/set-up-luma-music.md"
+ },
+ {
+  "id": "SU-A001",
+  "lang": "en",
+  "kind": "article",
+  "slug": "siri-and-shortcuts",
+  "title": "Use Siri and Shortcuts",
+  "summary": "Run playback, search, queue, and favorites actions in Luma Music from Siri and Shortcuts, and what they need.",
+  "category": "integrations",
+  "type": "task",
+  "keywords": [
+   "Siri",
+   "Shortcuts",
+   "App Intents",
+   "voice",
+   "Spotlight",
+   "search"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "widgets",
+   "search",
+   "privacy"
+  ],
+  "url": "/support/en/siri-and-shortcuts.html",
+  "source": "docs/support/en/siri-and-shortcuts.md"
+ },
+ {
+  "id": "SU-7002",
+  "lang": "en",
+  "kind": "article",
+  "slug": "storage-and-cache",
+  "title": "Manage storage and cache",
+  "summary": "How downloads differ from the streaming cache, how to set the cache limit, and how to free space.",
+  "category": "downloads",
+  "type": "concept",
+  "keywords": [
+   "storage",
+   "cache",
+   "streaming cache",
+   "clear cache",
+   "space",
+   "covers"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "downloads",
+   "artwork",
+   "storage-problems"
+  ],
+  "url": "/support/en/storage-and-cache.html",
+  "source": "docs/support/en/storage-and-cache.md"
+ },
+ {
+  "id": "TS-1011",
+  "lang": "en",
+  "kind": "article",
+  "slug": "storage-problems",
+  "title": "If Luma Music uses more storage than expected",
+  "summary": "See what is using space when the app's storage looks larger than expected, and how to reduce it.",
+  "category": "troubleshooting",
+  "type": "troubleshooting",
+  "keywords": [
+   "storage",
+   "space",
+   "cache",
+   "downloads",
+   "covers",
+   "clear"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "storage-and-cache",
+   "downloads",
+   "artwork"
+  ],
+  "url": "/support/en/storage-problems.html",
+  "source": "docs/support/en/storage-problems.md"
+ },
+ {
+  "id": "SU-2001",
+  "lang": "en",
+  "kind": "article",
+  "slug": "supported-servers",
+  "title": "About supported music servers",
+  "summary": "How Luma Music connects to OpenSubsonic and Subsonic servers, and what a Jellyfin library adds.",
+  "category": "servers",
+  "type": "concept",
+  "keywords": [
+   "servers",
+   "Navidrome",
+   "OpenSubsonic",
+   "Subsonic",
+   "Jellyfin",
+   "compatibility",
+   "API"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "add-a-server",
+   "quick-connect",
+   "cant-connect-to-server"
+  ],
+  "url": "/support/en/supported-servers.html",
+  "source": "docs/support/en/supported-servers.md"
+ },
+ {
+  "id": "SU-1002",
+  "lang": "en",
+  "kind": "article",
+  "slug": "system-requirements",
+  "title": "System requirements for Luma Music",
+  "summary": "The device, operating system, server, and network conditions Luma Music needs.",
+  "category": "getting-started",
+  "type": "reference",
+  "keywords": [
+   "system requirements",
+   "iOS 18.6",
+   "iPadOS",
+   "devices",
+   "server",
+   "network",
+   "storage"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "about-luma-music",
+   "install-and-update",
+   "supported-servers"
+  ],
+  "url": "/support/en/system-requirements.html",
+  "source": "docs/support/en/system-requirements.md"
+ },
+ {
+  "id": "SU-3001",
+  "lang": "en",
+  "kind": "article",
+  "slug": "use-your-library",
+  "title": "Use your music library",
+  "summary": "Open albums, artists, songs, and playlists in the Library tab, and use the menus for albums and songs.",
+  "category": "library",
+  "type": "task",
+  "keywords": [
+   "library",
+   "albums",
+   "artists",
+   "songs",
+   "recently added",
+   "sort",
+   "share"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "library-indexing",
+   "search",
+   "playlists-and-favorites"
+  ],
+  "url": "/support/en/use-your-library.html",
+  "source": "docs/support/en/use-your-library.md"
+ },
+ {
+  "id": "SU-5004",
+  "lang": "en",
+  "kind": "article",
+  "slug": "volume-leveling",
+  "title": "About volume leveling",
+  "summary": "Use ReplayGain tags to even out loudness between songs, and learn the limit on some playback paths.",
+  "category": "audio",
+  "type": "concept",
+  "keywords": [
+   "volume leveling",
+   "ReplayGain",
+   "pre-amp",
+   "clipping",
+   "volume"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "lossless-audio",
+   "audio-quality",
+   "play-music"
+  ],
+  "url": "/support/en/volume-leveling.html",
+  "source": "docs/support/en/volume-leveling.md"
+ },
+ {
+  "id": "SU-A002",
+  "lang": "en",
+  "kind": "article",
+  "slug": "widgets",
+  "title": "Use Luma widgets",
+  "summary": "Add Luma widgets to the Home Screen and Lock Screen, and understand what they show and when they update.",
+  "category": "integrations",
+  "type": "task",
+  "keywords": [
+   "widgets",
+   "Home Screen",
+   "Lock Screen",
+   "now playing",
+   "recently played",
+   "pinned",
+   "recommendations"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "siri-and-shortcuts",
+   "use-your-library",
+   "privacy"
+  ],
+  "url": "/support/en/widgets.html",
+  "source": "docs/support/en/widgets.md"
+ },
+ {
+  "id": "MAN-01",
+  "lang": "en",
+  "kind": "guide",
+  "slug": "01-getting-started",
+  "title": "1. Getting started",
+  "summary": "What the app is for, how it is organized, and the path from install to a prepared library.",
+  "category": "manual",
+  "type": "reference",
+  "keywords": [
+   "user guide",
+   "getting started",
+   "install",
+   "first launch",
+   "library preparation"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "about-luma-music",
+   "set-up-luma-music",
+   "library-indexing"
+  ],
+  "url": "/support/en/guide/01-getting-started.html",
+  "source": "docs/support/en/guide/01-getting-started.md"
+ },
+ {
+  "id": "MAN-02",
+  "lang": "en",
+  "kind": "guide",
+  "slug": "02-basics",
+  "title": "2. Basics",
+  "summary": "The four tabs, the account screen, settings, and the gestures used throughout the app.",
+  "category": "manual",
+  "type": "reference",
+  "keywords": [
+   "user guide",
+   "basics",
+   "tabs",
+   "home",
+   "account",
+   "settings"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "use-your-library",
+   "play-music",
+   "change-server-settings"
+  ],
+  "url": "/support/en/guide/02-basics.html",
+  "source": "docs/support/en/guide/02-basics.md"
+ },
+ {
+  "id": "MAN-03",
+  "lang": "en",
+  "kind": "guide",
+  "slug": "03-library",
+  "title": "3. Your library",
+  "summary": "Library items, sorting, search, favorites, playlists, and pins.",
+  "category": "manual",
+  "type": "reference",
+  "keywords": [
+   "user guide",
+   "library",
+   "albums",
+   "artists",
+   "search",
+   "playlists",
+   "favorites",
+   "pins"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "use-your-library",
+   "search",
+   "playlists-and-favorites"
+  ],
+  "url": "/support/en/guide/03-library.html",
+  "source": "docs/support/en/guide/03-library.md"
+ },
+ {
+  "id": "MAN-04",
+  "lang": "en",
+  "kind": "guide",
+  "slug": "04-playback",
+  "title": "4. Playback",
+  "summary": "Starting playback, Now Playing, the queue, shuffle and repeat, background playback, and AirPlay.",
+  "category": "manual",
+  "type": "reference",
+  "keywords": [
+   "user guide",
+   "playback",
+   "now playing",
+   "queue",
+   "shuffle",
+   "repeat",
+   "background",
+   "AirPlay"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "play-music",
+   "now-playing-and-queue",
+   "gapless"
+  ],
+  "url": "/support/en/guide/04-playback.html",
+  "source": "docs/support/en/guide/04-playback.md"
+ },
+ {
+  "id": "MAN-05",
+  "lang": "en",
+  "kind": "guide",
+  "slug": "05-playback-settings",
+  "title": "5. Playback settings",
+  "summary": "Audio quality, lossless, Dolby Atmos, song transitions, and volume leveling in one place.",
+  "category": "manual",
+  "type": "reference",
+  "keywords": [
+   "user guide",
+   "audio quality",
+   "lossless",
+   "Atmos",
+   "crossfade",
+   "gapless",
+   "volume leveling"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "audio-quality",
+   "lossless-audio",
+   "crossfade"
+  ],
+  "url": "/support/en/guide/05-playback-settings.html",
+  "source": "docs/support/en/guide/05-playback-settings.md"
+ },
+ {
+  "id": "MAN-06",
+  "lang": "en",
+  "kind": "guide",
+  "slug": "06-accounts-and-servers",
+  "title": "6. Accounts and servers",
+  "summary": "Adding a server, signing in, Quick Connect, changing server settings, and signing out.",
+  "category": "manual",
+  "type": "reference",
+  "keywords": [
+   "user guide",
+   "account",
+   "server",
+   "sign in",
+   "Quick Connect",
+   "sign out"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "add-a-server",
+   "quick-connect",
+   "change-server-settings"
+  ],
+  "url": "/support/en/guide/06-accounts-and-servers.html",
+  "source": "docs/support/en/guide/06-accounts-and-servers.md"
+ },
+ {
+  "id": "MAN-07",
+  "lang": "en",
+  "kind": "guide",
+  "slug": "07-downloads",
+  "title": "7. Downloads and offline use",
+  "summary": "Download quality, automatic downloads, offline playback, and storage and cache management.",
+  "category": "manual",
+  "type": "reference",
+  "keywords": [
+   "user guide",
+   "downloads",
+   "offline",
+   "cache",
+   "storage",
+   "automatic downloads"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "downloads",
+   "storage-and-cache",
+   "background-tasks-and-battery"
+  ],
+  "url": "/support/en/guide/07-downloads.html",
+  "source": "docs/support/en/guide/07-downloads.md"
+ },
+ {
+  "id": "MAN-08",
+  "lang": "en",
+  "kind": "guide",
+  "slug": "08-lyrics",
+  "title": "8. Lyrics",
+  "summary": "Lyrics sources, time-synced display, translation engines, pronunciation, and text size.",
+  "category": "manual",
+  "type": "reference",
+  "keywords": [
+   "user guide",
+   "lyrics",
+   "sync",
+   "translation",
+   "pronunciation",
+   "LRCLIB",
+   "TTML"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "lyrics",
+   "lyrics-translation",
+   "privacy"
+  ],
+  "url": "/support/en/guide/08-lyrics.html",
+  "source": "docs/support/en/guide/08-lyrics.md"
+ },
+ {
+  "id": "MAN-09",
+  "lang": "en",
+  "kind": "guide",
+  "slug": "09-advanced",
+  "title": "9. Advanced features",
+  "summary": "Siri and Shortcuts, widgets, external services and enrichment, and ListenBrainz.",
+  "category": "manual",
+  "type": "reference",
+  "keywords": [
+   "user guide",
+   "Siri",
+   "Shortcuts",
+   "widgets",
+   "ListenBrainz",
+   "external services",
+   "metadata"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "siri-and-shortcuts",
+   "widgets",
+   "listenbrainz"
+  ],
+  "url": "/support/en/guide/09-advanced.html",
+  "source": "docs/support/en/guide/09-advanced.md"
+ },
+ {
+  "id": "MAN-10",
+  "lang": "en",
+  "kind": "guide",
+  "slug": "10-privacy",
+  "title": "10. Privacy",
+  "summary": "What the app stores on the device, what it sends out, and how to manage your data.",
+  "category": "manual",
+  "type": "reference",
+  "keywords": [
+   "user guide",
+   "privacy",
+   "security",
+   "Keychain",
+   "diagnostics",
+   "delete data"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "privacy",
+   "external-services",
+   "change-server-settings"
+  ],
+  "url": "/support/en/guide/10-privacy.html",
+  "source": "docs/support/en/guide/10-privacy.md"
+ },
+ {
+  "id": "MAN-11",
+  "lang": "en",
+  "kind": "guide",
+  "slug": "11-accessibility",
+  "title": "11. Accessibility",
+  "summary": "VoiceOver, Reduce Motion, Music Haptics, text size, and contrast.",
+  "category": "manual",
+  "type": "reference",
+  "keywords": [
+   "user guide",
+   "accessibility",
+   "VoiceOver",
+   "Reduce Motion",
+   "haptics",
+   "text size"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "accessibility-in-luma-music",
+   "lyrics",
+   "play-music"
+  ],
+  "url": "/support/en/guide/11-accessibility.html",
+  "source": "docs/support/en/guide/11-accessibility.md"
+ },
+ {
+  "id": "MAN-12",
+  "lang": "en",
+  "kind": "guide",
+  "slug": "12-troubleshooting",
+  "title": "12. Troubleshooting",
+  "summary": "Which support article covers each symptom, and what to include in a report.",
+  "category": "manual",
+  "type": "reference",
+  "keywords": [
+   "user guide",
+   "troubleshooting",
+   "error",
+   "report",
+   "checks"
+  ],
+  "applies_to": "Luma Music 1.0 (build 261116)",
+  "os": "iOS 18.6, iPadOS 18.6",
+  "reviewed": "2026-12-07",
+  "status": "published",
+  "related": [
+   "report-a-problem",
+   "cant-sign-in",
+   "playback-problems"
+  ],
+  "url": "/support/en/guide/12-troubleshooting.html",
+  "source": "docs/support/en/guide/12-troubleshooting.md"
+ }
+]

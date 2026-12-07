@@ -27,5 +27,5 @@
 ## 더 알아보기
 
 - [Luma 위젯 사용 방법](widgets.md) — 홈 화면과 잠금 화면 위젯
-- [보관함과 아트워크](../../support/ko/library-artwork.md) — 보관함을 정리하는 방법
+- [보관함과 아트워크](../../support/ko/use-your-library.md) — 보관함을 정리하는 방법
 - [개인화 추천에 관하여](playlist-recommendations.md) — 추천과 다시 듣기

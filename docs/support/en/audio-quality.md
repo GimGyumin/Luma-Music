@@ -1,75 +1,79 @@
-# Audio quality and Dolby Atmos
+---
+id: SU-5002
+title: Change audio quality
+category: audio
+type: task
+order: 2
+summary: Set streaming quality per network and download quality, choose a server playback method, and learn what each tier means.
+keywords: [audio quality, streaming, download quality, AAC, Opus, transcoding, data saver]
+applies_to: Luma Music 1.0 (build 261116)
+os: iOS 18.6, iPadOS 18.6
+reviewed: 2026-12-07
+status: published
+popular: true
+related: [lossless-audio, dolby-atmos, downloads]
+---
 
-Set lossless streaming, quality tiers, spatial audio, and the server playback method.
+Audio quality is set separately for streaming and downloads. Choosing to match your network and data plan lets you balance quality against data use.
+
+## Open the quality settings
+
+1. Tap the profile button at the top of Home.
+2. Go to **Settings → Music → Audio → Audio Quality**.
 
 ## Quality tiers
 
-Choose one of five tiers in Settings → Audio → Audio Quality.
+| Tier | Meaning | When to use |
+| :--- | :--- | :--- |
+| Automatic | Follows the server's default and adapts to measured network speed. | Most of the time |
+| Lossless | Receives the original file without conversion. | Wi-Fi, downloads |
+| High Quality | Converts to AAC 256 kbps. | Everyday wireless playback |
+| High Efficiency | Converts to AAC 128 kbps. | Saving data |
+| Data Saver | Converts to Opus 128 kbps. | Slow links, saving data |
 
-| Tier | Meaning |
+The tier names and descriptions follow the app's language.
+
+## Set Wi-Fi and cellular separately
+
+- **Wi-Fi Streaming** — quality while playing on Wi-Fi. Usually Lossless or Automatic.
+- **Cellular Streaming** — quality while playing on cellular. Choose High Quality or High Efficiency to limit data.
+- **Downloads** — the quality of downloaded files. Downloads aren't converted again during playback, so pick the quality you want to keep.
+
+## How Automatic behaves
+
+Automatic follows the server's default, and if playback stalls on buffering it lowers the quality ceiling for the rest of the session and resumes. When the network recovers, the ceiling lifts after a short while. The adjustment resets when you reopen the app.
+
+## The Lossless Audio switch
+
+Turning **Lossless Audio** off replaces Automatic and Lossless choices with High Quality. Turning it back on restores the values you chose. See [About lossless audio](lossless-audio.md).
+
+## Server playback method
+
+If you also use a Jellyfin server, you can choose a **Server Playback Method**.
+
+| Method | Meaning |
 | :--- | :--- |
-| Automatic | Follow your server's default. |
-| Lossless | Receive the original file without conversion. |
-| High Quality | Transcode to AAC 256 kbps. |
-| High Efficiency | Transcode to AAC 128 kbps. |
-| Data Saver | Transcode to Opus 128 kbps. |
+| Automatic | The app picks per track and network. |
+| Direct Play | The server delivers the original without conversion. |
+| Universal Transcoding | Converts to the selected quality. |
+| HLS | Uses a stream suited to seeking. |
+| Original File | Uses the Jellyfin original as is. |
+| OpenSubsonic | Uses the server's OpenSubsonic stream. |
 
-- **Wi‑Fi Streaming** and **Cellular Streaming** are chosen separately.
-- **Download Quality** applies only to downloads.
-- Turning lossless off leaves the lower tiers; turning it back on restores your saved choices.
+A manual method can fail if the server doesn't support it; switch back to Automatic if it does.
 
-## Lossless and Hi‑Res
+## When changes take effect
 
-1. Turn on Lossless Audio.
-2. Confirm the original file is FLAC or ALAC on your server.
-3. Check the codec and bitrate on the player's quality display.
+- They apply to new streams and new downloads.
+- Downloads and the cache you already have keep their existing quality.
+- Changing during playback usually applies from the next song.
 
-- Hi‑Res keeps the file's bit depth and sample rate.
-- The resolution you hear depends on the network, output device, and Bluetooth codec.
-- If your server transcodes, Luma receives the transcoded file too.
+## Read the quality display
 
-> **Note**: Changing quality does not re-download music you already have. It applies to new streams and new downloads.
+Song info in Now Playing shows the actual playback state. Values come from what the server reports and how the track is delivered, and can differ from what you requested. If the server transcodes, for example, a lossless request arrives as a lossy format.
 
-## Dolby Atmos
+## Learn more
 
-1. Open Settings → Audio → Dolby Atmos and turn it on.
-2. Allow Dolby Atmos over Cellular if you want it on mobile data.
-3. Play a song; Luma looks for a matching spatial version.
-
-- Song title, artwork, and album information stay the same as the original.
-- Without a reliable match, Luma plays the original song.
-- Changes apply from the next song.
-- To choose a version yourself, open Dolby Atmos Version from the song menu and pick Automatic Matching, Use Original Song, or a listed version.
-- Download a chosen version from the same screen to keep it offline.
-
-> **Important**: Spatial playback depends on the source file and the connected audio device. Dolby Atmos plays through the system player, so gapless continuation does not apply.
-
-## Server playback method (Jellyfin)
-
-Settings → Audio → Audio Quality → Server Playback Method.
-
-- **Automatic**: picks a method per track.
-- **Direct Play**: Jellyfin sends the original without conversion.
-- **Universal Transcoding**: uses the selected streaming quality.
-- **HLS**: segmented stream that seeks well.
-- **Original File**: streams the original Jellyfin file.
-- **OpenSubsonic**: uses the server's OpenSubsonic stream endpoint.
-
-> **Note**: Manual methods require server support. Downloaded and cached tracks always play locally.
-
-## Battery and data
-
-- Lossless and Hi‑Res files are larger and use more data and battery.
-- On cellular, lower the cellular quality and rely on downloads.
-- Battery use varies with screen brightness, device, network, format, and output device.
-
-## See also
-
-- [Playback and song transitions](playback.md) — gapless, Crossfade, volume leveling
-- [Downloads and cache](downloads.md) — download quality and storage
-- [About lossless audio](../../guides/en/lossless-audio.md) — the short in-app guide
-- [Troubleshooting](troubleshooting.md) — quiet or interrupted audio
-
----
-
-Need more help? [Discussions](https://github.com/GimGyumin/Luma-Music/discussions) · [Report an issue](https://github.com/GimGyumin/Luma-Music/issues/new/choose)
+- [About lossless audio](lossless-audio.md)
+- [Download music for offline listening](downloads.md)
+- [About volume leveling](volume-leveling.md)

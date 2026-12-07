@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>10. Privacy — Luma Music Support</title>
+<link rel="stylesheet" href="../../assets/support.css">
+<link rel="canonical" href="https://github.com/GimGyumin/Luma-Music/blob/main/docs/support/en/guide/10-privacy.md">
+<meta name="description" content="What the app stores on the device, what it sends out, and how to manage your data.">
+<link rel="alternate" hreflang="ko" href="../../ko/guide/10-privacy.html">
+</head>
+<body class="doc-page">
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="bar">
+    <a class="brand" href="../../en/">
+      <span class="mark" aria-hidden="true">L</span>
+      <span>Luma Music Support</span>
+    </a>
+    <nav class="site-nav" aria-label="Luma Music Support">
+      <a href="../../en/">Support</a><a href="../../en/guide/" aria-current="page">User Guide</a><a href="../../en/search.html">Search</a>
+      <a class="lang" href="../../ko/" hreflang="ko" lang="ko">한국어</a>
+    </nav>
+  </div>
+</header>
+<main id="main" tabindex="-1">
+
+<div class="layout">
+  <article class="doc">
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="../../en/guide/">User Guide</a> <span aria-hidden="true">›</span> <span>User guide</span></nav>
+    <h1>10. Privacy</h1>
+    <p class="doc-meta">Updated <time datetime="2026-12-07">December 7, 2026</time> · Applies to Luma Music 1.0 (build 261116) · Reference</p>
+    <p>Luma Music doesn&#x27;t create an account with its maker. Your account and library are on your server, and the app stores only what it needs on the device.</p>
+<h2 id="what-is-stored-on-the-device">What is stored on the device</h2>
+<ul>
+<li>Server address, display name, username</li>
+<li>Server password, Jellyfin token, custom headers — in the Keychain</li>
+<li>ListenBrainz token, OpenAI API key — in the Keychain</li>
+<li>Library information, favorites, playlist metadata</li>
+<li>Downloads, cache, covers</li>
+<li>Playback history, queue, search history</li>
+</ul>
+<p>This data stays on the device and isn&#x27;t synced with iCloud.</p>
+<h2 id="what-leaves-the-device">What leaves the device</h2>
+<ul>
+<li><strong>Your server</strong> — library, playback, downloads, sync</li>
+<li><strong>LRCLIB</strong> — song details when external lyrics are allowed</li>
+<li><strong>MusicBrainz, Wikipedia, Spotify</strong> — when enrichment is on</li>
+<li><strong>ListenBrainz</strong> — listening history when submission is on</li>
+<li><strong>OpenAI</strong> — lyric text when OpenAI is the translation engine</li>
+<li><strong>GitHub</strong> — the in-app help documents</li>
+<li><strong>Firebase</strong> — only when you turn on diagnostics sharing</li>
+</ul>
+<h2 id="diagnostics">Diagnostics</h2>
+<p>Share Diagnostics is off by default. When on, it sends performance and crash information; the app&#x27;s notice states song titles, lyrics, account details, and server addresses are excluded.</p>
+<h2 id="manage-your-data">Manage your data</h2>
+<ul>
+<li>Clear cache and downloads in Storage</li>
+<li>Clear search history on the Search screen</li>
+<li>Disconnect ListenBrainz</li>
+<li>Sign out to remove data from the device</li>
+</ul>
+<h2 id="what-the-app-doesnt-do">What the app doesn&#x27;t do</h2>
+<ul>
+<li>Show ads or track you</li>
+<li>Sell your data</li>
+<li>Delete music from your server</li>
+</ul>
+<h2 id="legal-documents">Legal documents</h2>
+<p>This guide describes how the app behaves; it isn&#x27;t a privacy policy. If distribution or data processing changes, a separate legal review is needed.</p>
+<h2 id="learn-more">Learn more</h2>
+<ul>
+<li><a href="../../en/privacy.html">Privacy and Luma Music</a></li>
+<li><a href="../../en/external-services.html">Manage external services and metadata enrichment</a></li>
+<li><a href="../../en/change-server-settings.html">Change server settings or sign out</a></li>
+</ul>
+    <section class="related" aria-labelledby="related-h"><h2 id="related-h">Related articles</h2><ul><li><a href="../../en/privacy.html">Privacy and Luma Music</a></li><li><a href="../../en/external-services.html">Manage external services and metadata enrichment</a></li><li><a href="../../en/change-server-settings.html">Change server settings or sign out</a></li></ul></section>
+    <section class="feedback" aria-labelledby="fb-h">
+      <h2 id="fb-h">Report a problem</h2>
+      <p>Tell us if a page doesn&#x27;t match what you see or doesn&#x27;t solve the problem.</p>
+      <p><a class="btn" href="https://github.com/GimGyumin/Luma-Music/issues/new/choose">Report a problem</a></p>
+    </section>
+    <nav class="pager" aria-label="Previous / Next"><a class="prev" rel="prev" href="../../en/guide/09-advanced.html"><span>Previous</span>9. Advanced features</a><a class="next" rel="next" href="../../en/guide/11-accessibility.html"><span>Next</span>11. Accessibility</a></nav>
+    <p class="doc-id">Document ID: MAN-10 · <a href="https://github.com/GimGyumin/Luma-Music/blob/main/docs/support/en/guide/10-privacy.md">Markdown</a></p>
+  </article>
+  <aside class="rail">
+    <nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="lvl2"><a href="#what-is-stored-on-the-device">What is stored on the device</a></li><li class="lvl2"><a href="#what-leaves-the-device">What leaves the device</a></li><li class="lvl2"><a href="#diagnostics">Diagnostics</a></li><li class="lvl2"><a href="#manage-your-data">Manage your data</a></li><li class="lvl2"><a href="#what-the-app-doesnt-do">What the app doesn&#x27;t do</a></li><li class="lvl2"><a href="#legal-documents">Legal documents</a></li><li class="lvl2"><a href="#learn-more">Learn more</a></li></ul></nav>
+    <nav class="rail-lang" aria-label="Language">
+      <a href="../../ko/guide/10-privacy.html" hreflang="ko" lang="ko">한국어</a>
+    </nav>
+  </aside>
+</div>
+</main>
+<footer class="site-footer">
+  <div class="bar">
+    <p>Luma Music is an independent open-source project, not affiliated with Apple. Apple, iPhone, iPad, AirPlay, and Siri are trademarks of Apple Inc.</p>
+    <p class="links">
+      <a href="https://github.com/GimGyumin/Luma-Music/issues/new/choose">Report a problem</a>
+      <a href="https://github.com/GimGyumin/Luma-Music">GitHub</a>
+    </p>
+  </div>
+</footer>
+</body>
+</html>

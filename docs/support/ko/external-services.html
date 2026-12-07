@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>외부 서비스와 메타데이터 보강 관리하기 — Luma Music 지원</title>
+<link rel="stylesheet" href="../assets/support.css">
+<link rel="canonical" href="https://github.com/GimGyumin/Luma-Music/blob/main/docs/support/ko/external-services.md">
+<meta name="description" content="앨범·아티스트 정보를 외부에서 보강하는 기능과 외부 릴리스 링크, 번역 엔진을 켜고 끄는 방법입니다.">
+<link rel="alternate" hreflang="en" href="../en/external-services.html">
+</head>
+<body class="doc-page">
+<a class="skip" href="#main">본문으로 건너뛰기</a>
+<header class="site-header">
+  <div class="bar">
+    <a class="brand" href="../ko/">
+      <span class="mark" aria-hidden="true">L</span>
+      <span>Luma Music 지원</span>
+    </a>
+    <nav class="site-nav" aria-label="Luma Music 지원">
+      <a href="../ko/" aria-current="page">지원</a><a href="../ko/guide/">사용자 설명서</a><a href="../ko/search.html">검색</a>
+      <a class="lang" href="../en/" hreflang="en" lang="en">English</a>
+    </nav>
+  </div>
+</header>
+<main id="main" tabindex="-1">
+
+<div class="layout">
+  <article class="doc">
+    <nav class="crumbs" aria-label="위치"><a href="../ko/">지원</a> <span aria-hidden="true">›</span> <span>개인정보 보호 및 외부 서비스</span></nav>
+    <h1>외부 서비스와 메타데이터 보강 관리하기</h1>
+    <p class="doc-meta">업데이트 <time datetime="2026-12-07">2026년 12월 7일</time> · 적용 대상 Luma Music 1.0 (build 261116) · 기능 설명</p>
+    <p>Luma Music은 서버에 없는 앨범·아티스트 설명을 외부에서 보강할 수 있고, 같은 앨범을 다른 앱에서 열 수 있게 연결할 수 있습니다. 이런 기능은 모두 선택 사항이며, 끄면 외부로 요청을 보내지 않습니다.</p>
+<h2 id="앨범-및-아티스트-정보-보강">앨범 및 아티스트 정보 보강</h2>
+<p>서버에 설명이 없는 앨범과 아티스트에 대해, 앱이 MusicBrainz와 Wikipedia에서 설명을 찾아 표시합니다.</p>
+<ol>
+<li>홈 위쪽의 프로필 버튼을 탭합니다.</li>
+<li><strong>설정 → 음악 → 보관함</strong>으로 이동합니다.</li>
+<li><strong>앨범 및 아티스트 정보 보강</strong>을 켜거나 끕니다.</li>
+<li>켜면 앨범 화면과 아티스트 화면에 외부에서 가져온 설명이 표시됩니다.</li>
+<li>서버에 이미 설명이 있으면 서버 값을 우선합니다.</li>
+<li>끄면 외부 요청을 보내지 않고 서버 정보만 표시합니다.</li>
+</ol>
+<h2 id="외부-릴리스-링크">외부 릴리스 링크</h2>
+<p>앨범을 다른 음악 앱에서 열거나, 앨범 정보를 확인할 수 있는 링크를 제공합니다.</p>
+<ol>
+<li><strong>설정 → 계정 → 외부 앱</strong>을 엽니다.</li>
+<li>사용할 제공자를 선택하거나 <strong>직접 제공자 추가</strong>로 주소 형식을 등록합니다.</li>
+<li>앨범 메뉴에서 <strong>다른 앱에서 열기</strong>를 선택합니다.</li>
+</ol>
+<p>이 기능은 링크를 열 때 해당 앱이나 웹사이트로 이동합니다. 이동한 곳의 개인정보 처리 방식은 그 서비스의 정책을 따릅니다.</p>
+<h2 id="가사-번역-엔진">가사 번역 엔진</h2>
+<ul>
+<li><strong>Apple Translation</strong> — 기기에서 번역합니다. 가사가 기기 밖으로 나가지 않습니다.</li>
+<li><strong>OpenAI Translation</strong> — 사용자의 API 키로 번역하며, 가사 텍스트가 OpenAI로 전송됩니다.</li>
+</ul>
+<p>엔진 선택과 데이터 전송에 대한 설명은 <a href="../ko/lyrics-translation.html">가사 번역 및 발음 보기</a>에 있습니다.</p>
+<h2 id="외부-가사-제공자">외부 가사 제공자</h2>
+<p>가사 출처를 <strong>외부(LRCLIB)</strong> 또는 <strong>서버 우선, 이후 외부</strong>로 두면, 서버에 가사가 없을 때 LRCLIB로 곡 제목, 아티스트, 앨범, 길이를 보냅니다. 서버 가사만 쓰려면 가사 출처를 <strong>서버만</strong>으로 바꾸십시오.</p>
+<h2 id="어떤-정보가-나가는지-확인하기">어떤 정보가 나가는지 확인하기</h2>
+<div class="table-wrap"><table><thead><tr><th scope="col">기능</th><th scope="col">보내는 정보</th></tr></thead><tbody><tr><td>정보 보강</td><td>앨범·아티스트 이름과 식별자</td></tr><tr><td>외부 릴리스 링크</td><td>앨범 식별자</td></tr><tr><td>LRCLIB 가사</td><td>곡 제목, 아티스트, 앨범, 길이</td></tr><tr><td>OpenAI 번역</td><td>가사 텍스트</td></tr><tr><td>ListenBrainz</td><td>곡 제목, 아티스트, 앨범, 재생 시각</td></tr></tbody></table></div>
+<h2 id="모두-끄기">모두 끄기</h2>
+<p>외부 통신을 최소화하려면 다음을 끕니다.</p>
+<ol>
+<li><strong>설정 → 음악 → 보관함 → 앨범 및 아티스트 정보 보강</strong> 끄기</li>
+<li><strong>설정 → 화면 및 가사 → 가사 및 번역 → 가사 출처</strong>를 <strong>서버만</strong>으로 설정</li>
+<li><strong>설정 → 계정 → ListenBrainz → 재생 기록 보내기</strong> 끄기</li>
+<li>번역 엔진을 <strong>Apple Translation</strong>으로 설정</li>
+</ol>
+<p>이렇게 하면 앱은 사용자의 서버와만 통신합니다.</p>
+<h2 id="더-알아보기">더 알아보기</h2>
+<ul>
+<li><a href="../ko/privacy.html">Luma Music 및 개인정보 보호</a></li>
+<li><a href="../ko/lyrics-translation.html">가사 번역 및 발음 보기</a></li>
+<li><a href="../ko/listenbrainz.html">ListenBrainz 연결하기</a></li>
+</ul>
+    <section class="related" aria-labelledby="related-h"><h2 id="related-h">관련 문서</h2><ul><li><a href="../ko/privacy.html">Luma Music 및 개인정보 보호</a></li><li><a href="../ko/lyrics-translation.html">가사 번역 및 발음 보기</a></li><li><a href="../ko/use-your-library.html">음악 보관함 사용하기</a></li></ul></section>
+    <section class="feedback" aria-labelledby="fb-h">
+      <h2 id="fb-h">문제 신고</h2>
+      <p>문서가 실제 화면과 다르거나 문제가 해결되지 않으면 알려 주십시오.</p>
+      <p><a class="btn" href="https://github.com/GimGyumin/Luma-Music/issues/new/choose">문제 신고</a></p>
+    </section>
+    <nav class="pager" aria-label="이전 / 다음"><a class="prev" rel="prev" href="../ko/listenbrainz.html"><span>이전</span>ListenBrainz 연결하기</a><a class="next" rel="next" href="../ko/siri-and-shortcuts.html"><span>다음</span>Siri 및 단축어 사용하기</a></nav>
+    <p class="doc-id">문서 ID: SU-9003 · <a href="https://github.com/GimGyumin/Luma-Music/blob/main/docs/support/ko/external-services.md">Markdown</a></p>
+  </article>
+  <aside class="rail">
+    <nav class="toc" aria-label="이 페이지의 내용"><h2>이 페이지의 내용</h2><ul><li class="lvl2"><a href="#앨범-및-아티스트-정보-보강">앨범 및 아티스트 정보 보강</a></li><li class="lvl2"><a href="#외부-릴리스-링크">외부 릴리스 링크</a></li><li class="lvl2"><a href="#가사-번역-엔진">가사 번역 엔진</a></li><li class="lvl2"><a href="#외부-가사-제공자">외부 가사 제공자</a></li><li class="lvl2"><a href="#어떤-정보가-나가는지-확인하기">어떤 정보가 나가는지 확인하기</a></li><li class="lvl2"><a href="#모두-끄기">모두 끄기</a></li><li class="lvl2"><a href="#더-알아보기">더 알아보기</a></li></ul></nav>
+    <nav class="rail-lang" aria-label="언어">
+      <a href="../en/external-services.html" hreflang="en" lang="en">English</a>
+    </nav>
+  </aside>
+</div>
+</main>
+<footer class="site-footer">
+  <div class="bar">
+    <p>Luma Music은 Apple과 무관한 독립 오픈소스 프로젝트입니다. Apple, iPhone, iPad, AirPlay, Siri는 Apple Inc.의 상표입니다.</p>
+    <p class="links">
+      <a href="https://github.com/GimGyumin/Luma-Music/issues/new/choose">문제 신고</a>
+      <a href="https://github.com/GimGyumin/Luma-Music">GitHub</a>
+    </p>
+  </div>
+</footer>
+</body>
+</html>

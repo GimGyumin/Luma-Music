@@ -28,4 +28,4 @@ Keep recently played music on the device for a moment so the next play starts fa
 
 - [Downloads and cache](../../support/en/downloads.md) — how the two kinds of storage differ
 - [About offline downloads](offline-downloads.md) — music that is never cleared automatically
-- [Troubleshooting](../../support/en/troubleshooting.md) — when storage runs low
+- [Storage](../../support/en/storage-problems.md) — when storage runs low

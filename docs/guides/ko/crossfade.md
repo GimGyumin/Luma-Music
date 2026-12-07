@@ -25,6 +25,6 @@
 
 ## 더 알아보기
 
-- [재생과 곡 전환](../../support/ko/playback.md) — 두 기능을 함께 쓰는 방법
+- [음악 재생](../../support/ko/play-music.md) — 두 기능을 함께 쓰는 방법
 - [Gapless에 관하여](gapless.md) — 무음 없이 잇기
-- [문제 해결](../../support/ko/troubleshooting.md) — 소리가 갑자기 작아질 때
+- [재생 문제](../../support/ko/playback-problems.md) — 소리가 갑자기 작아질 때

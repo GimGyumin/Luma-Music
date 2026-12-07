@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Change audio quality — Luma Music Support</title>
+<link rel="stylesheet" href="../assets/support.css">
+<link rel="canonical" href="https://github.com/GimGyumin/Luma-Music/blob/main/docs/support/en/audio-quality.md">
+<meta name="description" content="Set streaming quality per network and download quality, choose a server playback method, and learn what each tier means.">
+<link rel="alternate" hreflang="ko" href="../ko/audio-quality.html">
+</head>
+<body class="doc-page">
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="bar">
+    <a class="brand" href="../en/">
+      <span class="mark" aria-hidden="true">L</span>
+      <span>Luma Music Support</span>
+    </a>
+    <nav class="site-nav" aria-label="Luma Music Support">
+      <a href="../en/" aria-current="page">Support</a><a href="../en/guide/">User Guide</a><a href="../en/search.html">Search</a>
+      <a class="lang" href="../ko/" hreflang="ko" lang="ko">한국어</a>
+    </nav>
+  </div>
+</header>
+<main id="main" tabindex="-1">
+
+<div class="layout">
+  <article class="doc">
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="../en/">Support</a> <span aria-hidden="true">›</span> <span>Audio quality</span></nav>
+    <h1>Change audio quality</h1>
+    <p class="doc-meta">Updated <time datetime="2026-12-07">December 7, 2026</time> · Applies to Luma Music 1.0 (build 261116) · How to</p>
+    <p>Audio quality is set separately for streaming and downloads. Choosing to match your network and data plan lets you balance quality against data use.</p>
+<h2 id="open-the-quality-settings">Open the quality settings</h2>
+<ol>
+<li>Tap the profile button at the top of Home.</li>
+<li>Go to <strong>Settings → Music → Audio → Audio Quality</strong>.</li>
+</ol>
+<h2 id="quality-tiers">Quality tiers</h2>
+<div class="table-wrap"><table><thead><tr><th scope="col">Tier</th><th scope="col">Meaning</th><th scope="col">When to use</th></tr></thead><tbody><tr><td>Automatic</td><td>Follows the server&#x27;s default and adapts to measured network speed.</td><td>Most of the time</td></tr><tr><td>Lossless</td><td>Receives the original file without conversion.</td><td>Wi-Fi, downloads</td></tr><tr><td>High Quality</td><td>Converts to AAC 256 kbps.</td><td>Everyday wireless playback</td></tr><tr><td>High Efficiency</td><td>Converts to AAC 128 kbps.</td><td>Saving data</td></tr><tr><td>Data Saver</td><td>Converts to Opus 128 kbps.</td><td>Slow links, saving data</td></tr></tbody></table></div>
+<p>The tier names and descriptions follow the app&#x27;s language.</p>
+<h2 id="set-wi-fi-and-cellular-separately">Set Wi-Fi and cellular separately</h2>
+<ul>
+<li><strong>Wi-Fi Streaming</strong> — quality while playing on Wi-Fi. Usually Lossless or Automatic.</li>
+<li><strong>Cellular Streaming</strong> — quality while playing on cellular. Choose High Quality or High Efficiency to limit data.</li>
+<li><strong>Downloads</strong> — the quality of downloaded files. Downloads aren&#x27;t converted again during playback, so pick the quality you want to keep.</li>
+</ul>
+<h2 id="how-automatic-behaves">How Automatic behaves</h2>
+<p>Automatic follows the server&#x27;s default, and if playback stalls on buffering it lowers the quality ceiling for the rest of the session and resumes. When the network recovers, the ceiling lifts after a short while. The adjustment resets when you reopen the app.</p>
+<h2 id="the-lossless-audio-switch">The Lossless Audio switch</h2>
+<p>Turning <strong>Lossless Audio</strong> off replaces Automatic and Lossless choices with High Quality. Turning it back on restores the values you chose. See <a href="../en/lossless-audio.html">About lossless audio</a>.</p>
+<h2 id="server-playback-method">Server playback method</h2>
+<p>If you also use a Jellyfin server, you can choose a <strong>Server Playback Method</strong>.</p>
+<div class="table-wrap"><table><thead><tr><th scope="col">Method</th><th scope="col">Meaning</th></tr></thead><tbody><tr><td>Automatic</td><td>The app picks per track and network.</td></tr><tr><td>Direct Play</td><td>The server delivers the original without conversion.</td></tr><tr><td>Universal Transcoding</td><td>Converts to the selected quality.</td></tr><tr><td>HLS</td><td>Uses a stream suited to seeking.</td></tr><tr><td>Original File</td><td>Uses the Jellyfin original as is.</td></tr><tr><td>OpenSubsonic</td><td>Uses the server&#x27;s OpenSubsonic stream.</td></tr></tbody></table></div>
+<p>A manual method can fail if the server doesn&#x27;t support it; switch back to Automatic if it does.</p>
+<h2 id="when-changes-take-effect">When changes take effect</h2>
+<ul>
+<li>They apply to new streams and new downloads.</li>
+<li>Downloads and the cache you already have keep their existing quality.</li>
+<li>Changing during playback usually applies from the next song.</li>
+</ul>
+<h2 id="read-the-quality-display">Read the quality display</h2>
+<p>Song info in Now Playing shows the actual playback state. Values come from what the server reports and how the track is delivered, and can differ from what you requested. If the server transcodes, for example, a lossless request arrives as a lossy format.</p>
+<h2 id="learn-more">Learn more</h2>
+<ul>
+<li><a href="../en/lossless-audio.html">About lossless audio</a></li>
+<li><a href="../en/downloads.html">Download music for offline listening</a></li>
+<li><a href="../en/volume-leveling.html">About volume leveling</a></li>
+</ul>
+    <section class="related" aria-labelledby="related-h"><h2 id="related-h">Related articles</h2><ul><li><a href="../en/lossless-audio.html">About lossless audio</a></li><li><a href="../en/dolby-atmos.html">About Dolby Atmos playback</a></li><li><a href="../en/downloads.html">Download music for offline listening</a></li></ul></section>
+    <section class="feedback" aria-labelledby="fb-h">
+      <h2 id="fb-h">Report a problem</h2>
+      <p>Tell us if a page doesn&#x27;t match what you see or doesn&#x27;t solve the problem.</p>
+      <p><a class="btn" href="https://github.com/GimGyumin/Luma-Music/issues/new/choose">Report a problem</a></p>
+    </section>
+    <nav class="pager" aria-label="Previous / Next"><a class="prev" rel="prev" href="../en/lossless-audio.html"><span>Previous</span>About lossless audio</a><a class="next" rel="next" href="../en/dolby-atmos.html"><span>Next</span>About Dolby Atmos playback</a></nav>
+    <p class="doc-id">Document ID: SU-5002 · <a href="https://github.com/GimGyumin/Luma-Music/blob/main/docs/support/en/audio-quality.md">Markdown</a></p>
+  </article>
+  <aside class="rail">
+    <nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="lvl2"><a href="#open-the-quality-settings">Open the quality settings</a></li><li class="lvl2"><a href="#quality-tiers">Quality tiers</a></li><li class="lvl2"><a href="#set-wi-fi-and-cellular-separately">Set Wi-Fi and cellular separately</a></li><li class="lvl2"><a href="#how-automatic-behaves">How Automatic behaves</a></li><li class="lvl2"><a href="#the-lossless-audio-switch">The Lossless Audio switch</a></li><li class="lvl2"><a href="#server-playback-method">Server playback method</a></li><li class="lvl2"><a href="#when-changes-take-effect">When changes take effect</a></li><li class="lvl2"><a href="#read-the-quality-display">Read the quality display</a></li><li class="lvl2"><a href="#learn-more">Learn more</a></li></ul></nav>
+    <nav class="rail-lang" aria-label="Language">
+      <a href="../ko/audio-quality.html" hreflang="ko" lang="ko">한국어</a>
+    </nav>
+  </aside>
+</div>
+</main>
+<footer class="site-footer">
+  <div class="bar">
+    <p>Luma Music is an independent open-source project, not affiliated with Apple. Apple, iPhone, iPad, AirPlay, and Siri are trademarks of Apple Inc.</p>
+    <p class="links">
+      <a href="https://github.com/GimGyumin/Luma-Music/issues/new/choose">Report a problem</a>
+      <a href="https://github.com/GimGyumin/Luma-Music">GitHub</a>
+    </p>
+  </div>
+</footer>
+</body>
+</html>

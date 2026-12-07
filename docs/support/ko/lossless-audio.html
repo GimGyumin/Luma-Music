@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>무손실 오디오에 관하여 — Luma Music 지원</title>
+<link rel="stylesheet" href="../assets/support.css">
+<link rel="canonical" href="https://github.com/GimGyumin/Luma-Music/blob/main/docs/support/ko/lossless-audio.md">
+<meta name="description" content="서버의 원본 파일을 변환 없이 받는 무손실 재생의 의미, 고해상도 판정, 출력 경로에 따른 제한을 설명합니다.">
+<link rel="alternate" hreflang="en" href="../en/lossless-audio.html">
+</head>
+<body class="doc-page">
+<a class="skip" href="#main">본문으로 건너뛰기</a>
+<header class="site-header">
+  <div class="bar">
+    <a class="brand" href="../ko/">
+      <span class="mark" aria-hidden="true">L</span>
+      <span>Luma Music 지원</span>
+    </a>
+    <nav class="site-nav" aria-label="Luma Music 지원">
+      <a href="../ko/" aria-current="page">지원</a><a href="../ko/guide/">사용자 설명서</a><a href="../ko/search.html">검색</a>
+      <a class="lang" href="../en/" hreflang="en" lang="en">English</a>
+    </nav>
+  </div>
+</header>
+<main id="main" tabindex="-1">
+
+<div class="layout">
+  <article class="doc">
+    <nav class="crumbs" aria-label="위치"><a href="../ko/">지원</a> <span aria-hidden="true">›</span> <span>오디오 품질</span></nav>
+    <h1>무손실 오디오에 관하여</h1>
+    <p class="doc-meta">업데이트 <time datetime="2026-12-07">2026년 12월 7일</time> · 적용 대상 Luma Music 1.0 (빌드 261116) · 기능 설명</p>
+    <p>무손실 오디오는 압축 과정에서 정보를 버리지 않은 파일을 말합니다. Luma Music에서 무손실 재생은 서버가 가진 원본 파일을 변환 없이 받아 재생하는 것을 뜻합니다.</p>
+<h2 id="무손실이-의미하는-것">무손실이 의미하는 것</h2>
+<ul>
+<li><strong>파일을 변환하지 않습니다.</strong> 무손실 품질에서는 서버에 트랜스코딩을 요청하지 않고 원본 파일을 받습니다.</li>
+<li><strong>손실 압축과 다릅니다.</strong> MP3, AAC, Opus 같은 손실 압축은 들리지 않는 부분을 버려 파일을 작게 만듭니다. FLAC과 ALAC은 원본 PCM 데이터를 그대로 복원할 수 있습니다.</li>
+<li><strong>용량이 큽니다.</strong> 무손실 파일은 같은 곡의 손실 압축 파일보다 훨씬 크므로, 스트리밍 데이터와 다운로드 용량이 늘어납니다.</li>
+</ul>
+<h2 id="어떤-파일을-무손실로-보는가">어떤 파일을 무손실로 보는가</h2>
+<p>Luma Music은 서버가 알려 준 형식과 비트 심도, 샘플레이트를 기준으로 재생 품질을 판단합니다.</p>
+<div class="table-wrap"><table><thead><tr><th scope="col">판정</th><th scope="col">기준</th></tr></thead><tbody><tr><td>무손실</td><td>FLAC, ALAC, WAV, AIFF 등 무손실 형식</td></tr><tr><td>고해상도 무손실</td><td>무손실이면서 24비트 이상이고 48kHz 이상</td></tr><tr><td>손실</td><td>AAC, MP3, Opus, Vorbis 등</td></tr></tbody></table></div>
+<p>곡의 품질 표시는 서버가 실제로 전달한 형식을 기준으로 합니다. 서버가 변환해서 보내면 원본이 무손실이어도 무손실로 표시되지 않습니다.</p>
+<h2 id="재생-경로와-음질">재생 경로와 음질</h2>
+<p>Luma Music은 곡에 따라 두 가지 재생 경로를 사용합니다.</p>
+<ul>
+<li><strong>스트리밍 엔진</strong> — 일반적인 곡을 재생합니다. 이 경로의 출력은 스테레오 44.1kHz로 맞춰집니다.</li>
+<li><strong>시스템 플레이어</strong> — Dolby Atmos, 서라운드, 2채널 초과 곡과 44.1kHz가 아닌 무손실 곡을 재생합니다. 원래 샘플레이트를 유지하기 위한 선택입니다.</li>
+</ul>
+<p>그래서 48kHz나 96kHz 무손실 파일은 시스템 플레이어로 재생되며, 이 경로에서는 끊김 없는 이어 붙이기가 적용되지 않습니다.</p>
+<h2 id="최종-출력까지-무손실이라고-말할-수-없는-이유">최종 출력까지 무손실이라고 말할 수 없는 이유</h2>
+<p>원본 파일을 변환 없이 받았더라도, 소리가 기기 밖으로 나가기까지 여러 단계를 거칩니다.</p>
+<ul>
+<li><strong>Bluetooth</strong> — 무선 코덱이 손실 압축이므로 무손실 음질이 유지되지 않습니다. 코덱과 기기에 따라 해상도가 낮아집니다.</li>
+<li><strong>AirPlay</strong> — 출력 기기와 네트워크가 지원하는 형식으로 전송됩니다.</li>
+<li><strong>내장 스피커와 유선 연결</strong> — 기기의 오디오 처리와 음량 조절을 거칩니다.</li>
+<li><strong>외장 DAC</strong> — USB로 연결한 DAC를 쓰면 기기 내부 변환을 거치지 않고 디지털 신호를 넘길 수 있습니다. 지원 해상도는 DAC에 따릅니다.</li>
+<li><strong>음량 보정</strong> — 켜져 있으면 재생 음량이 조정됩니다.</li>
+</ul>
+<p>이 때문에 Luma Music은 원본 파일을 그대로 받는다는 사실과, 최종 출력이 비트 단위로 동일하다는 주장을 구분합니다. 후자는 출력 경로 전체를 확인해야 알 수 있습니다.</p>
+<h2 id="무손실-켜기">무손실 켜기</h2>
+<ol>
+<li>홈 위쪽의 프로필 버튼을 탭합니다.</li>
+<li><strong>설정 → 음악 → 오디오 → 오디오 품질</strong>로 이동합니다.</li>
+<li><strong>무손실 오디오</strong>를 켭니다.</li>
+<li><strong>Wi-Fi 스트리밍</strong>과 <strong>셀룰러 스트리밍</strong>에서 원하는 품질을 고릅니다.</li>
+</ol>
+<p>무손실 오디오를 끄면 자동과 무손실 선택이 고품질(AAC 256kbps)로 대체됩니다. 다시 켜면 저장해 둔 선택이 돌아옵니다. 이미 받은 다운로드와 캐시는 원래 음질을 유지하며, 새 스트림과 새 다운로드에만 적용됩니다.</p>
+<h2 id="데이터와-저장-공간">데이터와 저장 공간</h2>
+<p>무손실은 파일이 크므로 다음을 고려하십시오.</p>
+<ul>
+<li>셀룰러에서는 고품질을 쓰고, 무손실은 Wi-Fi나 다운로드로 듣습니다.</li>
+<li>다운로드 품질을 무손실로 두면 같은 앨범이 손실 압축보다 훨씬 큰 공간을 차지합니다.</li>
+<li>저장 공간 사용량은 <strong>설정 → 저장 공간</strong>에서 확인합니다.</li>
+</ul>
+<h2 id="더-알아보기">더 알아보기</h2>
+<ul>
+<li><a href="../ko/audio-quality.html">오디오 품질 변경하기</a></li>
+<li><a href="../ko/dolby-atmos.html">Dolby Atmos 재생에 관하여</a></li>
+<li><a href="../ko/volume-leveling.html">음량 보정에 관하여</a></li>
+</ul>
+    <section class="related" aria-labelledby="related-h"><h2 id="related-h">관련 문서</h2><ul><li><a href="../ko/audio-quality.html">오디오 품질 변경하기</a></li><li><a href="../ko/dolby-atmos.html">Dolby Atmos 재생에 관하여</a></li><li><a href="../ko/volume-leveling.html">음량 보정에 관하여</a></li></ul></section>
+    <section class="feedback" aria-labelledby="fb-h">
+      <h2 id="fb-h">문제 신고</h2>
+      <p>문서가 실제 화면과 다르거나 문제가 해결되지 않으면 알려 주십시오.</p>
+      <p><a class="btn" href="https://github.com/GimGyumin/Luma-Music/issues/new/choose">문제 신고</a></p>
+    </section>
+    <nav class="pager" aria-label="이전 / 다음"><a class="prev" rel="prev" href="../ko/background-playback.html"><span>이전</span>백그라운드에서 음악 재생하기</a><a class="next" rel="next" href="../ko/audio-quality.html"><span>다음</span>오디오 품질 변경하기</a></nav>
+    <p class="doc-id">문서 ID: SU-5001 · <a href="https://github.com/GimGyumin/Luma-Music/blob/main/docs/support/ko/lossless-audio.md">Markdown</a></p>
+  </article>
+  <aside class="rail">
+    <nav class="toc" aria-label="이 페이지의 내용"><h2>이 페이지의 내용</h2><ul><li class="lvl2"><a href="#무손실이-의미하는-것">무손실이 의미하는 것</a></li><li class="lvl2"><a href="#어떤-파일을-무손실로-보는가">어떤 파일을 무손실로 보는가</a></li><li class="lvl2"><a href="#재생-경로와-음질">재생 경로와 음질</a></li><li class="lvl2"><a href="#최종-출력까지-무손실이라고-말할-수-없는-이유">최종 출력까지 무손실이라고 말할 수 없는 이유</a></li><li class="lvl2"><a href="#무손실-켜기">무손실 켜기</a></li><li class="lvl2"><a href="#데이터와-저장-공간">데이터와 저장 공간</a></li><li class="lvl2"><a href="#더-알아보기">더 알아보기</a></li></ul></nav>
+    <nav class="rail-lang" aria-label="언어">
+      <a href="../en/lossless-audio.html" hreflang="en" lang="en">English</a>
+    </nav>
+  </aside>
+</div>
+</main>
+<footer class="site-footer">
+  <div class="bar">
+    <p>Luma Music은 Apple과 무관한 독립 오픈소스 프로젝트입니다. Apple, iPhone, iPad, AirPlay, Siri는 Apple Inc.의 상표입니다.</p>
+    <p class="links">
+      <a href="https://github.com/GimGyumin/Luma-Music/issues/new/choose">문제 신고</a>
+      <a href="https://github.com/GimGyumin/Luma-Music">GitHub</a>
+    </p>
+  </div>
+</footer>
+</body>
+</html>

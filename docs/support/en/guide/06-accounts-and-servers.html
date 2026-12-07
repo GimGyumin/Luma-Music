@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>6. Accounts and servers — Luma Music Support</title>
+<link rel="stylesheet" href="../../assets/support.css">
+<link rel="canonical" href="https://github.com/GimGyumin/Luma-Music/blob/main/docs/support/en/guide/06-accounts-and-servers.md">
+<meta name="description" content="Adding a server, signing in, Quick Connect, changing server settings, and signing out.">
+<link rel="alternate" hreflang="ko" href="../../ko/guide/06-accounts-and-servers.html">
+</head>
+<body class="doc-page">
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="bar">
+    <a class="brand" href="../../en/">
+      <span class="mark" aria-hidden="true">L</span>
+      <span>Luma Music Support</span>
+    </a>
+    <nav class="site-nav" aria-label="Luma Music Support">
+      <a href="../../en/">Support</a><a href="../../en/guide/" aria-current="page">User Guide</a><a href="../../en/search.html">Search</a>
+      <a class="lang" href="../../ko/" hreflang="ko" lang="ko">한국어</a>
+    </nav>
+  </div>
+</header>
+<main id="main" tabindex="-1">
+
+<div class="layout">
+  <article class="doc">
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="../../en/guide/">User Guide</a> <span aria-hidden="true">›</span> <span>User guide</span></nav>
+    <h1>6. Accounts and servers</h1>
+    <p class="doc-meta">Updated <time datetime="2026-12-07">December 7, 2026</time> · Applies to Luma Music 1.0 (build 261116) · Reference</p>
+    <p>Luma Music works by signing in to your server. This chapter covers connecting, managing the account, and what signing out means.</p>
+<h2 id="supported-servers">Supported servers</h2>
+<ul>
+<li>A server offering the OpenSubsonic or Subsonic API, such as Navidrome</li>
+<li>A Jellyfin server, adding authentication and playback methods</li>
+</ul>
+<p>Jellyfin authentication sits on top of the OpenSubsonic connection.</p>
+<h2 id="add-a-server">Add a server</h2>
+<ol>
+<li>Tap the profile button at the top of Home.</li>
+<li>With no server, the account screen shows <strong>No Server Configured</strong>.</li>
+<li>In the add-server screen, enter the address; <code>https://</code> is added automatically.</li>
+<li>Tap <strong>Connect</strong> and enter your username and password.</li>
+</ol>
+<p>If the server is on the same Wi-Fi, you can choose it under <strong>Nearby Servers</strong>. If a reverse proxy needs authentication headers, add them under <strong>Custom Headers</strong>.</p>
+<h2 id="quick-connect">Quick Connect</h2>
+<p>A password-free way to sign in to Jellyfin.</p>
+<ol>
+<li>Enter the server address and tap <strong>Quick Connect</strong>.</li>
+<li>Note the code on screen.</li>
+<li>Approve the code in Jellyfin&#x27;s Quick Connect.</li>
+<li>The app signs in automatically.</li>
+</ol>
+<p>A code is valid for about 10 minutes. Sending the app to the background can stop the checks. A Live Activity doesn&#x27;t keep authentication alive.</p>
+<h2 id="change-server-settings">Change server settings</h2>
+<p>Profile button → <strong>Server</strong> opens the server configuration.</p>
+<ul>
+<li>Change the display name and address</li>
+<li>Re-enter username and password</li>
+<li>Manage custom headers</li>
+</ul>
+<p>Changing the address checks the connection at the new one.</p>
+<h2 id="change-the-password">Change the password</h2>
+<p><strong>Account → Account Info → Change Password</strong> changes the server password. The app updates the server and the device Keychain together.</p>
+<h2 id="sign-out">Sign out</h2>
+<p><strong>Account → Log Out</strong> removes server accounts, downloads, cache, covers, lyrics cache, pins, search history, and the queue from the device. App settings and the device&#x27;s listening history stay.</p>
+<p>The library and playlists on your server aren&#x27;t touched; they return when you sign in. Downloads must be fetched again.</p>
+<h2 id="a-limit-in-this-build">A limit in this build</h2>
+<p>One server is active at a time. To use another, sign out and sign in to that server.</p>
+<h2 id="learn-more">Learn more</h2>
+<ul>
+<li><a href="../../en/add-a-server.html">Add a server to Luma Music</a></li>
+<li><a href="../../en/quick-connect.html">Sign in with Quick Connect</a></li>
+<li><a href="../../en/change-server-settings.html">Change server settings or sign out</a></li>
+</ul>
+    <section class="related" aria-labelledby="related-h"><h2 id="related-h">Related articles</h2><ul><li><a href="../../en/add-a-server.html">Add a server to Luma Music</a></li><li><a href="../../en/quick-connect.html">Sign in with Quick Connect</a></li><li><a href="../../en/change-server-settings.html">Change server settings or sign out</a></li></ul></section>
+    <section class="feedback" aria-labelledby="fb-h">
+      <h2 id="fb-h">Report a problem</h2>
+      <p>Tell us if a page doesn&#x27;t match what you see or doesn&#x27;t solve the problem.</p>
+      <p><a class="btn" href="https://github.com/GimGyumin/Luma-Music/issues/new/choose">Report a problem</a></p>
+    </section>
+    <nav class="pager" aria-label="Previous / Next"><a class="prev" rel="prev" href="../../en/guide/05-playback-settings.html"><span>Previous</span>5. Playback settings</a><a class="next" rel="next" href="../../en/guide/07-downloads.html"><span>Next</span>7. Downloads and offline use</a></nav>
+    <p class="doc-id">Document ID: MAN-06 · <a href="https://github.com/GimGyumin/Luma-Music/blob/main/docs/support/en/guide/06-accounts-and-servers.md">Markdown</a></p>
+  </article>
+  <aside class="rail">
+    <nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="lvl2"><a href="#supported-servers">Supported servers</a></li><li class="lvl2"><a href="#add-a-server">Add a server</a></li><li class="lvl2"><a href="#quick-connect">Quick Connect</a></li><li class="lvl2"><a href="#change-server-settings">Change server settings</a></li><li class="lvl2"><a href="#change-the-password">Change the password</a></li><li class="lvl2"><a href="#sign-out">Sign out</a></li><li class="lvl2"><a href="#a-limit-in-this-build">A limit in this build</a></li><li class="lvl2"><a href="#learn-more">Learn more</a></li></ul></nav>
+    <nav class="rail-lang" aria-label="Language">
+      <a href="../../ko/guide/06-accounts-and-servers.html" hreflang="ko" lang="ko">한국어</a>
+    </nav>
+  </aside>
+</div>
+</main>
+<footer class="site-footer">
+  <div class="bar">
+    <p>Luma Music is an independent open-source project, not affiliated with Apple. Apple, iPhone, iPad, AirPlay, and Siri are trademarks of Apple Inc.</p>
+    <p class="links">
+      <a href="https://github.com/GimGyumin/Luma-Music/issues/new/choose">Report a problem</a>
+      <a href="https://github.com/GimGyumin/Luma-Music">GitHub</a>
+    </p>
+  </div>
+</footer>
+</body>
+</html>

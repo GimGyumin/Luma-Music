@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manage external services and metadata enrichment — Luma Music Support</title>
+<link rel="stylesheet" href="../assets/support.css">
+<link rel="canonical" href="https://github.com/GimGyumin/Luma-Music/blob/main/docs/support/en/external-services.md">
+<meta name="description" content="Turn album and artist enrichment, external release links, and translation engines on or off.">
+<link rel="alternate" hreflang="ko" href="../ko/external-services.html">
+</head>
+<body class="doc-page">
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="bar">
+    <a class="brand" href="../en/">
+      <span class="mark" aria-hidden="true">L</span>
+      <span>Luma Music Support</span>
+    </a>
+    <nav class="site-nav" aria-label="Luma Music Support">
+      <a href="../en/" aria-current="page">Support</a><a href="../en/guide/">User Guide</a><a href="../en/search.html">Search</a>
+      <a class="lang" href="../ko/" hreflang="ko" lang="ko">한국어</a>
+    </nav>
+  </div>
+</header>
+<main id="main" tabindex="-1">
+
+<div class="layout">
+  <article class="doc">
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="../en/">Support</a> <span aria-hidden="true">›</span> <span>Privacy and services</span></nav>
+    <h1>Manage external services and metadata enrichment</h1>
+    <p class="doc-meta">Updated <time datetime="2026-12-07">December 7, 2026</time> · Applies to Luma Music 1.0 (build 261116) · About</p>
+    <p>Luma Music can fill in album and artist descriptions your server doesn&#x27;t have, and can open an album in another app. Every one of these features is optional; turning it off stops the external request.</p>
+<h2 id="enrich-album-and-artist-info">Enrich album and artist info</h2>
+<p>For albums and artists without a description on your server, the app looks for one in MusicBrainz and Wikipedia.</p>
+<ol>
+<li>Tap the profile button at the top of Home.</li>
+<li>Go to <strong>Settings → Music → Library</strong>.</li>
+<li>Turn <strong>Enrich Album &amp; Artist Info</strong> on or off.</li>
+<li>When on, album and artist screens show descriptions from external sources.</li>
+<li>If your server already has a description, the server&#x27;s value wins.</li>
+<li>When off, no external request is made and only server information is shown.</li>
+</ol>
+<h2 id="external-release-links">External release links</h2>
+<p>These links open an album in another music app or a page with information about it.</p>
+<ol>
+<li>Open <strong>Settings → Account → External Apps</strong>.</li>
+<li>Choose a provider, or use <strong>Add your own provider</strong> to register a URL format.</li>
+<li>Choose <strong>Open in another app</strong> from an album&#x27;s menu.</li>
+</ol>
+<p>Following a link takes you to that app or website. How it handles your information is covered by that service&#x27;s policy.</p>
+<h2 id="lyric-translation-engine">Lyric translation engine</h2>
+<ul>
+<li><strong>Apple Translation</strong> — translates on the device; lyrics don&#x27;t leave it.</li>
+<li><strong>OpenAI Translation</strong> — translates with your API key, and lyric text is sent to OpenAI.</li>
+</ul>
+<p>The engine choice and what is sent are described in <a href="../en/lyrics-translation.html">See lyric translations and pronunciation</a>.</p>
+<h2 id="external-lyrics-provider">External lyrics provider</h2>
+<p>With the lyrics source set to <strong>External (LRCLIB)</strong> or <strong>Server first, then external</strong>, the app sends the title, artist, album, and duration to LRCLIB when the server has no lyrics. To use only server lyrics, set the source to <strong>Server only</strong>.</p>
+<h2 id="what-is-sent">What is sent</h2>
+<div class="table-wrap"><table><thead><tr><th scope="col">Feature</th><th scope="col">Information sent</th></tr></thead><tbody><tr><td>Enrichment</td><td>Album and artist names and identifiers</td></tr><tr><td>External release links</td><td>Album identifier</td></tr><tr><td>LRCLIB lyrics</td><td>Title, artist, album, duration</td></tr><tr><td>OpenAI translation</td><td>Lyric text</td></tr><tr><td>ListenBrainz</td><td>Title, artist, album, playback time</td></tr></tbody></table></div>
+<h2 id="turn-everything-off">Turn everything off</h2>
+<p>To keep external communication to a minimum:</p>
+<ol>
+<li>Turn off <strong>Settings → Music → Library → Enrich Album &amp; Artist Info</strong>.</li>
+<li>Set <strong>Settings → Display &amp; Lyrics → Lyrics &amp; Translation → Lyrics Source</strong> to <strong>Server only</strong>.</li>
+<li>Turn off <strong>Settings → Account → ListenBrainz → Submit listens</strong>.</li>
+<li>Set the translation engine to <strong>Apple Translation</strong>.</li>
+</ol>
+<p>The app then communicates only with your server.</p>
+<h2 id="learn-more">Learn more</h2>
+<ul>
+<li><a href="../en/privacy.html">Privacy and Luma Music</a></li>
+<li><a href="../en/lyrics-translation.html">See lyric translations and pronunciation</a></li>
+<li><a href="../en/listenbrainz.html">Connect ListenBrainz</a></li>
+</ul>
+    <section class="related" aria-labelledby="related-h"><h2 id="related-h">Related articles</h2><ul><li><a href="../en/privacy.html">Privacy and Luma Music</a></li><li><a href="../en/lyrics-translation.html">See lyric translations and pronunciation</a></li><li><a href="../en/use-your-library.html">Use your music library</a></li></ul></section>
+    <section class="feedback" aria-labelledby="fb-h">
+      <h2 id="fb-h">Report a problem</h2>
+      <p>Tell us if a page doesn&#x27;t match what you see or doesn&#x27;t solve the problem.</p>
+      <p><a class="btn" href="https://github.com/GimGyumin/Luma-Music/issues/new/choose">Report a problem</a></p>
+    </section>
+    <nav class="pager" aria-label="Previous / Next"><a class="prev" rel="prev" href="../en/listenbrainz.html"><span>Previous</span>Connect ListenBrainz</a><a class="next" rel="next" href="../en/siri-and-shortcuts.html"><span>Next</span>Use Siri and Shortcuts</a></nav>
+    <p class="doc-id">Document ID: SU-9003 · <a href="https://github.com/GimGyumin/Luma-Music/blob/main/docs/support/en/external-services.md">Markdown</a></p>
+  </article>
+  <aside class="rail">
+    <nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="lvl2"><a href="#enrich-album-and-artist-info">Enrich album and artist info</a></li><li class="lvl2"><a href="#external-release-links">External release links</a></li><li class="lvl2"><a href="#lyric-translation-engine">Lyric translation engine</a></li><li class="lvl2"><a href="#external-lyrics-provider">External lyrics provider</a></li><li class="lvl2"><a href="#what-is-sent">What is sent</a></li><li class="lvl2"><a href="#turn-everything-off">Turn everything off</a></li><li class="lvl2"><a href="#learn-more">Learn more</a></li></ul></nav>
+    <nav class="rail-lang" aria-label="Language">
+      <a href="../ko/external-services.html" hreflang="ko" lang="ko">한국어</a>
+    </nav>
+  </aside>
+</div>
+</main>
+<footer class="site-footer">
+  <div class="bar">
+    <p>Luma Music is an independent open-source project, not affiliated with Apple. Apple, iPhone, iPad, AirPlay, and Siri are trademarks of Apple Inc.</p>
+    <p class="links">
+      <a href="https://github.com/GimGyumin/Luma-Music/issues/new/choose">Report a problem</a>
+      <a href="https://github.com/GimGyumin/Luma-Music">GitHub</a>
+    </p>
+  </div>
+</footer>
+</body>
+</html>

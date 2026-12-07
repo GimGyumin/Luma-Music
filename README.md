@@ -121,13 +121,13 @@ Immersive artwork is available for compatible covers and supported devices.
 <h2 align="center">An answer for every screen.</h2>
 <p align="center">Apple-style support articles, and the same help inside the app.</p>
 
-**[Support center →](docs/support/README.md)** &nbsp;·&nbsp; [English](docs/support/en/README.md) &nbsp;·&nbsp; [한국어](docs/support/README.md)
+**[Support center →](docs/support/README.md)** &nbsp;·&nbsp; [English](docs/support/en/README.md) &nbsp;·&nbsp; [한국어](docs/support/README.md) &nbsp;·&nbsp; [User guide](docs/support/en/guide/README.md)
 
 | | | |
 | :--- | :--- | :--- |
-| [**Getting started**](docs/support/en/getting-started.md)<br>Install, connect a server, play. | [**Audio quality & Dolby Atmos**](docs/support/en/audio-quality.md)<br>Lossless, Hi-Res, spatial audio. | [**Playback & transitions**](docs/support/en/playback.md)<br>Gapless, Crossfade, volume leveling. |
-| [**Lyrics & translation**](docs/support/en/lyrics.md)<br>Word timing, translation, pronunciation. | [**Downloads & cache**](docs/support/en/downloads.md)<br>Offline music and storage. | [**Siri, widgets, Spotlight**](docs/support/en/siri-widgets.md)<br>System integration. |
-| [**Library & artwork**](docs/support/en/library-artwork.md)<br>Search, playlists, sharing. | [**Troubleshooting**](docs/support/en/troubleshooting.md)<br>Checks by symptom. | [**Privacy & data**](docs/support/en/privacy.md)<br>What stays, what leaves. |
+| [**Getting started**](docs/support/en/set-up-luma-music.md)<br>Install, connect a server, play. | [**Audio quality & Dolby Atmos**](docs/support/en/audio-quality.md)<br>Lossless, Hi-Res, spatial audio. | [**Playback & transitions**](docs/support/en/play-music.md)<br>Gapless, Crossfade, volume leveling. |
+| [**Lyrics & translation**](docs/support/en/lyrics.md)<br>Word timing, translation, pronunciation. | [**Downloads & cache**](docs/support/en/downloads.md)<br>Offline music and storage. | [**Siri, widgets, Spotlight**](docs/support/en/siri-and-shortcuts.md)<br>System integration. |
+| [**Library & artwork**](docs/support/en/use-your-library.md)<br>Search, playlists, sharing. | [**Troubleshooting**](docs/support/en/report-a-problem.md)<br>Checks by symptom. | [**Privacy & data**](docs/support/en/privacy.md)<br>What stays, what leaves. |
 
 In the app, **Settings → Help & Support** offers 15 short guides — server connection, lossless audio, volume leveling, gapless, Crossfade, offline downloads, streaming cache, lyrics sync, Replay, Pin, privacy, immersive artwork, recommendations, widgets, and Siri — loaded from this repository and kept readable offline.
 

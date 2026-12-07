@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>5. Playback settings — Luma Music Support</title>
+<link rel="stylesheet" href="../../assets/support.css">
+<link rel="canonical" href="https://github.com/GimGyumin/Luma-Music/blob/main/docs/support/en/guide/05-playback-settings.md">
+<meta name="description" content="Audio quality, lossless, Dolby Atmos, song transitions, and volume leveling in one place.">
+<link rel="alternate" hreflang="ko" href="../../ko/guide/05-playback-settings.html">
+</head>
+<body class="doc-page">
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="bar">
+    <a class="brand" href="../../en/">
+      <span class="mark" aria-hidden="true">L</span>
+      <span>Luma Music Support</span>
+    </a>
+    <nav class="site-nav" aria-label="Luma Music Support">
+      <a href="../../en/">Support</a><a href="../../en/guide/" aria-current="page">User Guide</a><a href="../../en/search.html">Search</a>
+      <a class="lang" href="../../ko/" hreflang="ko" lang="ko">한국어</a>
+    </nav>
+  </div>
+</header>
+<main id="main" tabindex="-1">
+
+<div class="layout">
+  <article class="doc">
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="../../en/guide/">User Guide</a> <span aria-hidden="true">›</span> <span>User guide</span></nav>
+    <h1>5. Playback settings</h1>
+    <p class="doc-meta">Updated <time datetime="2026-12-07">December 7, 2026</time> · Applies to Luma Music 1.0 (build 261116) · Reference</p>
+    <p>Playback settings sit under <strong>Settings → Music → Audio</strong>. Match quality, transitions, and volume to your tracks and network.</p>
+<h2 id="audio-quality">Audio quality</h2>
+<p>Choose one of five tiers under <strong>Audio Quality</strong>.</p>
+<div class="table-wrap"><table><thead><tr><th scope="col">Tier</th><th scope="col">Meaning</th></tr></thead><tbody><tr><td>Automatic</td><td>Follows the server default and adapts to the network</td></tr><tr><td>Lossless</td><td>Plays the original file without conversion</td></tr><tr><td>High Quality</td><td>AAC 256 kbps</td></tr><tr><td>High Efficiency</td><td>AAC 128 kbps</td></tr><tr><td>Data Saver</td><td>Opus 128 kbps</td></tr></tbody></table></div>
+<p>Wi-Fi, cellular, and downloads are set separately. Turning off the Lossless Audio switch replaces Automatic and Lossless with High Quality.</p>
+<h2 id="lossless-and-hi-res">Lossless and Hi-Res</h2>
+<p>Lossless means receiving the server&#x27;s original file. At 24-bit and 48 kHz or more it&#x27;s shown as Hi-Res. Lossless tracks that aren&#x27;t 44.1 kHz play through the system player to keep their sample rate, and that path doesn&#x27;t join tracks without a gap.</p>
+<p>Bluetooth and AirPlay can reduce quality on output. Receiving a lossless file isn&#x27;t the same as an identical final output.</p>
+<h2 id="dolby-atmos">Dolby Atmos</h2>
+<p>If the server has a spatial version, the app finds it automatically. A song&#x27;s menu lets you choose a specific version. You can stop fetching it on cellular and prefer the spatial file when downloading.</p>
+<h2 id="song-transitions">Song transitions</h2>
+<p>The <strong>Song Transitions</strong> screen holds gapless, crossfade, and Music Haptics.</p>
+<ul>
+<li><strong>Gapless</strong> — joins consecutive album tracks; on by default.</li>
+<li><strong>Crossfade</strong> — fades the current song out and the next in, 0 to 12 seconds; songs don&#x27;t overlap.</li>
+<li><strong>Disable for gapless albums</strong> — skips fades between connected album tracks.</li>
+<li><strong>Music Haptics</strong> — vibrates with the music on supported devices.</li>
+</ul>
+<p>Crossfade doesn&#x27;t apply over Bluetooth or AirPlay.</p>
+<h2 id="volume-leveling">Volume leveling</h2>
+<p><strong>Volume Leveling</strong> uses ReplayGain tags to even out loudness.</p>
+<ul>
+<li><strong>Track</strong> — per song.</li>
+<li><strong>Album</strong> — per album.</li>
+<li><strong>Pre-amp</strong> and <strong>Prevent clipping</strong> adjust overall level and distortion.</li>
+</ul>
+<p>Songs without tags aren&#x27;t adjusted. On the system player path the app can only reduce level, not raise it.</p>
+<h2 id="listening-history">Listening history</h2>
+<p>Turning off <strong>Use Listening History</strong> in <strong>Settings → Music → History</strong> stops the app recording playback. Recently Played, Replay, and recommendations can then be empty.</p>
+<h2 id="learn-more">Learn more</h2>
+<ul>
+<li><a href="../../en/audio-quality.html">Change audio quality</a></li>
+<li><a href="../../en/lossless-audio.html">About lossless audio</a></li>
+<li><a href="../../en/crossfade.html">Use crossfade</a></li>
+</ul>
+    <section class="related" aria-labelledby="related-h"><h2 id="related-h">Related articles</h2><ul><li><a href="../../en/audio-quality.html">Change audio quality</a></li><li><a href="../../en/lossless-audio.html">About lossless audio</a></li><li><a href="../../en/crossfade.html">Use crossfade</a></li></ul></section>
+    <section class="feedback" aria-labelledby="fb-h">
+      <h2 id="fb-h">Report a problem</h2>
+      <p>Tell us if a page doesn&#x27;t match what you see or doesn&#x27;t solve the problem.</p>
+      <p><a class="btn" href="https://github.com/GimGyumin/Luma-Music/issues/new/choose">Report a problem</a></p>
+    </section>
+    <nav class="pager" aria-label="Previous / Next"><a class="prev" rel="prev" href="../../en/guide/04-playback.html"><span>Previous</span>4. Playback</a><a class="next" rel="next" href="../../en/guide/06-accounts-and-servers.html"><span>Next</span>6. Accounts and servers</a></nav>
+    <p class="doc-id">Document ID: MAN-05 · <a href="https://github.com/GimGyumin/Luma-Music/blob/main/docs/support/en/guide/05-playback-settings.md">Markdown</a></p>
+  </article>
+  <aside class="rail">
+    <nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="lvl2"><a href="#audio-quality">Audio quality</a></li><li class="lvl2"><a href="#lossless-and-hi-res">Lossless and Hi-Res</a></li><li class="lvl2"><a href="#dolby-atmos">Dolby Atmos</a></li><li class="lvl2"><a href="#song-transitions">Song transitions</a></li><li class="lvl2"><a href="#volume-leveling">Volume leveling</a></li><li class="lvl2"><a href="#listening-history">Listening history</a></li><li class="lvl2"><a href="#learn-more">Learn more</a></li></ul></nav>
+    <nav class="rail-lang" aria-label="Language">
+      <a href="../../ko/guide/05-playback-settings.html" hreflang="ko" lang="ko">한국어</a>
+    </nav>
+  </aside>
+</div>
+</main>
+<footer class="site-footer">
+  <div class="bar">
+    <p>Luma Music is an independent open-source project, not affiliated with Apple. Apple, iPhone, iPad, AirPlay, and Siri are trademarks of Apple Inc.</p>
+    <p class="links">
+      <a href="https://github.com/GimGyumin/Luma-Music/issues/new/choose">Report a problem</a>
+      <a href="https://github.com/GimGyumin/Luma-Music">GitHub</a>
+    </p>
+  </div>
+</footer>
+</body>
+</html>

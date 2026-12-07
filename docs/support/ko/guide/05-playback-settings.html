@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>5. 재생 설정 — Luma Music 지원</title>
+<link rel="stylesheet" href="../../assets/support.css">
+<link rel="canonical" href="https://github.com/GimGyumin/Luma-Music/blob/main/docs/support/ko/guide/05-playback-settings.md">
+<meta name="description" content="오디오 품질, 무손실, Dolby Atmos, 노래 전환, 음량 보정 설정을 한곳에서 설명합니다.">
+<link rel="alternate" hreflang="en" href="../../en/guide/05-playback-settings.html">
+</head>
+<body class="doc-page">
+<a class="skip" href="#main">본문으로 건너뛰기</a>
+<header class="site-header">
+  <div class="bar">
+    <a class="brand" href="../../ko/">
+      <span class="mark" aria-hidden="true">L</span>
+      <span>Luma Music 지원</span>
+    </a>
+    <nav class="site-nav" aria-label="Luma Music 지원">
+      <a href="../../ko/">지원</a><a href="../../ko/guide/" aria-current="page">사용자 설명서</a><a href="../../ko/search.html">검색</a>
+      <a class="lang" href="../../en/" hreflang="en" lang="en">English</a>
+    </nav>
+  </div>
+</header>
+<main id="main" tabindex="-1">
+
+<div class="layout">
+  <article class="doc">
+    <nav class="crumbs" aria-label="위치"><a href="../../ko/guide/">사용자 설명서</a> <span aria-hidden="true">›</span> <span>사용자 설명서</span></nav>
+    <h1>5. 재생 설정</h1>
+    <p class="doc-meta">업데이트 <time datetime="2026-12-07">2026년 12월 7일</time> · 적용 대상 Luma Music 1.0 (빌드 261116) · 참고</p>
+    <p>재생 설정은 <strong>설정 → 음악 → 오디오</strong>에 모여 있습니다. 음질과 전환 방식, 음량을 곡과 네트워크에 맞춰 조정하십시오.</p>
+<h2 id="오디오-품질">오디오 품질</h2>
+<p><strong>오디오 품질</strong>에서 다섯 단계 중에서 고릅니다.</p>
+<div class="table-wrap"><table><thead><tr><th scope="col">단계</th><th scope="col">의미</th></tr></thead><tbody><tr><td>자동</td><td>서버 기본 설정을 따르고 네트워크에 맞춰 조정</td></tr><tr><td>무손실</td><td>원본 파일을 변환 없이 재생</td></tr><tr><td>고품질</td><td>AAC 256kbps</td></tr><tr><td>고효율</td><td>AAC 128kbps</td></tr><tr><td>데이터 절약</td><td>Opus 128kbps</td></tr></tbody></table></div>
+<p>Wi-Fi, 셀룰러, 다운로드를 각각 따로 정합니다. 무손실 오디오 스위치를 끄면 자동과 무손실이 고품질로 대체됩니다.</p>
+<h2 id="무손실과-고해상도">무손실과 고해상도</h2>
+<p>무손실은 서버의 원본 파일을 받는다는 뜻입니다. 24비트 이상 48kHz 이상이면 고해상도로 표시됩니다. 44.1kHz가 아닌 무손실은 원래 샘플레이트를 유지하기 위해 시스템 플레이어로 재생되며, 이 경로에서는 끊김 없는 이어 붙이기가 적용되지 않습니다.</p>
+<p>Bluetooth와 AirPlay는 출력 단계에서 음질이 낮아질 수 있습니다. 무손실 파일을 받았다는 사실과 최종 출력이 동일하다는 것은 다릅니다.</p>
+<h2 id="dolby-atmos">Dolby Atmos</h2>
+<p>공간 음향 버전이 서버에 있으면 자동으로 찾아 재생합니다. 곡 메뉴에서 특정 버전을 고를 수도 있습니다. 셀룰러에서 받지 않도록 설정할 수 있고, 다운로드할 때 공간 음향 버전을 우선 저장할 수 있습니다.</p>
+<h2 id="노래-전환">노래 전환</h2>
+<p><strong>노래 전환</strong> 화면에서 Gapless와 크로스페이드, 음악 햅틱을 설정합니다.</p>
+<ul>
+<li><strong>Gapless</strong> — 앨범의 연속된 트랙을 끊김 없이 잇습니다. 기본으로 켜져 있습니다.</li>
+<li><strong>크로스페이드</strong> — 현재 곡을 페이드 아웃하고 다음 곡을 페이드 인합니다. 0~12초. 곡이 겹치지는 않습니다.</li>
+<li><strong>Gapless 앨범에서는 끄기</strong> — 이어지는 앨범 트랙에서는 페이드를 쓰지 않습니다.</li>
+<li><strong>음악 햅틱</strong> — 지원 기기에서 음악에 맞춰 진동합니다.</li>
+</ul>
+<p>크로스페이드는 Bluetooth와 AirPlay에서 적용되지 않습니다.</p>
+<h2 id="음량-보정">음량 보정</h2>
+<p><strong>음량 보정</strong>은 ReplayGain 태그로 곡마다 다른 음량을 고르게 맞춥니다.</p>
+<ul>
+<li><strong>트랙</strong> — 곡마다 맞춥니다.</li>
+<li><strong>앨범</strong> — 앨범 단위로 맞춥니다.</li>
+<li><strong>프리앰프</strong>, <strong>클리핑 방지</strong> — 전체 음량과 왜곡을 조절합니다.</li>
+</ul>
+<p>태그가 없는 곡은 조정하지 않습니다. 시스템 플레이어 경로에서는 음량을 올릴 수 없고 줄이는 조정만 적용됩니다.</p>
+<h2 id="청취-기록">청취 기록</h2>
+<p><strong>설정 → 음악 → 기록</strong>의 <strong>청취 기록 사용</strong>을 끄면 앱이 재생 기록을 쌓지 않습니다. 이 경우 최근 재생, Replay, 추천이 비어 있을 수 있습니다.</p>
+<h2 id="더-알아보기">더 알아보기</h2>
+<ul>
+<li><a href="../../ko/audio-quality.html">오디오 품질 변경하기</a></li>
+<li><a href="../../ko/lossless-audio.html">무손실 오디오에 관하여</a></li>
+<li><a href="../../ko/crossfade.html">크로스페이드 사용하기</a></li>
+</ul>
+    <section class="related" aria-labelledby="related-h"><h2 id="related-h">관련 문서</h2><ul><li><a href="../../ko/audio-quality.html">오디오 품질 변경하기</a></li><li><a href="../../ko/lossless-audio.html">무손실 오디오에 관하여</a></li><li><a href="../../ko/crossfade.html">크로스페이드 사용하기</a></li></ul></section>
+    <section class="feedback" aria-labelledby="fb-h">
+      <h2 id="fb-h">문제 신고</h2>
+      <p>문서가 실제 화면과 다르거나 문제가 해결되지 않으면 알려 주십시오.</p>
+      <p><a class="btn" href="https://github.com/GimGyumin/Luma-Music/issues/new/choose">문제 신고</a></p>
+    </section>
+    <nav class="pager" aria-label="이전 / 다음"><a class="prev" rel="prev" href="../../ko/guide/04-playback.html"><span>이전</span>4. 음악 재생</a><a class="next" rel="next" href="../../ko/guide/06-accounts-and-servers.html"><span>다음</span>6. 계정 및 서버</a></nav>
+    <p class="doc-id">문서 ID: MAN-05 · <a href="https://github.com/GimGyumin/Luma-Music/blob/main/docs/support/ko/guide/05-playback-settings.md">Markdown</a></p>
+  </article>
+  <aside class="rail">
+    <nav class="toc" aria-label="이 페이지의 내용"><h2>이 페이지의 내용</h2><ul><li class="lvl2"><a href="#오디오-품질">오디오 품질</a></li><li class="lvl2"><a href="#무손실과-고해상도">무손실과 고해상도</a></li><li class="lvl2"><a href="#dolby-atmos">Dolby Atmos</a></li><li class="lvl2"><a href="#노래-전환">노래 전환</a></li><li class="lvl2"><a href="#음량-보정">음량 보정</a></li><li class="lvl2"><a href="#청취-기록">청취 기록</a></li><li class="lvl2"><a href="#더-알아보기">더 알아보기</a></li></ul></nav>
+    <nav class="rail-lang" aria-label="언어">
+      <a href="../../en/guide/05-playback-settings.html" hreflang="en" lang="en">English</a>
+    </nav>
+  </aside>
+</div>
+</main>
+<footer class="site-footer">
+  <div class="bar">
+    <p>Luma Music은 Apple과 무관한 독립 오픈소스 프로젝트입니다. Apple, iPhone, iPad, AirPlay, Siri는 Apple Inc.의 상표입니다.</p>
+    <p class="links">
+      <a href="https://github.com/GimGyumin/Luma-Music/issues/new/choose">문제 신고</a>
+      <a href="https://github.com/GimGyumin/Luma-Music">GitHub</a>
+    </p>
+  </div>
+</footer>
+</body>
+</html>

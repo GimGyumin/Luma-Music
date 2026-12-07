@@ -36,6 +36,6 @@ Luma Music을 열고 내 음악 서버에 연결하면 보관함을 바로 재�
 
 ## 더 알아보기
 
-- [시작하기](../../support/ko/getting-started.md) — 설치부터 첫 재생까지
-- [문제 해결](../../support/ko/troubleshooting.md) — 연결·재생 문제를 확인하는 순서
+- [Luma Music 설정하기](../../support/ko/set-up-luma-music.md) — 설치부터 첫 재생까지
+- [서버 연결](../../support/ko/cant-connect-to-server.md) — 연결·재생 문제를 확인하는 순서
 - [개인정보 보호에 관하여](privacy.md) — 자격 증명이 저장되는 위치

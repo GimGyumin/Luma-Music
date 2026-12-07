@@ -42,4 +42,4 @@ What Luma Music keeps on your device, and what leaves it.
 
 - [Connecting to your server](server-connection.md) — HTTPS and stored credentials
 - [About lyrics sync](lyrics-sync.md) — lyric sources and translation engines
-- [Troubleshooting](../../support/en/troubleshooting.md) — what to remove before reporting a problem
+- [Report a problem](../../support/en/report-a-problem.md) — what to remove before reporting a problem

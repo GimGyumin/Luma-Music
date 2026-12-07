@@ -261,3 +261,25 @@ All new Swift files must include the MPL-2.0 header at the top of the file:
 ```
 
 Dependencies added to the project must use MPL-2.0-compatible licenses (MIT, Apache 2.0, BSD, LGPL, or MPL itself). Non-compatible licenses (proprietary, CC-BY-NC) must be discussed and approved before inclusion.
+
+
+---
+
+## Documentation
+
+The support center and user guide are part of the product, not an afterthought. When a change alters a menu name, a settings path, a default, or a user-visible limitation, update the affected documents in the same change.
+
+- **Support articles**: `docs/support/{ko,en}/<slug>.md` — front matter carries the document ID, category, type, keywords, app version, OS, and the date it was checked.
+- **User guide**: `docs/support/{ko,en}/guide/` — read-in-order chapters.
+- **In-app guides**: `docs/guides/{ko,en}/<guide-id>.md` — 15 fixed IDs loaded by `LumaURLs.guideRaw`. Do not rename or move these files; the app fetches them by path.
+- **Standards**: `docs/internal/SUPPORT_CONTENT_STYLE_GUIDE.md`, `SUPPORT_ARTICLE_TEMPLATE.md`, `SUPPORT_LOCALIZATION_GLOSSARY.md`.
+- **Process and checks**: `docs/internal/SUPPORT_CONTENT_VALIDATION.md`.
+
+Build and verify the site before committing documentation changes:
+
+```sh
+python3 scripts/build_support_site.py   # regenerates HTML, search index, manifest, hubs
+python3 scripts/check_support_site.py   # links, language parity, headings, landmarks, redirects
+```
+
+Korean and English documents must describe the same conditions and limits. A new article needs both languages, the same `id`, and a line in `SUPPORT_CONTENT_INVENTORY.md`. Only claim what the code and a build actually do: no invented menu names, settings, numbers, or screenshots.

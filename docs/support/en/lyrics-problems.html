@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>If lyrics don&#x27;t appear or don&#x27;t match the song — Luma Music Support</title>
+<link rel="stylesheet" href="../assets/support.css">
+<link rel="canonical" href="https://github.com/GimGyumin/Luma-Music/blob/main/docs/support/en/lyrics-problems.md">
+<meta name="description" content="What to check when lyrics are missing, out of sync, or a translation doesn&#x27;t appear.">
+<link rel="alternate" hreflang="ko" href="../ko/lyrics-problems.html">
+</head>
+<body class="doc-page">
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="bar">
+    <a class="brand" href="../en/">
+      <span class="mark" aria-hidden="true">L</span>
+      <span>Luma Music Support</span>
+    </a>
+    <nav class="site-nav" aria-label="Luma Music Support">
+      <a href="../en/" aria-current="page">Support</a><a href="../en/guide/">User Guide</a><a href="../en/search.html">Search</a>
+      <a class="lang" href="../ko/" hreflang="ko" lang="ko">한국어</a>
+    </nav>
+  </div>
+</header>
+<main id="main" tabindex="-1">
+
+<div class="layout">
+  <article class="doc">
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="../en/">Support</a> <span aria-hidden="true">›</span> <span>Troubleshooting</span></nav>
+    <h1>If lyrics don&#x27;t appear or don&#x27;t match the song</h1>
+    <p class="doc-meta">Updated <time datetime="2026-12-07">December 7, 2026</time> · Applies to Luma Music 1.0 (build 261116) · Troubleshooting</p>
+    <p>Lyrics come from your server and an external provider. When something is wrong, check the lyrics source first.</p>
+<h2 id="before-you-begin">Before you begin</h2>
+<ul>
+<li>Check whether the server has lyrics for the song. Without the server extension, there may be none.</li>
+<li>Check the lyrics source setting. With <strong>Server only</strong>, the app doesn&#x27;t look externally.</li>
+<li>Confirm the device has a network connection.</li>
+</ul>
+<h2 id="try-these-steps-first">Try these steps first</h2>
+<ol>
+<li><strong>Change the source</strong> — set Settings → Display &amp; Lyrics → Lyrics &amp; Translation → Lyrics Source to <strong>Server first, then external</strong>.</li>
+<li><strong>Try another song</strong> — see whether only one song is affected.</li>
+<li><strong>Reopen the app</strong> — reload cached lyrics.</li>
+<li><strong>Check translation</strong> — if only the translation is missing, confirm translation is on and the engine is correct.</li>
+</ol>
+<h2 id="checks-by-symptom">Checks by symptom</h2>
+<h3 id="the-lyrics-button-is-missing">The lyrics button is missing</h3>
+<ul>
+<li>Neither the server nor the external provider found lyrics.</li>
+<li>If the title or artist is stored differently on the server, the external lookup fails.</li>
+</ul>
+<h3 id="lyrics-appear-but-are-out-of-sync">Lyrics appear but are out of sync</h3>
+<ul>
+<li>The timing in the lyrics file may not match the song&#x27;s actual length.</li>
+<li>Lyrics for another version (live, remastered) may have matched.</li>
+<li>Set the source to prefer server lyrics and check again.</li>
+</ul>
+<h3 id="no-translation-appears">No translation appears</h3>
+<ul>
+<li>Check that translation is on.</li>
+<li>The language pair may not be supported by Apple Translation; download the language in iOS settings.</li>
+<li>With OpenAI, check the API key and remaining quota.</li>
+</ul>
+<h3 id="no-pronunciation-appears">No pronunciation appears</h3>
+<ul>
+<li>Pronunciation depends only on data the server provides. Without it, nothing is shown.</li>
+<li>Choosing Pronunciation in the lyrics text size setting enlarges it when it&#x27;s available.</li>
+</ul>
+<h2 id="if-it-still-doesnt-work">If it still doesn&#x27;t work</h2>
+<ul>
+<li>In a <a href="../en/report-a-problem.html">problem report</a>, include the song title, artist, lyrics source setting, and server type.</li>
+<li>Cleaning up titles and artists on the server often improves external lyric matching.</li>
+</ul>
+<h2 id="learn-more">Learn more</h2>
+<ul>
+<li><a href="../en/lyrics.html">View lyrics</a></li>
+<li><a href="../en/lyrics-translation.html">See lyric translations and pronunciation</a></li>
+<li><a href="../en/privacy.html">Privacy and Luma Music</a></li>
+</ul>
+    <section class="related" aria-labelledby="related-h"><h2 id="related-h">Related articles</h2><ul><li><a href="../en/lyrics.html">View lyrics</a></li><li><a href="../en/lyrics-translation.html">See lyric translations and pronunciation</a></li><li><a href="../en/privacy.html">Privacy and Luma Music</a></li></ul></section>
+    <section class="feedback" aria-labelledby="fb-h">
+      <h2 id="fb-h">Report a problem</h2>
+      <p>Tell us if a page doesn&#x27;t match what you see or doesn&#x27;t solve the problem.</p>
+      <p><a class="btn" href="https://github.com/GimGyumin/Luma-Music/issues/new/choose">Report a problem</a></p>
+    </section>
+    <nav class="pager" aria-label="Previous / Next"><a class="prev" rel="prev" href="../en/download-problems.html"><span>Previous</span>If you can&#x27;t download music or it won&#x27;t play offline</a><a class="next" rel="next" href="../en/airplay-problems.html"><span>Next</span>If you can&#x27;t use AirPlay</a></nav>
+    <p class="doc-id">Document ID: TS-1007 · <a href="https://github.com/GimGyumin/Luma-Music/blob/main/docs/support/en/lyrics-problems.md">Markdown</a></p>
+  </article>
+  <aside class="rail">
+    <nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="lvl2"><a href="#before-you-begin">Before you begin</a></li><li class="lvl2"><a href="#try-these-steps-first">Try these steps first</a></li><li class="lvl2"><a href="#checks-by-symptom">Checks by symptom</a></li><li class="lvl3"><a href="#the-lyrics-button-is-missing">The lyrics button is missing</a></li><li class="lvl3"><a href="#lyrics-appear-but-are-out-of-sync">Lyrics appear but are out of sync</a></li><li class="lvl3"><a href="#no-translation-appears">No translation appears</a></li><li class="lvl3"><a href="#no-pronunciation-appears">No pronunciation appears</a></li><li class="lvl2"><a href="#if-it-still-doesnt-work">If it still doesn&#x27;t work</a></li><li class="lvl2"><a href="#learn-more">Learn more</a></li></ul></nav>
+    <nav class="rail-lang" aria-label="Language">
+      <a href="../ko/lyrics-problems.html" hreflang="ko" lang="ko">한국어</a>
+    </nav>
+  </aside>
+</div>
+</main>
+<footer class="site-footer">
+  <div class="bar">
+    <p>Luma Music is an independent open-source project, not affiliated with Apple. Apple, iPhone, iPad, AirPlay, and Siri are trademarks of Apple Inc.</p>
+    <p class="links">
+      <a href="https://github.com/GimGyumin/Luma-Music/issues/new/choose">Report a problem</a>
+      <a href="https://github.com/GimGyumin/Luma-Music">GitHub</a>
+    </p>
+  </div>
+</footer>
+</body>
+</html>

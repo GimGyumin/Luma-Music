@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Siri 및 단축어 사용하기 — Luma Music 지원</title>
+<link rel="stylesheet" href="../assets/support.css">
+<link rel="canonical" href="https://github.com/GimGyumin/Luma-Music/blob/main/docs/support/ko/siri-and-shortcuts.md">
+<meta name="description" content="Siri와 단축어에서 Luma Music으로 재생, 검색, 대기열, 즐겨찾기를 실행하는 방법과 준비 사항입니다.">
+<link rel="alternate" hreflang="en" href="../en/siri-and-shortcuts.html">
+</head>
+<body class="doc-page">
+<a class="skip" href="#main">본문으로 건너뛰기</a>
+<header class="site-header">
+  <div class="bar">
+    <a class="brand" href="../ko/">
+      <span class="mark" aria-hidden="true">L</span>
+      <span>Luma Music 지원</span>
+    </a>
+    <nav class="site-nav" aria-label="Luma Music 지원">
+      <a href="../ko/" aria-current="page">지원</a><a href="../ko/guide/">사용자 설명서</a><a href="../ko/search.html">검색</a>
+      <a class="lang" href="../en/" hreflang="en" lang="en">English</a>
+    </nav>
+  </div>
+</header>
+<main id="main" tabindex="-1">
+
+<div class="layout">
+  <article class="doc">
+    <nav class="crumbs" aria-label="위치"><a href="../ko/">지원</a> <span aria-hidden="true">›</span> <span>Siri 및 위젯</span></nav>
+    <h1>Siri 및 단축어 사용하기</h1>
+    <p class="doc-meta">업데이트 <time datetime="2026-12-07">2026년 12월 7일</time> · 적용 대상 Luma Music 1.0 (빌드 261116) · 사용 방법</p>
+    <p>Luma Music은 Siri와 단축어에 동작을 제공합니다. 재생을 시작하거나, 보관함을 검색하거나, 대기열과 즐겨찾기를 다룰 수 있습니다.</p>
+<h2 id="필요한-사항">필요한 사항</h2>
+<ul>
+<li>Luma Music이 설치된 기기에서 Siri 사용 설정</li>
+<li>단축어 앱(iOS 기본 앱)</li>
+<li>한 번 이상 서버에 로그인해 보관함을 준비한 상태</li>
+</ul>
+<h2 id="단축어에서-사용하기">단축어에서 사용하기</h2>
+<ol>
+<li>단축어 앱을 엽니다.</li>
+<li><strong>+</strong>로 새 단축어를 만듭니다.</li>
+<li><strong>동작 추가</strong>에서 <code>Luma</code>를 검색합니다.</li>
+<li>원하는 동작을 고르고 실행합니다.</li>
+</ol>
+<p>사용할 수 있는 동작의 예는 다음과 같습니다.</p>
+<ul>
+<li>오디오 재생, 일시 정지, 다음 곡</li>
+<li>보관함 검색</li>
+<li>앨범, 아티스트, 재생목록, 곡 열기</li>
+<li>재생 대기 목록에 추가</li>
+<li>즐겨찾기에 추가 또는 제거</li>
+<li>가사 보기</li>
+<li>설정 변경</li>
+<li>현재 재생 중인 곡 확인</li>
+</ul>
+<p>동작 이름과 매개변수는 앱 언어에 따라 달라집니다.</p>
+<h2 id="siri로-사용하기">Siri로 사용하기</h2>
+<p>Siri에게 Luma Music에서 재생하도록 요청할 수 있습니다. 예를 들어 &quot;Luma에서 재생해 줘&quot;처럼 앱 이름을 포함해 말합니다.</p>
+<ul>
+<li>Siri가 앱을 찾지 못하면 앱 이름을 함께 말해 보십시오. 앱 이름은 Luma이며, 한국어로는 루마로도 인식됩니다.</li>
+<li>Siri는 화면을 열지 않고도 재생을 시작할 수 있지만, 보관함이 준비되지 않았거나 서버에 연결되지 않았으면 실패할 수 있습니다.</li>
+<li>잠금 상태에서는 iOS 설정에 따라 Siri가 잠금 해제를 요구할 수 있습니다.</li>
+</ul>
+<h2 id="spotlight에서-찾기">Spotlight에서 찾기</h2>
+<p>보관함의 곡, 앨범, 아티스트가 시스템 검색에 색인되어 Spotlight에서 찾을 수 있습니다. 결과를 탭하면 Luma Music에서 열립니다. 색인은 보관함 준비가 진행되면서 갱신됩니다.</p>
+<h2 id="준비가-필요한-기능">준비가 필요한 기능</h2>
+<p>Siri와 단축어는 서버에 연결된 상태에서 보관함 정보를 사용합니다. 다음 경우에는 동작이 실패하거나 결과가 비어 있을 수 있습니다.</p>
+<ul>
+<li>보관함 인덱싱이 끝나지 않았습니다.</li>
+<li>서버에 연결되지 않았습니다.</li>
+<li>다운로드한 음악만 있는 상태에서 전체 보관함을 검색하려 했습니다.</li>
+</ul>
+<h2 id="동작이-보이지-않는-경우">동작이 보이지 않는 경우</h2>
+<ul>
+<li>앱을 한 번 실행한 뒤 다시 확인합니다.</li>
+<li>iOS 설정에서 Siri가 켜져 있는지 확인합니다.</li>
+<li>단축어 앱을 다시 열어 동작 목록을 새로 고칩니다.</li>
+</ul>
+<h2 id="더-알아보기">더 알아보기</h2>
+<ul>
+<li><a href="../ko/widgets.html">Luma 위젯 사용하기</a></li>
+<li><a href="../ko/search.html">노래, 앨범 및 아티스트 검색하기</a></li>
+<li><a href="../ko/privacy.html">Luma Music 및 개인정보 보호</a></li>
+</ul>
+    <section class="related" aria-labelledby="related-h"><h2 id="related-h">관련 문서</h2><ul><li><a href="../ko/widgets.html">Luma 위젯 사용하기</a></li><li><a href="../ko/search.html">노래, 앨범 및 아티스트 검색하기</a></li><li><a href="../ko/privacy.html">Luma Music 및 개인정보 보호</a></li></ul></section>
+    <section class="feedback" aria-labelledby="fb-h">
+      <h2 id="fb-h">문제 신고</h2>
+      <p>문서가 실제 화면과 다르거나 문제가 해결되지 않으면 알려 주십시오.</p>
+      <p><a class="btn" href="https://github.com/GimGyumin/Luma-Music/issues/new/choose">문제 신고</a></p>
+    </section>
+    <nav class="pager" aria-label="이전 / 다음"><a class="prev" rel="prev" href="../ko/external-services.html"><span>이전</span>외부 서비스와 메타데이터 보강 관리하기</a><a class="next" rel="next" href="../ko/widgets.html"><span>다음</span>Luma 위젯 사용하기</a></nav>
+    <p class="doc-id">문서 ID: SU-A001 · <a href="https://github.com/GimGyumin/Luma-Music/blob/main/docs/support/ko/siri-and-shortcuts.md">Markdown</a></p>
+  </article>
+  <aside class="rail">
+    <nav class="toc" aria-label="이 페이지의 내용"><h2>이 페이지의 내용</h2><ul><li class="lvl2"><a href="#필요한-사항">필요한 사항</a></li><li class="lvl2"><a href="#단축어에서-사용하기">단축어에서 사용하기</a></li><li class="lvl2"><a href="#siri로-사용하기">Siri로 사용하기</a></li><li class="lvl2"><a href="#spotlight에서-찾기">Spotlight에서 찾기</a></li><li class="lvl2"><a href="#준비가-필요한-기능">준비가 필요한 기능</a></li><li class="lvl2"><a href="#동작이-보이지-않는-경우">동작이 보이지 않는 경우</a></li><li class="lvl2"><a href="#더-알아보기">더 알아보기</a></li></ul></nav>
+    <nav class="rail-lang" aria-label="언어">
+      <a href="../en/siri-and-shortcuts.html" hreflang="en" lang="en">English</a>
+    </nav>
+  </aside>
+</div>
+</main>
+<footer class="site-footer">
+  <div class="bar">
+    <p>Luma Music은 Apple과 무관한 독립 오픈소스 프로젝트입니다. Apple, iPhone, iPad, AirPlay, Siri는 Apple Inc.의 상표입니다.</p>
+    <p class="links">
+      <a href="https://github.com/GimGyumin/Luma-Music/issues/new/choose">문제 신고</a>
+      <a href="https://github.com/GimGyumin/Luma-Music">GitHub</a>
+    </p>
+  </div>
+</footer>
+</body>
+</html>

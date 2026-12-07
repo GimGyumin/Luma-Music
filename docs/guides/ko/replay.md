@@ -32,6 +32,6 @@
 
 ## 더 알아보기
 
-- [보관함과 아트워크](../../support/ko/library-artwork.md) — 다시 듣기와 개인화 추천
+- [보관함과 아트워크](../../support/ko/use-your-library.md) — 다시 듣기와 개인화 추천
 - [개인정보 보호에 관하여](privacy.md) — 청취 기록이 저장되는 위치
 - [개인화 추천에 관하여](playlist-recommendations.md) — 다시 듣기 목록의 기준

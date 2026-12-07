@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>저장 공간과 캐시 관리하기 — Luma Music 지원</title>
+<link rel="stylesheet" href="../assets/support.css">
+<link rel="canonical" href="https://github.com/GimGyumin/Luma-Music/blob/main/docs/support/ko/storage-and-cache.md">
+<meta name="description" content="다운로드와 스트리밍 캐시의 차이, 캐시 한도와 정리 방법, 저장 공간 화면에서 공간을 확보하는 방법입니다.">
+<link rel="alternate" hreflang="en" href="../en/storage-and-cache.html">
+</head>
+<body class="doc-page">
+<a class="skip" href="#main">본문으로 건너뛰기</a>
+<header class="site-header">
+  <div class="bar">
+    <a class="brand" href="../ko/">
+      <span class="mark" aria-hidden="true">L</span>
+      <span>Luma Music 지원</span>
+    </a>
+    <nav class="site-nav" aria-label="Luma Music 지원">
+      <a href="../ko/" aria-current="page">지원</a><a href="../ko/guide/">사용자 설명서</a><a href="../ko/search.html">검색</a>
+      <a class="lang" href="../en/" hreflang="en" lang="en">English</a>
+    </nav>
+  </div>
+</header>
+<main id="main" tabindex="-1">
+
+<div class="layout">
+  <article class="doc">
+    <nav class="crumbs" aria-label="위치"><a href="../ko/">지원</a> <span aria-hidden="true">›</span> <span>다운로드 및 저장 공간</span></nav>
+    <h1>저장 공간과 캐시 관리하기</h1>
+    <p class="doc-meta">업데이트 <time datetime="2026-12-07">2026년 12월 7일</time> · 적용 대상 Luma Music 1.0 (build 261116) · 기능 설명</p>
+    <p>Luma Music은 기기에 음악 파일과 캐시를 저장합니다. 다운로드와 캐시는 목적이 다르므로, 공간이 부족할 때 무엇을 지울지 구분하면 실수 없이 정리할 수 있습니다.</p>
+<h2 id="다운로드와-캐시의-차이">다운로드와 캐시의 차이</h2>
+<div class="table-wrap"><table><thead><tr><th scope="col">구분</th><th scope="col">다운로드</th><th scope="col">스트리밍 캐시</th></tr></thead><tbody><tr><td>목적</td><td>오프라인 재생</td><td>다시 들을 때 빠른 시작</td></tr><tr><td>유지</td><td>사용자가 지울 때까지</td><td>한도에 도달하면 오래된 것부터 교체</td></tr><tr><td>지우기</td><td>곡·앨범 단위로 제거</td><td>캐시만 지우기 가능</td></tr><tr><td>품질</td><td>다운로드 품질 설정</td><td>캐시 형식 설정</td></tr></tbody></table></div>
+<p>캐시를 지워도 다운로드한 음악과 재생목록은 그대로 유지됩니다.</p>
+<h2 id="캐시-설정">캐시 설정</h2>
+<ol>
+<li>홈 위쪽의 프로필 버튼을 탭합니다.</li>
+<li><strong>설정 → 저장 공간</strong>을 엽니다.</li>
+<li>캐시 항목에서 한도와 형식을 조정합니다.</li>
+<li><strong>한도</strong> — 캐시가 사용할 최대 크기입니다. 기본값은 2GB이며, 한도에 도달하면 가장 오래된 트랙부터 교체됩니다.</li>
+<li><strong>캐시 형식</strong> — 캐시에 저장할 음질입니다. 자동은 서버가 보내는 형식을 그대로 저장합니다.</li>
+<li><strong>셀룰러 캐시</strong> — 꺼 두면 Wi-Fi에서만 캐시합니다.</li>
+</ol>
+<p>한도를 크게 잡으면 다시 듣는 곡이 빨라지지만 저장 공간 사용이 늘어납니다.</p>
+<h2 id="저장-공간-화면">저장 공간 화면</h2>
+<p><strong>설정 → 저장 공간</strong>은 앱이 기기에서 사용하는 공간을 보여 줍니다.</p>
+<ul>
+<li>전체 사용량과 항목별 크기(다운로드, 캐시, 커버, 가사·번역 캐시 등)</li>
+<li>항목별 정리 버튼</li>
+<li><strong>음악</strong> 섹션에서 아티스트·앨범별로 저장한 음악 정리</li>
+<li><strong>자동 음악 저장소 지우기</strong> — 저장한 음악은 남기고 자동으로 쌓인 재생용 데이터를 정리합니다.</li>
+<li><strong>앨범 커버</strong> — 전체 커버 다운로드와 진행 상태</li>
+<li><strong>모든 캐시 지우기 및 설정 재설정</strong> — 캐시를 지우고 재생 관련 설정을 기본값으로 되돌립니다. 다운로드와 서버 로그인은 유지됩니다.</li>
+</ul>
+<h2 id="공간을-확보하는-순서">공간을 확보하는 순서</h2>
+<ol>
+<li><strong>저장 공간</strong>에서 가장 큰 항목을 확인합니다.</li>
+<li>캐시만 정리해 봅니다. 다운로드는 그대로입니다.</li>
+<li>여전히 부족하면 듣지 않는 앨범의 다운로드를 제거합니다.</li>
+<li>앨범 커버 전체 다운로드를 사용 중이었다면 중지하거나 정리합니다.</li>
+</ol>
+<h2 id="캐시를-지우면-생기는-일">캐시를 지우면 생기는 일</h2>
+<ul>
+<li>다음에 같은 곡을 재생할 때 서버에서 다시 받습니다. 첫 재생이 조금 느려질 수 있습니다.</li>
+<li>다운로드한 음악과 재생목록은 영향을 받지 않습니다.</li>
+<li>가사와 번역 캐시를 지우면 다시 불러오거나 번역합니다.</li>
+</ul>
+<h2 id="더-알아보기">더 알아보기</h2>
+<ul>
+<li><a href="../ko/downloads.html">음악을 다운로드하여 오프라인으로 재생하기</a></li>
+<li><a href="../ko/storage-problems.html">저장 공간이 예상보다 많이 사용되는 경우</a></li>
+<li><a href="../ko/artwork.html">앨범 사진과 재생 화면 색상</a></li>
+</ul>
+    <section class="related" aria-labelledby="related-h"><h2 id="related-h">관련 문서</h2><ul><li><a href="../ko/downloads.html">음악을 다운로드하여 오프라인으로 재생하기</a></li><li><a href="../ko/artwork.html">앨범 사진과 재생 화면 색상</a></li><li><a href="../ko/storage-problems.html">저장 공간이 예상보다 많이 사용되는 경우</a></li></ul></section>
+    <section class="feedback" aria-labelledby="fb-h">
+      <h2 id="fb-h">문제 신고</h2>
+      <p>문서가 실제 화면과 다르거나 문제가 해결되지 않으면 알려 주십시오.</p>
+      <p><a class="btn" href="https://github.com/GimGyumin/Luma-Music/issues/new/choose">문제 신고</a></p>
+    </section>
+    <nav class="pager" aria-label="이전 / 다음"><a class="prev" rel="prev" href="../ko/downloads.html"><span>이전</span>음악을 다운로드하여 오프라인으로 재생하기</a><a class="next" rel="next" href="../ko/background-tasks-and-battery.html"><span>다음</span>백그라운드 작업과 배터리 사용량 이해하기</a></nav>
+    <p class="doc-id">문서 ID: SU-7002 · <a href="https://github.com/GimGyumin/Luma-Music/blob/main/docs/support/ko/storage-and-cache.md">Markdown</a></p>
+  </article>
+  <aside class="rail">
+    <nav class="toc" aria-label="이 페이지의 내용"><h2>이 페이지의 내용</h2><ul><li class="lvl2"><a href="#다운로드와-캐시의-차이">다운로드와 캐시의 차이</a></li><li class="lvl2"><a href="#캐시-설정">캐시 설정</a></li><li class="lvl2"><a href="#저장-공간-화면">저장 공간 화면</a></li><li class="lvl2"><a href="#공간을-확보하는-순서">공간을 확보하는 순서</a></li><li class="lvl2"><a href="#캐시를-지우면-생기는-일">캐시를 지우면 생기는 일</a></li><li class="lvl2"><a href="#더-알아보기">더 알아보기</a></li></ul></nav>
+    <nav class="rail-lang" aria-label="언어">
+      <a href="../en/storage-and-cache.html" hreflang="en" lang="en">English</a>
+    </nav>
+  </aside>
+</div>
+</main>
+<footer class="site-footer">
+  <div class="bar">
+    <p>Luma Music은 Apple과 무관한 독립 오픈소스 프로젝트입니다. Apple, iPhone, iPad, AirPlay, Siri는 Apple Inc.의 상표입니다.</p>
+    <p class="links">
+      <a href="https://github.com/GimGyumin/Luma-Music/issues/new/choose">문제 신고</a>
+      <a href="https://github.com/GimGyumin/Luma-Music">GitHub</a>
+    </p>
+  </div>
+</footer>
+</body>
+</html>

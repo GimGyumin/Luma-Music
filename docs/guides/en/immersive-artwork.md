@@ -26,6 +26,6 @@ Extend an album cover's color and texture across the album page and the player.
 
 ## See also
 
-- [Library and artwork](../../support/en/library-artwork.md) — artwork and player surfaces
+- [Library and artwork](../../support/en/use-your-library.md) — artwork and player surfaces
 - [About privacy](privacy.md) — what Apple Music lookup sends
-- [Troubleshooting](../../support/en/troubleshooting.md) — when covers load slowly
+- [Album artwork](../../support/en/artwork-problems.md) — when covers load slowly

@@ -39,4 +39,4 @@ Find and play Luma's music from Siri, Shortcuts, and Spotlight.
 
 - [Using Luma widgets](widgets.md) — Home Screen widgets
 - [About privacy](privacy.md) — what Spotlight and Siri receive
-- [Troubleshooting](../../support/en/troubleshooting.md) — when search results are empty
+- [Search](../../support/en/search.md) — when search results are empty

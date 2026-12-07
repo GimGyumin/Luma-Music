@@ -25,6 +25,6 @@ Even out loudness differences between songs using the ReplayGain tags your serve
 
 ## See also
 
-- [Playback and song transitions](../../support/en/playback.md) — Gapless and Crossfade
+- [Play music](../../support/en/play-music.md) — Gapless and Crossfade
 - [About lossless audio](lossless-audio.md) — quality settings
 - [Audio quality and Dolby Atmos](../../support/en/audio-quality.md) — spatial playback

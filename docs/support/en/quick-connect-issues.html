@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>If your Quick Connect code doesn&#x27;t appear or sign-in doesn&#x27;t finish — Luma Music Support</title>
+<link rel="stylesheet" href="../assets/support.css">
+<link rel="canonical" href="https://github.com/GimGyumin/Luma-Music/blob/main/docs/support/en/quick-connect-issues.md">
+<meta name="description" content="What to check when the Quick Connect option is missing, the code disappears, or approval doesn&#x27;t sign you in.">
+<link rel="alternate" hreflang="ko" href="../ko/quick-connect-issues.html">
+</head>
+<body class="doc-page">
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="bar">
+    <a class="brand" href="../en/">
+      <span class="mark" aria-hidden="true">L</span>
+      <span>Luma Music Support</span>
+    </a>
+    <nav class="site-nav" aria-label="Luma Music Support">
+      <a href="../en/" aria-current="page">Support</a><a href="../en/guide/">User Guide</a><a href="../en/search.html">Search</a>
+      <a class="lang" href="../ko/" hreflang="ko" lang="ko">한국어</a>
+    </nav>
+  </div>
+</header>
+<main id="main" tabindex="-1">
+
+<div class="layout">
+  <article class="doc">
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="../en/">Support</a> <span aria-hidden="true">›</span> <span>Troubleshooting</span></nav>
+    <h1>If your Quick Connect code doesn&#x27;t appear or sign-in doesn&#x27;t finish</h1>
+    <p class="doc-meta">Updated <time datetime="2026-12-07">December 7, 2026</time> · Applies to Luma Music 1.0 (build 261116) · Troubleshooting</p>
+    <p>Quick Connect is available only on Jellyfin servers, and only when the server has it turned on. Use these checks when no code appears or approval doesn&#x27;t complete.</p>
+<h2 id="before-you-begin">Before you begin</h2>
+<ul>
+<li>Confirm the server is Jellyfin and that Quick Connect is on. Check the Quick Connect item in the server&#x27;s admin settings.</li>
+<li>You need another device already signed in to Jellyfin to approve the code.</li>
+<li>Make sure the server address looks the same in the app and on the approval screen.</li>
+</ul>
+<h2 id="the-quick-connect-option-is-missing">The Quick Connect option is missing</h2>
+<ol>
+<li>Check that the server address points to a Jellyfin server.</li>
+<li>Check that Quick Connect is enabled in the server&#x27;s admin settings.</li>
+<li>Restart the server, quit the app completely, and open it again.</li>
+<li>If the option still doesn&#x27;t appear, sign in with <strong>Username and Password</strong>.</li>
+</ol>
+<h2 id="the-code-appears-then-disappears">The code appears, then disappears</h2>
+<ul>
+<li>A code expires after a set time.</li>
+<li>Sending the app to the background can suspend it and stop the approval checks. Return and finish approving within the remaining time, or request a new code.</li>
+<li>Closing and reopening the screen issues a new code. Enter the new code on the server.</li>
+</ul>
+<h2 id="approval-doesnt-complete-the-sign-in">Approval doesn&#x27;t complete the sign-in</h2>
+<ol>
+<li>Check on the server that the code was actually approved.</li>
+<li>Check that the app and the server use the same address. Approving on an internal address and signing in through an external one can leave the connection incomplete.</li>
+<li>Check that the server&#x27;s clock is accurate. A large difference makes code validation fail.</li>
+<li>Tap <strong>Try Quick Connect Again</strong> in the app and approve the new code.</li>
+<li>If it keeps failing, sign in with your username and password.</li>
+</ol>
+<h2 id="the-sign-in-screen-seems-to-hang">The sign-in screen seems to hang</h2>
+<ul>
+<li>If the server isn&#x27;t responding, the screen can stay up. Check the network and reopen the app.</li>
+<li>Approval checks continue for about 10 minutes; after that the screen offers to try again.</li>
+<li>If this repeats, check the server log for Quick Connect requests and mention the server version in a <a href="../en/report-a-problem.html">problem report</a>.</li>
+</ul>
+<h2 id="learn-more">Learn more</h2>
+<ul>
+<li><a href="../en/quick-connect.html">Sign in with Quick Connect</a></li>
+<li><a href="../en/cant-sign-in.html">If you can&#x27;t sign in</a></li>
+<li><a href="../en/report-a-problem.html">Report a problem to Luma Music Support</a></li>
+</ul>
+    <section class="related" aria-labelledby="related-h"><h2 id="related-h">Related articles</h2><ul><li><a href="../en/quick-connect.html">Sign in with Quick Connect</a></li><li><a href="../en/cant-sign-in.html">If you can&#x27;t sign in</a></li><li><a href="../en/supported-servers.html">About supported music servers</a></li></ul></section>
+    <section class="feedback" aria-labelledby="fb-h">
+      <h2 id="fb-h">Report a problem</h2>
+      <p>Tell us if a page doesn&#x27;t match what you see or doesn&#x27;t solve the problem.</p>
+      <p><a class="btn" href="https://github.com/GimGyumin/Luma-Music/issues/new/choose">Report a problem</a></p>
+    </section>
+    <nav class="pager" aria-label="Previous / Next"><a class="prev" rel="prev" href="../en/cant-connect-to-server.html"><span>Previous</span>If you can&#x27;t connect to your server</a><a class="next" rel="next" href="../en/library-missing-or-stuck.html"><span>Next</span>If music is missing or your library won&#x27;t finish updating</a></nav>
+    <p class="doc-id">Document ID: TS-1003 · <a href="https://github.com/GimGyumin/Luma-Music/blob/main/docs/support/en/quick-connect-issues.md">Markdown</a></p>
+  </article>
+  <aside class="rail">
+    <nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="lvl2"><a href="#before-you-begin">Before you begin</a></li><li class="lvl2"><a href="#the-quick-connect-option-is-missing">The Quick Connect option is missing</a></li><li class="lvl2"><a href="#the-code-appears-then-disappears">The code appears, then disappears</a></li><li class="lvl2"><a href="#approval-doesnt-complete-the-sign-in">Approval doesn&#x27;t complete the sign-in</a></li><li class="lvl2"><a href="#the-sign-in-screen-seems-to-hang">The sign-in screen seems to hang</a></li><li class="lvl2"><a href="#learn-more">Learn more</a></li></ul></nav>
+    <nav class="rail-lang" aria-label="Language">
+      <a href="../ko/quick-connect-issues.html" hreflang="ko" lang="ko">한국어</a>
+    </nav>
+  </aside>
+</div>
+</main>
+<footer class="site-footer">
+  <div class="bar">
+    <p>Luma Music is an independent open-source project, not affiliated with Apple. Apple, iPhone, iPad, AirPlay, and Siri are trademarks of Apple Inc.</p>
+    <p class="links">
+      <a href="https://github.com/GimGyumin/Luma-Music/issues/new/choose">Report a problem</a>
+      <a href="https://github.com/GimGyumin/Luma-Music">GitHub</a>
+    </p>
+  </div>
+</footer>
+</body>
+</html>

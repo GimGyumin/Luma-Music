@@ -35,4 +35,4 @@ Reach Luma's playback and library from the Home Screen and Lock Screen.
 
 - [Using Siri and Shortcuts](siri-shortcuts.md) — playback by voice and Shortcuts
 - [About Pin](pin.md) — what the Pinned widget shows
-- [Library and artwork](../../support/en/library-artwork.md) — building your Home screen
+- [Library and artwork](../../support/en/use-your-library.md) — building your Home screen

@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>가사 번역 및 발음 보기 — Luma Music 지원</title>
+<link rel="stylesheet" href="../assets/support.css">
+<link rel="canonical" href="https://github.com/GimGyumin/Luma-Music/blob/main/docs/support/ko/lyrics-translation.md">
+<meta name="description" content="가사 번역을 켜고 번역 엔진과 언어를 고르는 방법, 발음 표시가 나오는 조건과 데이터 전송을 설명합니다.">
+<link rel="alternate" hreflang="en" href="../en/lyrics-translation.html">
+</head>
+<body class="doc-page">
+<a class="skip" href="#main">본문으로 건너뛰기</a>
+<header class="site-header">
+  <div class="bar">
+    <a class="brand" href="../ko/">
+      <span class="mark" aria-hidden="true">L</span>
+      <span>Luma Music 지원</span>
+    </a>
+    <nav class="site-nav" aria-label="Luma Music 지원">
+      <a href="../ko/" aria-current="page">지원</a><a href="../ko/guide/">사용자 설명서</a><a href="../ko/search.html">검색</a>
+      <a class="lang" href="../en/" hreflang="en" lang="en">English</a>
+    </nav>
+  </div>
+</header>
+<main id="main" tabindex="-1">
+
+<div class="layout">
+  <article class="doc">
+    <nav class="crumbs" aria-label="위치"><a href="../ko/">지원</a> <span aria-hidden="true">›</span> <span>가사 및 앨범 사진</span></nav>
+    <h1>가사 번역 및 발음 보기</h1>
+    <p class="doc-meta">업데이트 <time datetime="2026-12-07">2026년 12월 7일</time> · 적용 대상 Luma Music 1.0 (빌드 261116) · 사용 방법</p>
+    <p>가사 번역은 원문 가사 아래나 옆에 번역을 보여 줍니다. 발음 표시는 서버가 발음 데이터를 제공할 때 함께 표시됩니다.</p>
+<h2 id="번역-켜기">번역 켜기</h2>
+<ol>
+<li>홈 위쪽의 프로필 버튼을 탭합니다.</li>
+<li><strong>설정 → 화면 및 가사 → 가사 및 번역</strong>으로 이동합니다.</li>
+<li><strong>번역</strong>을 켭니다.</li>
+<li>필요하면 <strong>자동 번역</strong>을 켜 곡을 열 때 바로 번역합니다.</li>
+</ol>
+<h2 id="번역-엔진-고르기">번역 엔진 고르기</h2>
+<div class="table-wrap"><table><thead><tr><th scope="col">엔진</th><th scope="col">동작</th><th scope="col">데이터</th></tr></thead><tbody><tr><td>Apple Translation</td><td>기기에서 번역합니다. 지원 언어 쌍은 iOS가 확인합니다.</td><td>가사가 기기 밖으로 나가지 않습니다.</td></tr><tr><td>OpenAI Translation</td><td>사용자가 발급한 API 키로 번역합니다.</td><td>가사 텍스트가 OpenAI로 전송됩니다.</td></tr></tbody></table></div>
+<p>OpenAI를 쓰려면 <strong>API 키</strong>를 입력해야 하며, 키는 기기의 Keychain에 저장됩니다. 앱 안내에 따르면 OpenAI는 전송된 입력을 최대 30일 동안 보관할 수 있습니다. 민감한 가사를 다룬다면 Apple Translation을 사용하십시오.</p>
+<h2 id="번역-언어와-방식">번역 언어와 방식</h2>
+<ul>
+<li><strong>번역 언어</strong> — 번역할 대상 언어를 고릅니다. 기본값은 앱 언어를 따릅니다.</li>
+<li><strong>번역 방식</strong> — 자동, 고품질, 빠른 번역, 표준 중에서 고릅니다. Apple Translation에서 사용하는 전략입니다.</li>
+<li><strong>Apple Intelligence 프롬프트</strong> — iOS 26 이상에서 Apple Intelligence를 사용할 수 있으면, 기기 내 모델에 지시문을 저장해 번역에 사용할 수 있습니다. 비워 두면 Apple Translation을 사용합니다.</li>
+</ul>
+<h2 id="발음-보기">발음 보기</h2>
+<p>발음은 번역처럼 앱이 만들어 내는 값이 아니라, 서버가 제공하는 가사 데이터의 발음 층입니다.</p>
+<ul>
+<li>OpenSubsonic 가사 확장의 발음 정보(예: 후리가나)가 있으면 원문 위나 아래에 표시됩니다.</li>
+<li>TTML 가사의 발음 요소도 표시됩니다.</li>
+<li>서버가 발음 정보를 주지 않으면 발음 없이 번역만 표시됩니다.</li>
+</ul>
+<h2 id="가사-글자-크기">가사 글자 크기</h2>
+<p><strong>가사 및 번역 → 가사 글자 크기</strong>에서 <strong>가사</strong>와 <strong>발음</strong> 중 큰 글자로 볼 대상을 고릅니다. 번역과 발음이 함께 표시될 때 어느 쪽을 크게 볼지 정하는 설정입니다.</p>
+<h2 id="번역이-표시되지-않는-경우">번역이 표시되지 않는 경우</h2>
+<ul>
+<li><strong>번역</strong>이 꺼져 있는지 확인합니다.</li>
+<li>Apple Translation에서 해당 언어 쌍을 지원하지 않으면 번역이 되지 않을 수 있습니다. iOS 설정에서 언어 팩을 내려받아야 하는 경우가 있습니다.</li>
+<li>OpenAI를 쓰는 경우 API 키가 유효한지, 결제와 사용 한도가 남아 있는지 확인합니다.</li>
+<li>네트워크가 없으면 Apple Translation은 기기에서 동작할 수 있지만, 캐시되지 않은 번역은 처음에 시간이 걸릴 수 있습니다.</li>
+</ul>
+<h2 id="번역은-어디에-저장되는가">번역은 어디에 저장되는가</h2>
+<p>번역 결과는 기기에 캐시되어 같은 곡을 다시 열 때 빠르게 표시됩니다. 캐시는 저장 공간 화면에서 정리할 수 있습니다.</p>
+<h2 id="더-알아보기">더 알아보기</h2>
+<ul>
+<li><a href="../ko/lyrics.html">가사 보기</a></li>
+<li><a href="../ko/privacy.html">Luma Music 및 개인정보 보호</a></li>
+<li><a href="../ko/external-services.html">외부 서비스와 메타데이터 보강 관리하기</a></li>
+</ul>
+    <section class="related" aria-labelledby="related-h"><h2 id="related-h">관련 문서</h2><ul><li><a href="../ko/lyrics.html">가사 보기</a></li><li><a href="../ko/privacy.html">Luma Music 및 개인정보 보호</a></li><li><a href="../ko/external-services.html">외부 서비스와 메타데이터 보강 관리하기</a></li></ul></section>
+    <section class="feedback" aria-labelledby="fb-h">
+      <h2 id="fb-h">문제 신고</h2>
+      <p>문서가 실제 화면과 다르거나 문제가 해결되지 않으면 알려 주십시오.</p>
+      <p><a class="btn" href="https://github.com/GimGyumin/Luma-Music/issues/new/choose">문제 신고</a></p>
+    </section>
+    <nav class="pager" aria-label="이전 / 다음"><a class="prev" rel="prev" href="../ko/lyrics.html"><span>이전</span>가사 보기</a><a class="next" rel="next" href="../ko/artwork.html"><span>다음</span>앨범 사진과 재생 화면 색상</a></nav>
+    <p class="doc-id">문서 ID: SU-6002 · <a href="https://github.com/GimGyumin/Luma-Music/blob/main/docs/support/ko/lyrics-translation.md">Markdown</a></p>
+  </article>
+  <aside class="rail">
+    <nav class="toc" aria-label="이 페이지의 내용"><h2>이 페이지의 내용</h2><ul><li class="lvl2"><a href="#번역-켜기">번역 켜기</a></li><li class="lvl2"><a href="#번역-엔진-고르기">번역 엔진 고르기</a></li><li class="lvl2"><a href="#번역-언어와-방식">번역 언어와 방식</a></li><li class="lvl2"><a href="#발음-보기">발음 보기</a></li><li class="lvl2"><a href="#가사-글자-크기">가사 글자 크기</a></li><li class="lvl2"><a href="#번역이-표시되지-않는-경우">번역이 표시되지 않는 경우</a></li><li class="lvl2"><a href="#번역은-어디에-저장되는가">번역은 어디에 저장되는가</a></li><li class="lvl2"><a href="#더-알아보기">더 알아보기</a></li></ul></nav>
+    <nav class="rail-lang" aria-label="언어">
+      <a href="../en/lyrics-translation.html" hreflang="en" lang="en">English</a>
+    </nav>
+  </aside>
+</div>
+</main>
+<footer class="site-footer">
+  <div class="bar">
+    <p>Luma Music은 Apple과 무관한 독립 오픈소스 프로젝트입니다. Apple, iPhone, iPad, AirPlay, Siri는 Apple Inc.의 상표입니다.</p>
+    <p class="links">
+      <a href="https://github.com/GimGyumin/Luma-Music/issues/new/choose">문제 신고</a>
+      <a href="https://github.com/GimGyumin/Luma-Music">GitHub</a>
+    </p>
+  </div>
+</footer>
+</body>
+</html>

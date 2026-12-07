@@ -25,6 +25,6 @@ Remove the silence between consecutive album tracks so a continuous album plays 
 
 ## See also
 
-- [Playback and song transitions](../../support/en/playback.md) — how Gapless and Crossfade differ
+- [Play music](../../support/en/play-music.md) — how Gapless and Crossfade differ
 - [About Crossfade](crossfade.md) — blending one song into the next
-- [Troubleshooting](../../support/en/troubleshooting.md) — when playback stutters
+- [Playback problems](../../support/en/playback-problems.md) — when playback stutters

@@ -36,6 +36,6 @@ Open Luma Music, connect it to your own music server, and your library is ready 
 
 ## See also
 
-- [Getting started](../../support/en/getting-started.md) — from install to first playback
-- [Troubleshooting](../../support/en/troubleshooting.md) — the order to check connection and playback problems
+- [Set up Luma Music](../../support/en/set-up-luma-music.md) — from install to first playback
+- [Server connection](../../support/en/cant-connect-to-server.md) — the order to check connection and playback problems
 - [About privacy](privacy.md) — where credentials are stored

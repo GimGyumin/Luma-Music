@@ -35,4 +35,4 @@
 
 - [Siri와 단축어 사용 방법](siri-shortcuts.md) — 음성과 단축어로 재생
 - [Pin 기능에 관하여](pin.md) — 고정 위젯에 넣을 항목
-- [보관함과 아트워크](../../support/ko/library-artwork.md) — 홈 화면 구성
+- [보관함과 아트워크](../../support/ko/use-your-library.md) — 홈 화면 구성

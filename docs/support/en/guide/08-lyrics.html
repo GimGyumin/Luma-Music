@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>8. Lyrics — Luma Music Support</title>
+<link rel="stylesheet" href="../../assets/support.css">
+<link rel="canonical" href="https://github.com/GimGyumin/Luma-Music/blob/main/docs/support/en/guide/08-lyrics.md">
+<meta name="description" content="Lyrics sources, time-synced display, translation engines, pronunciation, and text size.">
+<link rel="alternate" hreflang="ko" href="../../ko/guide/08-lyrics.html">
+</head>
+<body class="doc-page">
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="bar">
+    <a class="brand" href="../../en/">
+      <span class="mark" aria-hidden="true">L</span>
+      <span>Luma Music Support</span>
+    </a>
+    <nav class="site-nav" aria-label="Luma Music Support">
+      <a href="../../en/">Support</a><a href="../../en/guide/" aria-current="page">User Guide</a><a href="../../en/search.html">Search</a>
+      <a class="lang" href="../../ko/" hreflang="ko" lang="ko">한국어</a>
+    </nav>
+  </div>
+</header>
+<main id="main" tabindex="-1">
+
+<div class="layout">
+  <article class="doc">
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="../../en/guide/">User Guide</a> <span aria-hidden="true">›</span> <span>User guide</span></nav>
+    <h1>8. Lyrics</h1>
+    <p class="doc-meta">Updated <time datetime="2026-12-07">December 7, 2026</time> · Applies to Luma Music 1.0 (build 261116) · Reference</p>
+    <p>Open lyrics with the lyrics button in Now Playing. The better the lyric data your server has, the more accurate the display.</p>
+<h2 id="lyrics-source">Lyrics source</h2>
+<p>Set it in <strong>Settings → Display &amp; Lyrics → Lyrics &amp; Translation → Lyrics Source</strong>.</p>
+<ul>
+<li><strong>Server only</strong> — uses only server lyrics.</li>
+<li><strong>External (LRCLIB)</strong> — always looks up the external provider.</li>
+<li><strong>Server first, then external</strong> — uses server lyrics, filling in externally when they&#x27;re missing or weaker. The default.</li>
+</ul>
+<p>External lookup uses the title, artist, album, and duration.</p>
+<h2 id="timed-lyrics">Timed lyrics</h2>
+<p>With timing, the current line is highlighted. With word-level timing from the server, words are shown individually. Without timing, the full text appears together.</p>
+<p>Word timing and pronunciation depend only on server data; the app doesn&#x27;t invent them.</p>
+<h2 id="translation">Translation</h2>
+<p>Turn on translation under <strong>Lyrics &amp; Translation</strong>.</p>
+<ul>
+<li><strong>Apple Translation</strong> — translates on the device.</li>
+<li><strong>OpenAI Translation</strong> — translates with your API key and sends lyrics to OpenAI. The app&#x27;s notice states inputs may be retained for up to 30 days.</li>
+</ul>
+<p>You can choose the language and strategy, and auto-translate runs when a song opens.</p>
+<h2 id="pronunciation">Pronunciation</h2>
+<p>When the server provides pronunciation (for example, furigana), it appears with the original text. Without it, only the translation appears.</p>
+<h2 id="text-size">Text size</h2>
+<p><strong>Lyrics Text Size</strong> decides whether lyrics or pronunciation gets the larger text.</p>
+<h2 id="offline">Offline</h2>
+<p>Lyrics and translations you&#x27;ve viewed are cached on the device. Songs not in the cache may have no lyrics.</p>
+<h2 id="learn-more">Learn more</h2>
+<ul>
+<li><a href="../../en/lyrics.html">View lyrics</a></li>
+<li><a href="../../en/lyrics-translation.html">See lyric translations and pronunciation</a></li>
+<li><a href="../../en/privacy.html">Privacy and Luma Music</a></li>
+</ul>
+    <section class="related" aria-labelledby="related-h"><h2 id="related-h">Related articles</h2><ul><li><a href="../../en/lyrics.html">View lyrics</a></li><li><a href="../../en/lyrics-translation.html">See lyric translations and pronunciation</a></li><li><a href="../../en/privacy.html">Privacy and Luma Music</a></li></ul></section>
+    <section class="feedback" aria-labelledby="fb-h">
+      <h2 id="fb-h">Report a problem</h2>
+      <p>Tell us if a page doesn&#x27;t match what you see or doesn&#x27;t solve the problem.</p>
+      <p><a class="btn" href="https://github.com/GimGyumin/Luma-Music/issues/new/choose">Report a problem</a></p>
+    </section>
+    <nav class="pager" aria-label="Previous / Next"><a class="prev" rel="prev" href="../../en/guide/07-downloads.html"><span>Previous</span>7. Downloads and offline use</a><a class="next" rel="next" href="../../en/guide/09-advanced.html"><span>Next</span>9. Advanced features</a></nav>
+    <p class="doc-id">Document ID: MAN-08 · <a href="https://github.com/GimGyumin/Luma-Music/blob/main/docs/support/en/guide/08-lyrics.md">Markdown</a></p>
+  </article>
+  <aside class="rail">
+    <nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="lvl2"><a href="#lyrics-source">Lyrics source</a></li><li class="lvl2"><a href="#timed-lyrics">Timed lyrics</a></li><li class="lvl2"><a href="#translation">Translation</a></li><li class="lvl2"><a href="#pronunciation">Pronunciation</a></li><li class="lvl2"><a href="#text-size">Text size</a></li><li class="lvl2"><a href="#offline">Offline</a></li><li class="lvl2"><a href="#learn-more">Learn more</a></li></ul></nav>
+    <nav class="rail-lang" aria-label="Language">
+      <a href="../../ko/guide/08-lyrics.html" hreflang="ko" lang="ko">한국어</a>
+    </nav>
+  </aside>
+</div>
+</main>
+<footer class="site-footer">
+  <div class="bar">
+    <p>Luma Music is an independent open-source project, not affiliated with Apple. Apple, iPhone, iPad, AirPlay, and Siri are trademarks of Apple Inc.</p>
+    <p class="links">
+      <a href="https://github.com/GimGyumin/Luma-Music/issues/new/choose">Report a problem</a>
+      <a href="https://github.com/GimGyumin/Luma-Music">GitHub</a>
+    </p>
+  </div>
+</footer>
+</body>
+</html>

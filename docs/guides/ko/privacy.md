@@ -42,4 +42,4 @@ Luma Music이 어떤 정보를 기기에 두고, 어떤 정보를 어디로 보�
 
 - [서버 연결 방법](server-connection.md) — HTTPS와 로그인 정보 보관
 - [가사 동기화에 관하여](lyrics-sync.md) — 가사 소스와 번역 엔진
-- [문제 해결](../../support/ko/troubleshooting.md) — 문제를 신고할 때 지워야 할 정보
+- [문제 신고](../../support/ko/report-a-problem.md) — 문제를 신고할 때 지워야 할 정보

@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy and Luma Music — Luma Music Support</title>
+<link rel="stylesheet" href="../assets/support.css">
+<link rel="canonical" href="https://github.com/GimGyumin/Luma-Music/blob/main/docs/support/en/privacy.md">
+<meta name="description" content="Where your account information is stored, what leaves the device, and how to manage your data.">
+<link rel="alternate" hreflang="ko" href="../ko/privacy.html">
+</head>
+<body class="doc-page">
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="bar">
+    <a class="brand" href="../en/">
+      <span class="mark" aria-hidden="true">L</span>
+      <span>Luma Music Support</span>
+    </a>
+    <nav class="site-nav" aria-label="Luma Music Support">
+      <a href="../en/" aria-current="page">Support</a><a href="../en/guide/">User Guide</a><a href="../en/search.html">Search</a>
+      <a class="lang" href="../ko/" hreflang="ko" lang="ko">한국어</a>
+    </nav>
+  </div>
+</header>
+<main id="main" tabindex="-1">
+
+<div class="layout">
+  <article class="doc">
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="../en/">Support</a> <span aria-hidden="true">›</span> <span>Privacy and services</span></nav>
+    <h1>Privacy and Luma Music</h1>
+    <p class="doc-meta">Updated <time datetime="2026-12-07">December 7, 2026</time> · Applies to Luma Music 1.0 (build 261116) · About</p>
+    <p>Luma Music connects to your music server. There is no account with the app&#x27;s maker; your library and account live on your server. This article explains what the app stores on the device and what it sends where.</p>
+<h2 id="what-is-stored-on-the-device">What is stored on the device</h2>
+<div class="table-wrap"><table><thead><tr><th scope="col">Information</th><th scope="col">Where it is stored</th></tr></thead><tbody><tr><td>Server address, display name, username</td><td>The app&#x27;s local database</td></tr><tr><td>Server password, Jellyfin token, custom headers</td><td>The device&#x27;s Keychain</td></tr><tr><td>ListenBrainz username and token</td><td>The Keychain</td></tr><tr><td>OpenAI API key (if you use it)</td><td>The Keychain</td></tr><tr><td>Library information, favorites, playlist metadata</td><td>The app&#x27;s local database</td></tr><tr><td>Downloaded music, cache, covers</td><td>The app&#x27;s documents and cache folders</td></tr><tr><td>Playback history, queue, search history</td><td>The app&#x27;s local database</td></tr></tbody></table></div>
+<p>This data stays on the device. It isn&#x27;t synced with iCloud or another device; iCloud sync isn&#x27;t enabled in the app.</p>
+<h2 id="what-leaves-the-device">What leaves the device</h2>
+<p>The app communicates externally only in these cases:</p>
+<ul>
+<li><strong>Your music server</strong> — library browsing, streaming, downloads, favorites, and playback sync, using the server address and credentials.</li>
+<li><strong>LRCLIB</strong> — when the lyrics source allows external lookup, the title, artist, album, and duration are sent to find lyrics.</li>
+<li><strong>MusicBrainz, Wikipedia, Spotify</strong> — when <strong>Enrich Album &amp; Artist Info</strong> is on, album and artist descriptions and links are fetched.</li>
+<li><strong>ListenBrainz</strong> — when connected and submission is on, listening history is sent.</li>
+<li><strong>OpenAI</strong> — when the translation engine is set to OpenAI, lyric text is sent for translation. The app&#x27;s notice states OpenAI may retain inputs for up to 30 days.</li>
+<li><strong>Apple Translation</strong> — supported translations are processed on the device.</li>
+<li><strong>GitHub</strong> — the in-app help (guides) are loaded from the repository. The last saved copy opens offline.</li>
+<li><strong>Firebase</strong> — performance and crash diagnostics, only when you turn on <strong>Share Diagnostics</strong>.</li>
+</ul>
+<p>Each feature can be turned off in settings. Disconnect external services you don&#x27;t use.</p>
+<h2 id="diagnostics">Diagnostics</h2>
+<ul>
+<li><strong>Share Diagnostics</strong> is off by default.</li>
+<li>When on, it sends performance and crash information to Firebase. The app&#x27;s notice states that song titles, lyrics, account details, and server addresses are excluded from custom reports.</li>
+<li>Turning it off stops new custom traces immediately, though crash data already queued may still be sent.</li>
+<li>Reporting a problem doesn&#x27;t attach diagnostics or your server address automatically.</li>
+</ul>
+<h2 id="what-the-app-doesnt-do">What the app doesn&#x27;t do</h2>
+<p>Luma Music shows no ads and doesn&#x27;t track you. The app&#x27;s privacy manifest declares no tracking.</p>
+<h2 id="manage-your-data">Manage your data</h2>
+<ul>
+<li><strong>Clear downloads and cache</strong> — Settings → Storage</li>
+<li><strong>Clear lyrics and translation cache</strong> — the matching item in Settings → Storage</li>
+<li><strong>Clear search history</strong> — the Search screen</li>
+<li><strong>Disconnect ListenBrainz</strong> — Settings → Account → ListenBrainz</li>
+<li><strong>Sign out</strong> — the account screen. Saved server accounts, downloads, cache, pins, and search history are removed from the device.</li>
+</ul>
+<p>Library and account data on your server are managed there. The app doesn&#x27;t delete music from your server.</p>
+<h2 id="what-the-app-doesnt-provide">What the app doesn&#x27;t provide</h2>
+<ul>
+<li>A Luma Music account, cloud storage, or sync service</li>
+<li>Selling your data or sharing it for advertising</li>
+</ul>
+<h2 id="about-legal-documents">About legal documents</h2>
+<p>This article describes how the app actually behaves. It isn&#x27;t a privacy policy or terms of service. If distribution changes or the scope of data processing grows, a separate legal review is needed.</p>
+<h2 id="learn-more">Learn more</h2>
+<ul>
+<li><a href="../en/external-services.html">Manage external services and metadata enrichment</a></li>
+<li><a href="../en/listenbrainz.html">Connect ListenBrainz</a></li>
+<li><a href="../en/change-server-settings.html">Change server settings or sign out</a></li>
+</ul>
+    <section class="related" aria-labelledby="related-h"><h2 id="related-h">Related articles</h2><ul><li><a href="../en/external-services.html">Manage external services and metadata enrichment</a></li><li><a href="../en/listenbrainz.html">Connect ListenBrainz</a></li><li><a href="../en/change-server-settings.html">Change server settings or sign out</a></li></ul></section>
+    <section class="feedback" aria-labelledby="fb-h">
+      <h2 id="fb-h">Report a problem</h2>
+      <p>Tell us if a page doesn&#x27;t match what you see or doesn&#x27;t solve the problem.</p>
+      <p><a class="btn" href="https://github.com/GimGyumin/Luma-Music/issues/new/choose">Report a problem</a></p>
+    </section>
+    <nav class="pager" aria-label="Previous / Next"><a class="prev" rel="prev" href="../en/background-tasks-and-battery.html"><span>Previous</span>Understand background tasks and battery use</a><a class="next" rel="next" href="../en/listenbrainz.html"><span>Next</span>Connect ListenBrainz</a></nav>
+    <p class="doc-id">Document ID: SU-9001 · <a href="https://github.com/GimGyumin/Luma-Music/blob/main/docs/support/en/privacy.md">Markdown</a></p>
+  </article>
+  <aside class="rail">
+    <nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="lvl2"><a href="#what-is-stored-on-the-device">What is stored on the device</a></li><li class="lvl2"><a href="#what-leaves-the-device">What leaves the device</a></li><li class="lvl2"><a href="#diagnostics">Diagnostics</a></li><li class="lvl2"><a href="#what-the-app-doesnt-do">What the app doesn&#x27;t do</a></li><li class="lvl2"><a href="#manage-your-data">Manage your data</a></li><li class="lvl2"><a href="#what-the-app-doesnt-provide">What the app doesn&#x27;t provide</a></li><li class="lvl2"><a href="#about-legal-documents">About legal documents</a></li><li class="lvl2"><a href="#learn-more">Learn more</a></li></ul></nav>
+    <nav class="rail-lang" aria-label="Language">
+      <a href="../ko/privacy.html" hreflang="ko" lang="ko">한국어</a>
+    </nav>
+  </aside>
+</div>
+</main>
+<footer class="site-footer">
+  <div class="bar">
+    <p>Luma Music is an independent open-source project, not affiliated with Apple. Apple, iPhone, iPad, AirPlay, and Siri are trademarks of Apple Inc.</p>
+    <p class="links">
+      <a href="https://github.com/GimGyumin/Luma-Music/issues/new/choose">Report a problem</a>
+      <a href="https://github.com/GimGyumin/Luma-Music">GitHub</a>
+    </p>
+  </div>
+</footer>
+</body>
+</html>

@@ -26,6 +26,6 @@
 
 ## 더 알아보기
 
-- [보관함과 아트워크](../../support/ko/library-artwork.md) — 홈과 보관함을 구성하는 방법
+- [보관함과 아트워크](../../support/ko/use-your-library.md) — 홈과 보관함을 구성하는 방법
 - [Replay 기능에 관하여](replay.md) — 청취 기록과 결산
 - [Luma 위젯 사용 방법](widgets.md) — 추천 위젯

@@ -1,81 +1,82 @@
-# Privacy and data
+---
+id: SU-9001
+title: Privacy and Luma Music
+category: privacy
+type: concept
+order: 1
+summary: Where your account information is stored, what leaves the device, and how to manage your data.
+keywords: [privacy, security, Keychain, data, diagnostics, iCloud, server, transmission]
+applies_to: Luma Music 1.0 (build 261116)
+os: iOS 18.6, iPadOS 18.6
+reviewed: 2026-12-07
+status: published
+popular: true
+related: [external-services, listenbrainz, change-server-settings]
+---
 
-What Luma Music keeps on your device, and what leaves it when you use optional features.
+Luma Music connects to your music server. There is no account with the app's maker; your library and account live on your server. This article explains what the app stores on the device and what it sends where.
 
-## At a glance
+## What is stored on the device
 
-| Data | Where | When it leaves |
-| :--- | :--- | :--- |
-| Server address, account, password | device Keychain | never |
-| Downloaded music | device storage | never |
-| Listening history | device | exchanged with your server if Replay sync is on |
-| Diagnostics | device by default, Firebase if enabled | when Share Diagnostics is on |
-| Lyrics lookup | external | when LRCLIB is the chosen source |
-| Lyrics for translation | external | when the OpenAI engine is chosen |
-| Spotlight index | on-device system search | stays on the device |
+| Information | Where it is stored |
+| :--- | :--- |
+| Server address, display name, username | The app's local database |
+| Server password, Jellyfin token, custom headers | The device's Keychain |
+| ListenBrainz username and token | The Keychain |
+| OpenAI API key (if you use it) | The Keychain |
+| Library information, favorites, playlist metadata | The app's local database |
+| Downloaded music, cache, covers | The app's documents and cache folders |
+| Playback history, queue, search history | The app's local database |
 
-## Defaults
+This data stays on the device. It isn't synced with iCloud or another device; iCloud sync isn't enabled in the app.
 
-- **No advertising SDK**: Luma does not include one.
-- **Diagnostics off**: Firebase Crashlytics and Performance diagnostics are off by default.
-- **Credentials**: stored in the Keychain and shown only where needed.
-- **HTTP warning**: unencrypted connections need your confirmation.
+## What leaves the device
+
+The app communicates externally only in these cases:
+
+- **Your music server** — library browsing, streaming, downloads, favorites, and playback sync, using the server address and credentials.
+- **LRCLIB** — when the lyrics source allows external lookup, the title, artist, album, and duration are sent to find lyrics.
+- **MusicBrainz, Wikipedia, Spotify** — when **Enrich Album & Artist Info** is on, album and artist descriptions and links are fetched.
+- **ListenBrainz** — when connected and submission is on, listening history is sent.
+- **OpenAI** — when the translation engine is set to OpenAI, lyric text is sent for translation. The app's notice states OpenAI may retain inputs for up to 30 days.
+- **Apple Translation** — supported translations are processed on the device.
+- **GitHub** — the in-app help (guides) are loaded from the repository. The last saved copy opens offline.
+- **Firebase** — performance and crash diagnostics, only when you turn on **Share Diagnostics**.
+
+Each feature can be turned off in settings. Disconnect external services you don't use.
 
 ## Diagnostics
 
-Turning on Share Diagnostics in Settings → Advanced sends limited crash and performance information to Firebase.
+- **Share Diagnostics** is off by default.
+- When on, it sends performance and crash information to Firebase. The app's notice states that song titles, lyrics, account details, and server addresses are excluded from custom reports.
+- Turning it off stops new custom traces immediately, though crash data already queued may still be sent.
+- Reporting a problem doesn't attach diagnostics or your server address automatically.
 
-- Custom reports exclude song titles, lyrics, account details, server addresses, and credentials.
-- Disabling sharing stops new custom traces immediately.
-- Firebase collection settings may need an app restart to take full effect.
-- On Mac, diagnostics stay on the device; Firebase upload is iOS-only.
+## What the app doesn't do
 
-## What optional features send
+Luma Music shows no ads and doesn't track you. The app's privacy manifest declares no tracking.
 
-### Lyrics
+## Manage your data
 
-- **LRCLIB**: sends the song title and artist. Choose Server only to stop it.
-- **OpenAI translation**: sends lyric text; the provider may retain it for up to 30 days. The API key is stored in the Keychain.
-- **Apple Translation**: processes supported translations on device.
+- **Clear downloads and cache** — Settings → Storage
+- **Clear lyrics and translation cache** — the matching item in Settings → Storage
+- **Clear search history** — the Search screen
+- **Disconnect ListenBrainz** — Settings → Account → ListenBrainz
+- **Sign out** — the account screen. Saved server accounts, downloads, cache, pins, and search history are removed from the device.
 
-### Metadata and artwork
+Library and account data on your server are managed there. The app doesn't delete music from your server.
 
-- Album and artist descriptions and artwork may use MusicBrainz, Wikidata, Wikipedia, or Cover Art Archive.
-- Turning off Apple Music artwork lookup stops new requests.
+## What the app doesn't provide
 
-### Siri and Spotlight
+- A Luma Music account, cloud storage, or sync service
+- Selling your data or sharing it for advertising
 
-- Spotlight receives only song, artist, album, and playlist titles.
-- Spoken search terms may go to Apple services, but server passwords and tokens are never included.
+## About legal documents
 
-## Erase data
+This article describes how the app actually behaves. It isn't a privacy policy or terms of service. If distribution changes or the scope of data processing grows, a separate legal review is needed.
 
-| What | Where |
-| :--- | :--- |
-| Playback cache, artwork, descriptions, translations | Settings → Advanced → Clear Cache |
-| Downloads | Settings → Downloads, or Settings → Downloads → Storage → Downloaded Music |
-| Translation cache | Settings → Display & Lyrics → Lyrics & Translation |
-| Servers and passwords | Settings → Advanced → Reset Sign-In Data |
-| Cache and streaming, cache, lyrics settings | Settings → Downloads → Storage → Reset all cache and settings |
-| Spotlight index | Settings → Music → System Search, turn it off |
+## Learn more
 
-> **Important**: Reset Sign-In Data deletes saved servers and passwords. Downloads and listening history remain unless you remove them.
-
-## Before reporting a problem
-
-Remove or cover:
-
-- the server address and username
-- passwords, tokens, and API keys
-- anything showing another person's private information
-
-## See also
-
-- [About privacy](../../guides/en/privacy.md) — the short in-app guide
-- [Server connection and compatibility](servers.md) — HTTPS and credentials
-- [Lyrics, translation, and pronunciation](lyrics.md) — what each engine sends
-- [Troubleshooting](troubleshooting.md) — checks before reporting
-
----
-
-Need more help? [Discussions](https://github.com/GimGyumin/Luma-Music/discussions) · [Report an issue](https://github.com/GimGyumin/Luma-Music/issues/new/choose)
+- [Manage external services and metadata enrichment](external-services.md)
+- [Connect ListenBrainz](listenbrainz.md)
+- [Change server settings or sign out](change-server-settings.md)

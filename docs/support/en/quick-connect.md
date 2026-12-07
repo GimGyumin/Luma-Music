@@ -37,7 +37,7 @@ If the server doesn't have Quick Connect turned on, this option doesn't appear. 
 3. Enter the code shown in Luma Music and approve it.
 4. Return to Luma Music.
 
-When the approval is seen, the app signs in and starts preparing your library, usually within a few seconds.
+When the approval is seen, the app signs in and starts preparing your library. Approval is checked at short intervals, so returning to the app after approving on the server continues the sign-in shortly.
 
 ## If the code expires
 

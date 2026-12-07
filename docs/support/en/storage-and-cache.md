@@ -43,7 +43,7 @@ A larger limit makes replays faster but uses more storage.
 
 **Settings → Storage** shows what the app uses on the device.
 
-- Total use and the size of each category (downloads, cache, covers, lyrics and translation cache, and so on)
+- Total use and the size of each category — Music, Lyrics Cache, Artwork Cache, Album & Artist Descriptions, Translation Cache, Discover Cache, and so on
 - A clear button for each category
 - A **Music** section to clear saved music by artist or album
 - **Clear automatic music storage** — keeps your saved music and clears automatically accumulated playback data

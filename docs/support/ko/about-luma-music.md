@@ -58,7 +58,7 @@ iPhone에서는 아래쪽 탭 막대에, iPad에서는 사이드바에 탭이 �
 
 ## 배포 방식
 
-Luma Music은 오픈소스 프로젝트이며, 현재 GitHub Releases에서 IPA 파일로 배포됩니다. App Store나 TestFlight로는 아직 배포되지 않습니다. 따라서 SideStore, AltStore 같은 사이드로딩 도구로 설치하며, 무료 Apple ID로 서명한 경우 도구의 안내에 따라 주기적으로 다시 서명해야 합니다. 자세한 내용은 [Luma Music 설치 및 업데이트하기](install-and-update.md)를 참고하십시오.
+Luma Music은 오픈소스 프로젝트이며, 현재 GitHub Releases에서 IPA 파일로 배포됩니다. App Store나 TestFlight로는 아직 배포되지 않습니다. 따라서 SideStore, AltStore 같은 사이드로딩 도구로 설치하며, 무료 Apple ID로 서명한 경우 도구의 안내에 따라 주기적으로 다시 서명해야 합니다. 자세한 내용은 [Luma Music 설치 및 업데이트하기](install-and-update.md)를 참고합니다.
 
 ## 더 알아보기
 

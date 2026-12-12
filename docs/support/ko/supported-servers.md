@@ -31,9 +31,9 @@ Navidrome을 비롯한 대부분의 자체 호스팅 음악 서버는 Subsonic A
 
 Jellyfin 계정을 추가하면 같은 서버를 Jellyfin 방식으로도 사용할 수 있습니다.
 
-- **Quick Connect** — 암호를 입력하지 않고, 이미 로그인된 기기에서 코드를 승인해 연결합니다.
-- **재생 방식 선택** — 자동, 직접 재생, 유니버설 트랜스코딩, HLS, 원본 파일, OpenSubsonic 중에서 고릅니다.
-- **재생 품질 정보** — 어떤 방식으로 전달되는지, 실제 코덱이 무엇인지 확인합니다.
+- **Quick Connect**: 암호를 입력하지 않고, 이미 로그인된 기기에서 코드를 승인해 연결합니다.
+- **재생 방식 선택**: 자동, 직접 재생, 유니버설 트랜스코딩, HLS, 원본 파일, OpenSubsonic 중에서 고릅니다.
+- **재생 품질 정보**: 어떤 방식으로 전달되는지, 실제 코덱이 무엇인지 확인합니다.
 
 Jellyfin 인증은 OpenSubsonic 연결 위에 추가되는 선택 사항입니다. Jellyfin 계정을 추가하지 않아도 OpenSubsonic 방식으로 서버를 사용할 수 있습니다.
 
@@ -50,11 +50,11 @@ Jellyfin 인증은 OpenSubsonic 연결 위에 추가되는 선택 사항입니�
 
 - 음악을 제공하지 않는 스트리밍 서비스(Apple Music, Spotify 등)의 계정
 - Subsonic API를 제공하지 않는 단순 파일 서버나 웹 서버
-- Luma Music 전용 서버 — 앱은 별도의 서버 프로그램을 제공하지 않습니다.
+- Luma Music 전용 서버: 앱은 별도의 서버 프로그램을 제공하지 않습니다.
 
 ## 연결 준비
 
-서버 주소와 계정이 준비되면 [Luma Music에 서버 추가하기](add-a-server.md)를 따라 연결하십시오. Jellyfin 서버에서 암호 없이 연결하려면 [Quick Connect를 사용하여 로그인하기](quick-connect.md)를 참고하십시오.
+서버 주소와 계정이 준비되면 [Luma Music에 서버 추가하기](add-a-server.md)를 따라 연결합니다. Jellyfin 서버에서 암호 없이 연결하려면 [Quick Connect를 사용하여 로그인하기](quick-connect.md)를 참고합니다.
 
 ## 더 알아보기
 

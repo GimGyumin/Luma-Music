@@ -17,7 +17,7 @@ Luma Music은 iOS의 AirPlay 기능을 사용해 소리를 다른 기기로 보�
 
 ## 필요한 사항
 
-- AirPlay를 지원하는 기기 — HomePod, Apple TV, AirPlay 지원 스피커나 수신기
+- AirPlay를 지원하는 기기: HomePod, Apple TV, AirPlay 지원 스피커나 수신기
 - iPhone 또는 iPad와 같은 Wi-Fi 네트워크에 있는 기기
 
 ## AirPlay로 보내기
@@ -27,7 +27,7 @@ Luma Music은 iOS의 AirPlay 기능을 사용해 소리를 다른 기기로 보�
 3. **AirPlay** 버튼을 탭합니다.
 4. 목록에서 출력 기기를 선택합니다.
 
-목록에는 네트워크에서 발견된 기기가 표시됩니다. 기기가 보이지 않으면 같은 Wi-Fi에 있는지, 전원이 켜져 있는지 확인하십시오.
+목록에는 네트워크에서 발견된 기기가 표시됩니다. 기기가 보이지 않으면 같은 Wi-Fi에 있는지, 전원이 켜져 있는지 확인합니다.
 
 ## AirPlay로 들을 때 달라지는 점
 

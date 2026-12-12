@@ -109,17 +109,17 @@ Luma Music 사용에 필요한 답을 기능별 안내, 설정 방법, 문제 �
 ## 사용자 설명서
 
 - [1. Luma Music 시작하기](guide/01-getting-started.md) — 앱의 목적과 구성, 설치, 첫 로그인과 보관함 준비까지의 흐름을 설명합니다.
-- [2. 기본 기능](guide/02-basics.md) — 탭 구성, 홈과 계정 화면, 설정에 이르는 공통 구조와 기본 조작을 설명합니다.
-- [3. 음악 보관함](guide/03-library.md) — 보관함의 항목과 정렬, 검색, 즐겨찾기, 재생목록, 홈 고정을 차례로 설명합니다.
-- [4. 음악 재생](guide/04-playback.md) — 재생 시작, 지금 재생 중 화면, 재생 대기 목록, 임의 재생과 반복, 백그라운드 재생을 설명합니다.
+- [2. 기본 기능](guide/02-basics.md): 탭 구성, 홈과 계정 화면, 설정에 이르는 공통 구조와 기본 조작을 설명합니다.
+- [3. 음악 보관함](guide/03-library.md): 보관함의 항목과 정렬, 검색, 즐겨찾기, 재생목록, 홈 고정을 차례로 설명합니다.
+- [4. 음악 재생](guide/04-playback.md): 재생 시작, 지금 재생 중 화면, 재생 대기 목록, 임의 재생과 반복, 백그라운드 재생을 설명합니다.
 - [5. 재생 설정](guide/05-playback-settings.md) — 오디오 품질, 무손실, Dolby Atmos, 노래 전환, 음량 보정 설정을 한곳에서 설명합니다.
 - [6. 계정 및 서버](guide/06-accounts-and-servers.md) — 서버 추가와 로그인, Quick Connect, 서버 설정 변경, 로그아웃을 설명합니다.
 - [7. 다운로드 및 오프라인 사용](guide/07-downloads.md) — 다운로드 품질, 자동 다운로드, 오프라인 재생, 저장 공간과 캐시 관리를 설명합니다.
-- [8. 가사](guide/08-lyrics.md) — 가사 출처와 동기 표시, 번역 엔진, 발음, 글자 크기를 설명합니다.
-- [9. 고급 기능](guide/09-advanced.md) — Siri와 단축어, 위젯, 외부 서비스와 메타데이터 보강, ListenBrainz를 설명합니다.
-- [10. 개인정보 보호](guide/10-privacy.md) — 앱이 기기에 저장하는 정보, 외부로 보내는 정보, 데이터를 관리하는 방법을 설명합니다.
-- [11. 손쉬운 사용](guide/11-accessibility.md) — VoiceOver, 동작 줄이기, 음악 햅틱, 글자 크기와 대비 설정을 설명합니다.
-- [12. 문제 해결](guide/12-troubleshooting.md) — 증상별로 어느 지원 문서를 봐야 하는지 안내하고, 신고에 필요한 정보를 정리합니다.
+- [8. 가사](guide/08-lyrics.md): 가사 출처와 동기 표시, 번역 엔진, 발음, 글자 크기를 설명합니다.
+- [9. 고급 기능](guide/09-advanced.md): Siri와 단축어, 위젯, 외부 서비스와 메타데이터 보강, ListenBrainz를 설명합니다.
+- [10. 개인정보 보호](guide/10-privacy.md): 앱이 기기에 저장하는 정보, 외부로 보내는 정보, 데이터를 관리하는 방법을 설명합니다.
+- [11. 손쉬운 사용](guide/11-accessibility.md): VoiceOver, 동작 줄이기, 음악 햅틱, 글자 크기와 대비 설정을 설명합니다.
+- [12. 문제 해결](guide/12-troubleshooting.md): 증상별로 어느 지원 문서를 봐야 하는지 안내하고, 신고에 필요한 정보를 정리합니다.
 
 
 ---
@@ -132,8 +132,8 @@ Luma Music 사용에 필요한 답을 기능별 안내, 설정 방법, 문제 �
 
 ## 더 알아보기
 
-- [사용자 설명서](guide/README.md) — 처음부터 순서대로 읽는 안내
-- [Luma Music README](../README.md) — 앱 소개와 설치
+- [사용자 설명서](guide/README.md): 처음부터 순서대로 읽는 안내
+- [Luma Music README](../README.md): 앱 소개와 설치
 - [문제 신고](https://github.com/GimGyumin/Luma-Music/issues/new/choose) · [Releases](https://github.com/GimGyumin/Luma-Music/releases)
 
 <sub>Luma Music은 Apple과 무관한 독립 오픈소스 프로젝트입니다.</sub>

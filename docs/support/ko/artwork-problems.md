@@ -13,7 +13,7 @@ status: published
 related: [artwork, storage-and-cache, library-missing-or-stuck]
 ---
 
-앨범 커버는 서버가 제공하는 이미지에 의존합니다. 커버가 없거나 일부만 보일 때 다음을 확인하십시오.
+앨범 커버는 서버가 제공하는 이미지에 의존합니다. 커버가 없거나 일부만 보일 때 다음을 확인합니다.
 
 ## 시작하기 전에
 

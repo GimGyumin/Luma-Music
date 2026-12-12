@@ -18,9 +18,9 @@ related: [add-a-server, quick-connect-issues, cant-connect-to-server]
 
 ## 시작하기 전에
 
-- 서버 주소와 계정 정보를 다시 확인하십시오. 이 작업은 되돌릴 것이 없고 가장 흔한 원인입니다.
+- 서버 주소와 계정 정보를 다시 확인합니다. 이 작업은 되돌릴 것이 없고 가장 흔한 원인입니다.
 - 암호를 바꾼 적이 있다면 앱에 저장된 암호도 새 암호로 바꿔야 합니다.
-- 서버 관리자라면 서버가 실행 중이고 Subsonic API가 켜져 있는지 확인하십시오.
+- 서버 관리자라면 서버가 실행 중이고 Subsonic API가 켜져 있는지 확인합니다.
 
 ## 먼저 다음 단계 시도하기
 
@@ -45,17 +45,17 @@ related: [add-a-server, quick-connect-issues, cant-connect-to-server]
 ### 인증서 경고가 표시되는 경우
 
 - 자체 서명 인증서를 쓰는 서버라면 경고를 확인하고 신뢰할지 결정합니다.
-- 공용 네트워크에서는 암호화되지 않은 `http://` 주소로 로그인하지 마십시오.
+- 공용 네트워크에서는 암호화되지 않은 `http://` 주소로 로그인하지 않습니다.
 
 ### Jellyfin 계정으로 로그인하는 경우
 
-- Quick Connect를 쓰려면 서버에서 Quick Connect가 켜져 있어야 합니다. [Quick Connect 인증 코드가 표시되지 않거나 로그인이 완료되지 않는 경우](quick-connect-issues.md)를 참고하십시오.
+- Quick Connect를 쓰려면 서버에서 Quick Connect가 켜져 있어야 합니다. [Quick Connect 인증 코드가 표시되지 않거나 로그인이 완료되지 않는 경우](quick-connect-issues.md)를 참고합니다.
 - Jellyfin 인증은 OpenSubsonic 연결 위에 추가됩니다. OpenSubsonic 로그인 자체가 실패하면 Jellyfin 로그인도 진행되지 않습니다.
 
 ## 그래도 해결되지 않는 경우
 
-- 서버 로그에서 로그인 시도가 기록되는지 확인합니다. 기록이 없다면 요청이 서버에 도달하지 않은 것입니다. [서버에 연결할 수 없는 경우](cant-connect-to-server.md)를 확인하십시오.
-- 계정 권한이 보관함 접근을 막고 있을 수 있습니다. 서버 관리자에게 확인하십시오.
+- 서버 로그에서 로그인 시도가 기록되는지 확인합니다. 기록이 없다면 요청이 서버에 도달하지 않은 것입니다. [서버에 연결할 수 없는 경우](cant-connect-to-server.md)를 확인합니다.
+- 계정 권한이 보관함 접근을 막고 있을 수 있습니다. 서버 관리자에게 확인합니다.
 - [Luma Music 지원에 문제 리포트하기](report-a-problem.md)에 따라 앱 버전, 서버 종류와 버전, 오류 문구를 적어 신고합니다.
 
 ## 더 알아보기

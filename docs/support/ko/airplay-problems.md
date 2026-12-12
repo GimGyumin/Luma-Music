@@ -13,7 +13,7 @@ status: published
 related: [airplay, cant-connect-to-server, playback-problems]
 ---
 
-AirPlay는 iOS의 기능이며, 기기 발견과 전송은 네트워크 상태에 크게 의존합니다. 기기가 보이지 않거나 소리가 나지 않을 때 다음을 확인하십시오.
+AirPlay는 iOS의 기능이며, 기기 발견과 전송은 네트워크 상태에 크게 의존합니다. 기기가 보이지 않거나 소리가 나지 않을 때 다음을 확인합니다.
 
 ## 시작하기 전에
 

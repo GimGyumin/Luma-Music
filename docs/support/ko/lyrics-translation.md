@@ -29,13 +29,13 @@ related: [lyrics, privacy, external-services]
 | Apple Translation | 기기에서 번역합니다. 지원 언어 쌍은 iOS가 확인합니다. | 가사가 기기 밖으로 나가지 않습니다. |
 | OpenAI Translation | 사용자가 발급한 API 키로 번역합니다. | 가사 텍스트가 OpenAI로 전송됩니다. |
 
-OpenAI를 쓰려면 **API 키**를 입력해야 하며, 키는 기기의 Keychain에 저장됩니다. 앱 안내에 따르면 OpenAI는 전송된 입력을 최대 30일 동안 보관할 수 있습니다. 민감한 가사를 다룬다면 Apple Translation을 사용하십시오.
+OpenAI를 쓰려면 **API 키**를 입력해야 하며, 키는 기기의 Keychain에 저장됩니다. 앱 안내에 따르면 OpenAI는 전송된 입력을 최대 30일 동안 보관할 수 있습니다. 민감한 가사를 다룬다면 Apple Translation을 사용합니다.
 
 ## 번역 언어와 방식
 
-- **번역 언어** — 번역할 대상 언어를 고릅니다. 기본값은 앱 언어를 따릅니다.
-- **번역 방식** — 자동, 고품질, 빠른 번역, 표준 중에서 고릅니다. Apple Translation에서 사용하는 전략입니다.
-- **Apple Intelligence 프롬프트** — iOS 26 이상에서 Apple Intelligence를 사용할 수 있으면, 기기 내 모델에 지시문을 저장해 번역에 사용할 수 있습니다. 비워 두면 Apple Translation을 사용합니다.
+- **번역 언어**: 번역할 대상 언어를 고릅니다. 기본값은 앱 언어를 따릅니다.
+- **번역 방식**: 자동, 고품질, 빠른 번역, 표준 중에서 고릅니다. Apple Translation에서 사용하는 전략입니다.
+- **Apple Intelligence 프롬프트**: iOS 26 이상에서 Apple Intelligence를 사용할 수 있으면, 기기 내 모델에 지시문을 저장해 번역에 사용할 수 있습니다. 비워 두면 Apple Translation을 사용합니다.
 
 ## 발음 보기
 

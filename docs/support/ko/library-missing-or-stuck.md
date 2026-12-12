@@ -57,7 +57,7 @@ related: [library-indexing, use-your-library, search]
 
 - 서버 로그에서 앱의 보관함 요청과 오류를 확인합니다.
 - 서버의 라이브러리 경로와 권한 설정을 확인합니다.
-- [Luma Music 지원에 문제 리포트하기](report-a-problem.md)에 보관함 크기, 서버 종류와 버전, 어느 화면에서 누락되는지를 적어 신고합니다.
+- [Luma Music에 문제 보고하기](report-a-problem.md)에 보관함 크기, 서버 종류와 버전, 어느 화면에서 누락되는지를 적어 신고합니다.
 
 ## 더 알아보기
 

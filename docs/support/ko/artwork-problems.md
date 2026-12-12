@@ -53,7 +53,7 @@ related: [artwork, storage-and-cache, library-missing-or-stuck]
 
 ## 그래도 해결되지 않는 경우
 
-- [Luma Music 지원에 문제 리포트하기](report-a-problem.md)에 앨범 이름, 서버 종류, 커버 유무를 적어 신고합니다.
+- [Luma Music에 문제 보고하기](report-a-problem.md)에 앨범 이름, 서버 종류, 커버 유무를 적어 신고합니다.
 - 서버 로그에서 커버 요청의 오류를 확인합니다.
 
 ## 더 알아보기

@@ -56,7 +56,7 @@ related: [downloads, storage-and-cache, cant-connect-to-server]
 
 ## 그래도 해결되지 않는 경우
 
-- [Luma Music 지원에 문제 리포트하기](report-a-problem.md)에 다운로드 품질, 곡 수, 서버 종류와 버전, 발생한 오류를 적어 신고합니다.
+- [Luma Music에 문제 보고하기](report-a-problem.md)에 다운로드 품질, 곡 수, 서버 종류와 버전, 발생한 오류를 적어 신고합니다.
 - 서버 로그에서 다운로드 요청의 오류를 확인합니다.
 
 ## 더 알아보기

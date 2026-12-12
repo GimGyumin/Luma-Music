@@ -52,4 +52,4 @@ Quick Connect는 Jellyfin 서버에서만 제공되며, 서버 설정에서 켜�
 
 - [Quick Connect를 사용하여 로그인하기](quick-connect.md)
 - [로그인할 수 없는 경우](cant-sign-in.md)
-- [Luma Music 지원에 문제 리포트하기](report-a-problem.md)
+- [Luma Music에 문제 보고하기](report-a-problem.md)

@@ -51,7 +51,7 @@ related: [storage-problems, report-a-problem, privacy]
 
 ## 그래도 해결되지 않는 경우
 
-- [Luma Music 지원에 문제 리포트하기](report-a-problem.md)에 다음을 적어 신고합니다.
+- [Luma Music에 문제 보고하기](report-a-problem.md)에 다음을 적어 신고합니다.
   - 앱 버전과 빌드(설정 → 정보)
   - 기기와 iOS 버전
   - 문제가 생긴 화면과 그 직전에 한 작업
@@ -63,4 +63,4 @@ related: [storage-problems, report-a-problem, privacy]
 
 - [저장 공간이 예상보다 많이 사용되는 경우](storage-problems.md)
 - [Luma Music 및 개인정보 보호](privacy.md)
-- [Luma Music 지원에 문제 리포트하기](report-a-problem.md)
+- [Luma Music에 문제 보고하기](report-a-problem.md)

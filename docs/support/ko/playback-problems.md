@@ -65,7 +65,7 @@ related: [audio-quality, gapless, airplay-problems]
 ## 그래도 해결되지 않는 경우
 
 - 곡 정보 화면의 값(재생 위치, 전달 방식, 실제 코덱, 비트레이트)을 기록합니다.
-- [Luma Music 지원에 문제 리포트하기](report-a-problem.md)에 그 값을 함께 적어 신고합니다.
+- [Luma Music에 문제 보고하기](report-a-problem.md)에 그 값을 함께 적어 신고합니다.
 - 서버 종류와 버전, 파일 형식, 재생이 안 되는 곡의 길이를 포함하면 원인 파악이 빨라집니다.
 
 ## 더 알아보기

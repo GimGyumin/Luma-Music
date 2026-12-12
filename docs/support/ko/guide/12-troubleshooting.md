@@ -41,10 +41,10 @@ related: [report-a-problem, cant-sign-in, playback-problems]
 
 ## 신고하기
 
-[Luma Music 지원에 문제 리포트하기](../report-a-problem.md)에 필요한 정보를 정리해 두었습니다. 앱 버전과 빌드, 기기와 iOS 버전, 서버 종류, 재현 절차를 포함하십시오. 암호와 토큰은 절대 올리지 마십시오.
+[Luma Music에 문제 보고하기](../report-a-problem.md)에 필요한 정보를 정리해 두었습니다. 앱 버전과 빌드, 기기와 iOS 버전, 서버 종류, 재현 절차를 포함하십시오. 암호와 토큰은 절대 올리지 마십시오.
 
 ## 더 알아보기
 
-- [Luma Music 지원에 문제 리포트하기](../report-a-problem.md)
+- [Luma Music에 문제 보고하기](../report-a-problem.md)
 - [로그인할 수 없는 경우](../cant-sign-in.md)
 - [음악을 재생할 수 없거나 재생이 끊기는 경우](../playback-problems.md)

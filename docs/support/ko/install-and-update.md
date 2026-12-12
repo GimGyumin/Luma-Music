@@ -81,4 +81,4 @@ Luma Music은 GitHub Releases의 IPA 파일로 배포됩니다. 한 번 설치�
 
 - [iPhone 또는 iPad에서 Luma Music 설정하기](set-up-luma-music.md)
 - [지원되는 음악 서버에 관하여](supported-servers.md)
-- [Luma Music 지원에 문제 리포트하기](report-a-problem.md)
+- [Luma Music에 문제 보고하기](report-a-problem.md)

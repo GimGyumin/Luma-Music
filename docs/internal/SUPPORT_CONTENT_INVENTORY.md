@@ -70,7 +70,7 @@ status: internal
 | TS-1007 | `lyrics-problems` | 문제 해결 | troubleshooting | 가사가 표시되지 않거나 음악과 맞지 않는 경우 | If lyrics don't appear or don't match the song | published |
 | TS-1005 | `playback-problems` | 문제 해결 | troubleshooting | 음악을 재생할 수 없거나 재생이 끊기는 경우 | If music won't play or playback keeps stopping | published |
 | TS-1003 | `quick-connect-issues` | 문제 해결 | troubleshooting | Quick Connect 인증 코드가 표시되지 않거나 로그인이 완료되지 않는 경우 | If your Quick Connect code doesn't appear or sign-in doesn't finish | published |
-| TS-1012 | `report-a-problem` | 문제 해결 | task | Luma Music 지원에 문제 리포트하기 | Report a problem to Luma Music Support | published |
+| TS-1012 | `report-a-problem` | 문제 해결 | task | Luma Music에 문제 보고하기 | Report a problem to Luma Music Support | published |
 | TS-1011 | `storage-problems` | 문제 해결 | troubleshooting | 저장 공간이 예상보다 많이 사용되는 경우 | If Luma Music uses more storage than expected | published |
 | MAN-01 | `01-getting-started` | 사용자 설명서 | reference | 1. Luma Music 시작하기 | 1. Getting started | published |
 | MAN-02 | `02-basics` | 사용자 설명서 | reference | 2. 기본 기능 | 2. Basics | published |

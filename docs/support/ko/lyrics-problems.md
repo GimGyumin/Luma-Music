@@ -54,7 +54,7 @@ related: [lyrics, lyrics-translation, privacy]
 
 ## 그래도 해결되지 않는 경우
 
-- [Luma Music 지원에 문제 리포트하기](report-a-problem.md)에 곡 제목, 아티스트, 가사 출처 설정, 서버 종류를 적어 신고합니다.
+- [Luma Music에 문제 보고하기](report-a-problem.md)에 곡 제목, 아티스트, 가사 출처 설정, 서버 종류를 적어 신고합니다.
 - 곡 제목과 아티스트를 서버에서 정리하면 외부 가사 매칭이 개선되는 경우가 많습니다.
 
 ## 더 알아보기

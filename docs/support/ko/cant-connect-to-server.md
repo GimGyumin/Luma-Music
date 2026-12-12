@@ -62,10 +62,10 @@ related: [cant-sign-in, supported-servers, add-a-server]
 
 - 서버의 접근 로그에 앱의 요청이 보이는지 확인합니다. 보이지 않으면 네트워크 단계에서 막힌 것입니다.
 - 서버를 최신 버전으로 업데이트합니다.
-- [Luma Music 지원에 문제 리포트하기](report-a-problem.md)에 따라 주소 형식(비밀 정보 제외), 네트워크 환경, 오류 문구를 적어 신고합니다.
+- [Luma Music에 문제 보고하기](report-a-problem.md)에 따라 주소 형식(비밀 정보 제외), 네트워크 환경, 오류 문구를 적어 신고합니다.
 
 ## 더 알아보기
 
 - [지원되는 음악 서버에 관하여](supported-servers.md)
 - [로그인할 수 없는 경우](cant-sign-in.md)
-- [Luma Music 지원에 문제 리포트하기](report-a-problem.md)
+- [Luma Music에 문제 보고하기](report-a-problem.md)

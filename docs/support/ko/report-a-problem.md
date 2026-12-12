@@ -1,6 +1,6 @@
 ---
 id: TS-1012
-title: Luma Music 지원에 문제 리포트하기
+title: Luma Music에 문제 보고하기
 category: troubleshooting
 type: task
 order: 12

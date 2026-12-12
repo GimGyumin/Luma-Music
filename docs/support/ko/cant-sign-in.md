@@ -56,10 +56,10 @@ related: [add-a-server, quick-connect-issues, cant-connect-to-server]
 
 - 서버 로그에서 로그인 시도가 기록되는지 확인합니다. 기록이 없다면 요청이 서버에 도달하지 않은 것입니다. [서버에 연결할 수 없는 경우](cant-connect-to-server.md)를 확인합니다.
 - 계정 권한이 보관함 접근을 막고 있을 수 있습니다. 서버 관리자에게 확인합니다.
-- [Luma Music 지원에 문제 리포트하기](report-a-problem.md)에 따라 앱 버전, 서버 종류와 버전, 오류 문구를 적어 신고합니다.
+- [Luma Music에 문제 보고하기](report-a-problem.md)에 따라 앱 버전, 서버 종류와 버전, 오류 문구를 적어 신고합니다.
 
 ## 더 알아보기
 
 - [Luma Music에 서버 추가하기](add-a-server.md)
 - [Quick Connect를 사용하여 로그인하기](quick-connect.md)
-- [Luma Music 지원에 문제 리포트하기](report-a-problem.md)
+- [Luma Music에 문제 보고하기](report-a-problem.md)

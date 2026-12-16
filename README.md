@@ -98,7 +98,9 @@ Luma Music has no account of its own and no advertising SDK. Server credentials 
 
 ## What's next
 
-Luma Music 1.0 for iPhone and iPad is targeted for January 2027, distributed through GitHub. TestFlight is planned for later in 2027, and the App Store is a goal for late 2027. Dates may change. See the [Roadmap](docs/ROADMAP.md).
+**RC4, the last release candidate, could arrive within a week.** Luma Music 1.0 for iPhone and iPad is targeted for January 2027, distributed through GitHub. An **Apple Watch app** could follow in **early 2027**, together with or shortly after the 1.0 release. TestFlight is planned for later in 2027, the App Store is a goal for late 2027, and a Mac app is planned for 2027. Dates may change. See the [Roadmap](docs/ROADMAP.md).
+
+If the project keeps growing, more advanced features become possible — TestFlight distribution, iCloud sync and playback history, Apple Music integration. Starring the repository is the simplest way to help that happen.
 
 To hear about new builds, choose **Watch → Custom → Releases** on this repository.
 

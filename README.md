@@ -7,7 +7,7 @@
 <p align="center">A native, open-source music player for iPhone and iPad.<br>Connect your own server and enjoy your library with timed lyrics, living artwork, and gapless playback.</p>
 
 <p align="center">
-  <a href="https://github.com/GimGyumin/Luma-Music/releases/tag/dev-261227"><strong>Download</strong></a>
+  <a href="https://github.com/GimGyumin/Luma-Music/releases/tag/v1.0.0-rc4"><strong>Download</strong></a>
   &nbsp;&nbsp;·&nbsp;&nbsp;
   <a href="https://gimgyumin.github.io/Luma-Music/en/">Website</a>
   &nbsp;&nbsp;·&nbsp;&nbsp;
@@ -18,7 +18,7 @@
 
 <p align="center"><img src="./Luma-Music-README-Hero.png" alt="Luma Music on iPhone" width="100%" /></p>
 
-<p align="center"><sub>1.0 development build 261227 · Public pre-release · iOS and iPadOS 18.6 or later</sub></p>
+<p align="center"><sub>1.0 RC4 (261227) · Public pre-release · iOS and iPadOS 18.6 or later</sub></p>
 
 ---
 
@@ -101,7 +101,7 @@ Luma Music has no account of its own and no advertising SDK. Server credentials 
 
 ## What's next
 
-**Development build 261227 is out.** It loads lock screen covers sooner, adds the Apple Watch app to the source and replaces the last AGPL-licensed lyric code. See its [release notes](docs/releases/dev-261227.md). A final release candidate is still planned before Luma Music 1.0 for iPhone and iPad, which is targeted for January 2027 and distributed through GitHub. TestFlight is planned for later in 2027, the App Store is a goal for late 2027, and a Mac app is planned for 2027. Dates may change. See the [Roadmap](docs/ROADMAP.md).
+**RC4 (build 261227) is out.** It loads lock screen covers sooner, adds the Apple Watch app to the source and replaces the last AGPL-licensed lyric code. See its [release notes](docs/releases/v1.0.0-rc4.md). RC4 is the release candidate we intend to be the last before Luma Music 1.0 for iPhone and iPad, which is targeted for January 2027 and distributed through GitHub. TestFlight is planned for later in 2027, the App Store is a goal for late 2027, and a Mac app is planned for 2027. Dates may change. See the [Roadmap](docs/ROADMAP.md).
 
 If the project keeps growing, more advanced features become possible — TestFlight distribution, iCloud sync and playback history, Apple Music integration. Starring the repository is the simplest way to help that happen.
 
@@ -111,7 +111,7 @@ To hear about new builds, choose **Watch → Custom → Releases** on this repos
 
 ## For developers
 
-[Contributing](CONTRIBUTING.md) · [Architecture](docs/ARCHITECTURE.md) · [Documentation](docs/README.md) · [Release notes](docs/releases/dev-261227.md)
+[Contributing](CONTRIBUTING.md) · [Architecture](docs/ARCHITECTURE.md) · [Documentation](docs/README.md) · [Release notes](docs/releases/v1.0.0-rc4.md)
 
 ---
 
@@ -120,7 +120,7 @@ To hear about new builds, choose **Watch → Custom → Releases** on this repos
 Luma Music is developed from the [Cassette](https://github.com/MathieuDubart/cassette) project by Mathieu Dubart.
 
 - The repository is licensed under the **Mozilla Public License 2.0** (MPL-2.0).
-- The AGPL-3.0 port of **Apple Music Like Lyrics (AMLL)** that earlier builds contained is gone. The lyric motion is new code written from a behaviour specification; [IMPLEMENTATION-PROVENANCE.md](IMPLEMENTATION-PROVENANCE.md) records how. Builds before 261227 still carry the AGPL-3.0-only code and its obligations.
+- The AGPL-3.0 port of **Apple Music Like Lyrics (AMLL)** that earlier builds contained is gone. The lyric motion is new code written from a behaviour specification; [IMPLEMENTATION-PROVENANCE.md](IMPLEMENTATION-PROVENANCE.md) records how. Builds before RC4 still carry the AGPL-3.0-only code and its obligations.
 - Files that were rewritten from Cassette keep their MPL-2.0 header and are listed in [MPL-COVERED-FILES.md](MPL-COVERED-FILES.md).
 
 See [LICENSE](LICENSE), [NOTICE](NOTICE), [COPYRIGHT](COPYRIGHT), and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

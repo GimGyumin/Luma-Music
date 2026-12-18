@@ -12,12 +12,12 @@
   ],
   "news": [
     {
-      "title": "Luma Music 1.0 development build 261227",
-      "identifier": "luma-1-0-dev-261227",
+      "title": "Luma Music 1.0 RC4 Preview",
+      "identifier": "luma-1-0-rc4",
       "caption": "Lock screen covers load sooner, the Apple Watch app joins the source, and the lyric motion code is new.",
       "date": "2026-12-18T04:00:00Z",
       "tintColor": "#007AFF",
-      "url": "https://github.com/GimGyumin/Luma-Music/blob/main/docs/releases/dev-261227.md",
+      "url": "https://github.com/GimGyumin/Luma-Music/blob/main/docs/releases/v1.0.0-rc4.md",
       "appID": "com.kyumin.Music.Luma",
       "notify": false
     },
@@ -90,10 +90,10 @@
         {
           "version": "1.0",
           "buildVersion": "261227",
-          "marketingVersion": "1.0 build 261227",
+          "marketingVersion": "1.0 RC4",
           "date": "2026-12-18T04:00:00Z",
-          "localizedDescription": "Build 261227 loads lock screen covers sooner, adds the Apple Watch app to the source (it is not in this IPA, because sideloading tools cannot sign it), replaces the AGPL-3.0 lyric port with code written from scratch, and keeps request URLs out of the public log. It also collects the new Replay, widget, Home, sharing and playback reliability work since the RC4 source snapshot. Build 261227, iOS/iPadOS 18.6 or later. This is a pre-release development build, not stable 1.0.",
-          "downloadURL": "https://github.com/GimGyumin/Luma-Music/releases/download/dev-261227/Luma-1.0-261227.ipa",
+          "localizedDescription": "RC4 loads lock screen covers sooner, adds the Apple Watch app to the source (it is not in this IPA, because sideloading tools cannot sign it), replaces the AGPL-3.0 lyric port with code written from scratch, and keeps request URLs out of the public log. It also collects the new Replay, widget, Home, sharing and playback reliability work since the RC4 source snapshot. RC4 (build 261227), iOS/iPadOS 18.6 or later. This is a pre-release, not stable 1.0.",
+          "downloadURL": "https://github.com/GimGyumin/Luma-Music/releases/download/v1.0.0-rc4/Luma-1.0-RC4.ipa",
           "size": 15987902,
           "minOSVersion": "18.6",
           "sha256": "956e3505768702555b72f7dcca21995ac60c464b102c6e2f372d37f6be960c44"

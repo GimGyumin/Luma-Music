@@ -29,11 +29,11 @@ Quick answers to common questions and a safe way to report bugs.
 
 ## Stay in the loop.
 
-**[Roadmap →](ROADMAP.md)** — Stable iPhone/iPad 1.0 now targeted for January 2027, with a last release candidate still to come, the Apple Watch app now in the source, and a Mac app during 2027.
+**[Roadmap →](ROADMAP.md)** — Stable iPhone/iPad 1.0 now targeted for January 2027, with RC4 out, the Apple Watch app now in the source, and a Mac app during 2027.
 
-**[Build 261227 release notes →](releases/dev-261227.md)** — Faster lock screen covers, the Apple Watch app in the source, clean-room lyric code and a quieter log. The latest published preview.
+**[RC4 release notes →](releases/v1.0.0-rc4.md)** — Faster lock screen covers, the Apple Watch app in the source, clean-room lyric code and a quieter log. RC4 is the latest published preview.
 
-**[RC3 release notes →](releases/v1.0.0-rc3.md)** — New player and lyrics experience, plus the iPad UI fixes that shipped in RC3. RC3 is the latest release candidate.
+**[RC3 release notes →](releases/v1.0.0-rc3.md)** — New player and lyrics experience, plus the iPad UI fixes that shipped in RC3.
 
 **[RC2 release notes →](releases/v1.0.0-rc2.md)** — Historical notes for the RC2 IPA and its iPad advisory.
 

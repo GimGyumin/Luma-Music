@@ -13,6 +13,9 @@ import UIKit
 /// horizontal band as the account button, as in Music.
 struct AccountProfileToolbarModifier: ViewModifier {
     var isVisible: Bool = true
+    /// Hides the button while the page is scrolled. Read only here, so a change
+    /// updates the toolbar and not the view that owns the header.
+    var header: RootHeaderState?
     var opensSettings: Bool = false
     var usesInlineTitle: Bool = false
     @State private var localDestination: AccountSheetPresentation.Destination?
@@ -25,7 +28,7 @@ struct AccountProfileToolbarModifier: ViewModifier {
     /// The placement comes from the tab view itself, so this follows the
     /// window (rotation, Split View, Stage Manager) rather than the device.
     private var showsToolbarButton: Bool {
-        isVisible && tabBarPlacement != .sidebar
+        isVisible && header?.isScrolled != true && tabBarPlacement != .sidebar
     }
 
     @ViewBuilder
@@ -68,6 +71,16 @@ struct AccountProfileToolbarModifier: ViewModifier {
 ///
 /// A single 0-point threshold chatters during the top bounce; a small band keeps the
 /// header stable while the user drags and makes the restoration boundary explicit.
+/// Whether a root page has scrolled away from its header.
+///
+/// A reference type on purpose: as `@State` on the tab view, every change rebuilt
+/// all tabs and Home's shelves at the moment the profile button came or went, which
+/// dropped frames. Only the header and toolbar modifiers may read it in `body`.
+@Observable @MainActor
+final class RootHeaderState {
+    var isScrolled = false
+}
+
 enum RootHeaderScrollPolicy {
     static let hideThreshold: CGFloat = 8
     /// Start the restore slightly before the exact top so the profile is present
@@ -89,7 +102,7 @@ enum RootHeaderScrollPolicy {
 /// Both directions are immediate. Restoring used to wait for the scroll to settle,
 /// which left the profile button missing after the page was already at the top.
 private struct RootHeaderScrollModifier: ViewModifier {
-    @Binding var isScrolled: Bool
+    let header: RootHeaderState
     let enabled: Bool
 
     @ViewBuilder func body(content: Content) -> some View {
@@ -98,20 +111,38 @@ private struct RootHeaderScrollModifier: ViewModifier {
                 geometry.contentOffset.y + geometry.contentInsets.top
             } action: { _, offset in
                 guard enabled,
-                      let next = RootHeaderScrollPolicy.nextState(isScrolled: isScrolled, offset: offset) else { return }
-                isScrolled = next
+                      let next = RootHeaderScrollPolicy.nextState(isScrolled: header.isScrolled, offset: offset) else { return }
+                header.isScrolled = next
             }
             .onChange(of: enabled) { _, enabled in
-                if !enabled { isScrolled = false }
+                if !enabled, header.isScrolled { header.isScrolled = false }
             }
-            .toolbar(removing: enabled && isScrolled ? .title : nil)
-            .toolbarBackgroundVisibility(enabled && isScrolled ? .hidden : .automatic, for: .navigationBar)
+            .toolbar(removing: enabled && header.isScrolled ? .title : nil)
+            .toolbarBackgroundVisibility(enabled && header.isScrolled ? .hidden : .automatic, for: .navigationBar)
+    }
+}
+
+/// Toolbar items that leave with the header while the page is scrolled.
+private struct RootHeaderToolbarModifier<Items: ToolbarContent>: ViewModifier {
+    let header: RootHeaderState
+    let items: Items
+
+    func body(content: Content) -> some View {
+        content.toolbar {
+            if !header.isScrolled { items }
+        }
     }
 }
 
 extension View {
-    func lumaScrollingRootHeader(isScrolled: Binding<Bool>, enabled: Bool = true) -> some View {
-        modifier(RootHeaderScrollModifier(isScrolled: isScrolled, enabled: enabled))
+    func lumaScrollingRootHeader(_ header: RootHeaderState, enabled: Bool = true) -> some View {
+        modifier(RootHeaderScrollModifier(header: header, enabled: enabled))
+    }
+
+    func lumaRootHeaderToolbar<Items: ToolbarContent>(
+        _ header: RootHeaderState, @ToolbarContentBuilder items: () -> Items
+    ) -> some View {
+        modifier(RootHeaderToolbarModifier(header: header, items: items()))
     }
 
     /// Root tab title + trailing actions on one row (Library’s custom toolbar).

@@ -50,7 +50,7 @@ struct HomeView: View {
     @State private var homeModel: HomeViewModel?
     @State private var isCreatingPlaylist = false
     @State private var isEditingPins = false
-    @State private var isHeaderScrolled = false
+    @State private var header = RootHeaderState()
     // Local mutable copy for smooth drag-to-reorder; re-synced from @Query when pin identity/order changes.
     @State private var orderedPins = [PinnedItem]()
     @State private var offlineSongIDs = Set<String>()
@@ -177,42 +177,40 @@ struct HomeView: View {
         .miniPlayerBottomMargin()
         .navigationTitle(String(localized: "Library", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
         .lumaRootTabTitleAlignment()
-        .lumaScrollingRootHeader(isScrolled: $isHeaderScrolled)
-        .toolbar {
-            if !isHeaderScrolled {
-                if isEditingPins {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        LumaToolbarConfirmButton {
-                            HapticFeedback.light.trigger()
-                            withAnimation(LumaAnimation.chrome) { isEditingPins = false }
-                        }
+        .lumaScrollingRootHeader(header)
+        .lumaRootHeaderToolbar(header) {
+            if isEditingPins {
+                ToolbarItem(placement: .topBarTrailing) {
+                    LumaToolbarConfirmButton {
+                        HapticFeedback.light.trigger()
+                        withAnimation(LumaAnimation.chrome) { isEditingPins = false }
                     }
-                } else {
-                    ToolbarItemGroup(placement: .topBarTrailing) {
-                        Button {
-                            isCreatingPlaylist = true
-                        } label: {
-                            Image(systemName: "text.badge.plus")
-                        }
-                        .disabled(!isOnline || isSwitchingLibrary)
-                        .accessibilityLabel(String(localized: "New Playlist", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
+                }
+            } else {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button {
+                        isCreatingPlaylist = true
+                    } label: {
+                        Image(systemName: "text.badge.plus")
+                    }
+                    .disabled(!isOnline || isSwitchingLibrary)
+                    .accessibilityLabel(String(localized: "New Playlist", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
 
-                        Menu {
-                            Button {
-                                HapticFeedback.light.trigger()
-                                withAnimation(LumaAnimation.chrome) { isEditingPins = true }
-                            } label: {
-                                Label(
-                                    String(localized: "Edit Pins", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
-                                    systemImage: "pin"
-                                )
-                            }
-                            .disabled(displayedPins.isEmpty || isSwitchingLibrary)
+                    Menu {
+                        Button {
+                            HapticFeedback.light.trigger()
+                            withAnimation(LumaAnimation.chrome) { isEditingPins = true }
                         } label: {
-                            Image(systemName: "ellipsis")
+                            Label(
+                                String(localized: "Edit Pins", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
+                                systemImage: "pin"
+                            )
                         }
-                        .accessibilityLabel(String(localized: "More", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
+                        .disabled(displayedPins.isEmpty || isSwitchingLibrary)
+                    } label: {
+                        Image(systemName: "ellipsis")
                     }
+                    .accessibilityLabel(String(localized: "More", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
                 }
             }
         }

@@ -94,9 +94,9 @@
           "date": "2026-12-18T04:00:00Z",
           "localizedDescription": "RC4 loads lock screen covers sooner, adds the Apple Watch app to the source (it is not in this IPA, because sideloading tools cannot sign it), replaces the AGPL-3.0 lyric port with code written from scratch, and keeps request URLs out of the public log. It also collects the new Replay, widget, Home, sharing and playback reliability work since the RC4 source snapshot. RC4 (build 261227), iOS/iPadOS 18.6 or later. This is a pre-release, not stable 1.0.",
           "downloadURL": "https://github.com/GimGyumin/Luma-Music/releases/download/v1.0.0-rc4/Luma-1.0-RC4.ipa",
-          "size": 15987902,
+          "size": 16043440,
           "minOSVersion": "18.6",
-          "sha256": "956e3505768702555b72f7dcca21995ac60c464b102c6e2f372d37f6be960c44"
+          "sha256": "5db4fdea5ac57235be6a04f875249893f82f0b276ac2c6919ae99da5c07d7349"
         },
         {
           "version": "1.0",

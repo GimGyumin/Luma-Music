@@ -18,7 +18,7 @@ struct MainTabView: View {
     /// appearance it launched with and would leave the account name black in Dark Mode.
     @Environment(\.colorScheme) var colorScheme
     @AppStorage("coverArtUploadVersion") var sidebarCoverVersion = 0
-    @State var isHomeHeaderScrolled = false
+    @State var homeHeader = RootHeaderState()
     @State var sidebarArtwork = SidebarArtworkStore()
     @State var sidebarInsets = IPadSidebarInsets()
     @State var accountPresentation = AccountSheetPresentation()

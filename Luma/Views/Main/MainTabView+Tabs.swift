@@ -46,13 +46,13 @@ extension MainTabView {
                             LibraryAccountLoadingView(status: librarySyncStatus, onRetry: retryLibrarySync)
                                 .navigationTitle(Text("Home"))
                         } else {
-                            DashboardHomeView(isHeaderScrolled: $isHomeHeaderScrolled)
+                            DashboardHomeView(header: homeHeader)
                         }
                     }
                         // One profile button for every state of Home, so it is there
                         // from the first frame and is not reinserted when sync ends.
                         .modifier(AccountProfileToolbarModifier(
-                            isVisible: !isHomeHeaderScrolled || librarySyncStatus != nil || activeAccountID == nil))
+                            header: librarySyncStatus == nil && activeAccountID != nil ? homeHeader : nil))
                         // Destination registration must survive cellular/reachability changes.
                         .navigationDestination(for: HomeDestination.self, destination: homeDestinationView)
                 }

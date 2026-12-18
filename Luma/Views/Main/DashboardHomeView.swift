@@ -17,7 +17,8 @@ struct DashboardHomeView: View {
     @State private var featuredMixOrder: [PersonalMixKind] = Self.featuredMixKinds
     @State private var songToAddToPlaylist: DisplayableSong?
     /// Owned by the tab so its one profile button follows this page's scroll.
-    @Binding var isHeaderScrolled: Bool
+    /// Do not read `isScrolled` in this body; see `RootHeaderState`.
+    let header: RootHeaderState
     private var isOnline: Bool { container?.serverState.canUseServer != false }
     private var usesIPadLayout: Bool { LumaDashboardLayout.usesRegularCanvas(horizontal: horizontalSizeClass, vertical: verticalSizeClass) }
     private var homeHorizontalPadding: CGFloat {
@@ -109,7 +110,7 @@ struct DashboardHomeView: View {
         .miniPlayerBottomMargin()
         .navigationTitle(String(localized: "Home", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
         .accessibilityIdentifier("luma.home.dashboard")
-        .lumaScrollingRootHeader(isScrolled: $isHeaderScrolled, enabled: isOnline)
+        .lumaScrollingRootHeader(header, enabled: isOnline)
         .overlay {
             // Shelves that did load stay in view; only an empty Home becomes a failed page.
             if let vm, vm.isErrorState, container?.homeDiscoveryFeed.recentlyAdded.isEmpty != false {

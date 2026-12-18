@@ -6,6 +6,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 import CoreFoundation
+import Observation
 import Testing
 @testable import Luma
 
@@ -48,5 +49,22 @@ struct RootHeaderScrollPolicyTests {
             #expect(isScrolled == true)
         }
         #expect(RootHeaderScrollPolicy.nextState(isScrolled: isScrolled, offset: 0) == false)
+    }
+}
+
+@Suite("Root header state")
+@MainActor
+struct RootHeaderStateTests {
+    /// The owner holds the state without reading it, so scrolling must not
+    /// invalidate a view that only passes it on.
+    @Test func passingTheStateOnDoesNotObserveScrolling() {
+        let header = RootHeaderState()
+        nonisolated(unsafe) var ownerInvalidated = false
+        nonisolated(unsafe) var toolbarInvalidated = false
+        withObservationTracking { _ = AccountProfileToolbarModifier(header: header) } onChange: { ownerInvalidated = true }
+        withObservationTracking { _ = header.isScrolled } onChange: { toolbarInvalidated = true }
+        header.isScrolled = true
+        #expect(!ownerInvalidated)
+        #expect(toolbarInvalidated)
     }
 }

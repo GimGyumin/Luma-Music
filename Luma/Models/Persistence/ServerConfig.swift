@@ -6,6 +6,8 @@
 import Foundation
 import SwiftData
 
+/// Non-secret description of a saved server. The password and any custom headers are not part
+/// of this model; they live in the Keychain under `ServerCredentials.keychainKey(for: id)`.
 @Model
 final class ServerConfig {
     var id: UUID
@@ -16,24 +18,21 @@ final class ServerConfig {
     var serverVersion: String?
     var createdAt: Date
 
-    // password + customHeaders are stored in Keychain only.
-    // Keychain key: ServerCredentials.keychainKey(for: id)
-
     init(
-        id: UUID = UUID(),
-        displayName: String,
-        baseURL: String,
-        username: String,
-        isActive: Bool = false,
-        serverVersion: String? = nil,
-        createdAt: Date = Date()
+        id identifier: UUID = UUID(),
+        displayName name: String,
+        baseURL address: String,
+        username account: String,
+        isActive active: Bool = false,
+        serverVersion version: String? = nil,
+        createdAt creationDate: Date = Date()
     ) {
-        self.id = id
-        self.displayName = displayName
-        self.baseURL = baseURL
-        self.username = username
-        self.isActive = isActive
-        self.serverVersion = serverVersion
-        self.createdAt = createdAt
+        id = identifier
+        displayName = name
+        baseURL = address
+        username = account
+        isActive = active
+        serverVersion = version
+        createdAt = creationDate
     }
 }

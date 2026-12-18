@@ -14,37 +14,35 @@ import AppIntents
 struct SongRow: View {
     let song: DisplayableSong
     let index: Int
-    var showCoverArt: Bool = false
+    var showCoverArt = false
     /// Show the artist as the subtitle. Default true; pass false where the artist is implied (e.g. the artist
     /// detail page) so the row isn't redundant.
-    var showArtist: Bool = true
-    var reservesArtistSpace: Bool = false
-    var isFavorite: Bool = false
-    var titleColor: Color = .primary
-    var secondaryColor: Color = .secondary
-    let onDownload: (() -> Void)?
-    let onRemoveDownload: (() -> Void)?
-    var isDownloading: Bool = false
-    var onRemoveFromPlaylist: (() -> Void)? = nil
-    var onAddToPlaylist: ((DisplayableSong) -> Void)? = nil
+    var showArtist = true
+    var reservesArtistSpace = false
+    var isFavorite = false
+    var titleColor = Color.primary
+    var secondaryColor = Color.secondary
+    let onDownload, onRemoveDownload: (() -> Void)?
+    var isDownloading = false
+    var onRemoveFromPlaylist: (() -> Void)?
+    var onAddToPlaylist: ((DisplayableSong) -> Void)?
     /// Show an ellipsis in place of the track duration (album detail keeps durations in its
     /// footer instead of per-row).
     var showsEllipsisInsteadOfDuration: Bool = false
+    private var showsWideAlbumControls = false
     var coverPlaceholderTint: Color?
+    var accessoryColor: Color?
+    var albumDownloadActivity: AlbumTrackDownloadActivity?
 
     @Environment(\.appContainer) private var container
     var onPlay: (() -> Void)? = nil
-    @State private var showPinLimitAlert = false
-    @State private var pinnedSnapshot = false
-    @State private var favoriteSnapshot = false
-    #if os(macOS)
-    @State private var isHovered = false
-    private var showsDesktopAlbumControls = false
-    #endif
+    @State private var isPinLimitAlertShown = false
+    @State private var creditsSong: DisplayableSong?
 
-    init(song: DisplayableSong, index: Int, showCoverArt: Bool = false, showArtist: Bool = true, isFavorite: Bool = false, titleColor: Color = .primary, secondaryColor: Color = .secondary, onDownload: (() -> Void)? = nil, onRemoveDownload: (() -> Void)? = nil, isDownloading: Bool = false, onRemoveFromPlaylist: (() -> Void)? = nil, onAddToPlaylist: ((DisplayableSong) -> Void)? = nil, showsEllipsisInsteadOfDuration: Bool = false, coverPlaceholderTint: Color? = nil, onPlay: (() -> Void)? = nil) {
+    init(song: DisplayableSong, index: Int, showCoverArt: Bool = false, showArtist: Bool = true, isFavorite: Bool = false, titleColor: Color = .primary, secondaryColor: Color = .secondary, onDownload: (() -> Void)? = nil, onRemoveDownload: (() -> Void)? = nil, isDownloading: Bool = false, onRemoveFromPlaylist: (() -> Void)? = nil, onAddToPlaylist: ((DisplayableSong) -> Void)? = nil, showsEllipsisInsteadOfDuration: Bool = false, coverPlaceholderTint: Color? = nil, accessoryColor: Color? = nil, onPlay: (() -> Void)? = nil) {
         self.onPlay = onPlay
         self.coverPlaceholderTint = coverPlaceholderTint
+        self.accessoryColor = accessoryColor
         self.song = song
         self.index = index
         self.showCoverArt = showCoverArt
@@ -60,44 +58,44 @@ struct SongRow: View {
         self.showsEllipsisInsteadOfDuration = showsEllipsisInsteadOfDuration
     }
 
-    func reservingArtistSpace() -> Self {
+    func reservingArtistSpace(showingDuration: Bool = false) -> Self {
         var row = self
         row.reservesArtistSpace = true
         row.showsEllipsisInsteadOfDuration = true
+        row.showsWideAlbumControls = showingDuration
         return row
     }
 
-    #if os(macOS)
-    func withDesktopAlbumControls() -> Self {
+    func withAlbumDownloadActivity(_ activity: AlbumTrackDownloadActivity?) -> Self {
         var row = self
-        row.showsDesktopAlbumControls = true
-        row.reservesArtistSpace = true
+        row.albumDownloadActivity = activity
         return row
     }
-    #endif
 
     private var showsMoreMenu: Bool {
-        #if os(macOS)
-        showsEllipsisInsteadOfDuration || showsDesktopAlbumControls
-        #else
         showsEllipsisInsteadOfDuration
-        #endif
     }
 
     private var artistText: String? {
-        guard showArtist, let value = song.artist?.trimmingCharacters(in: .whitespacesAndNewlines),
+        guard showArtist, let value = song.shownArtist?.trimmingCharacters(in: .whitespacesAndNewlines),
               !value.isEmpty else { return nil }
         return value
     }
 
     private var hasAlbumSubtitle: Bool { reservesArtistSpace && artistText != nil }
-    private var rowAlignment: VerticalAlignment { hasAlbumSubtitle ? .top : .center }
+    private var rowAlignment: VerticalAlignment { hasAlbumSubtitle && !showsWideAlbumControls ? .top : .center }
 
     private var isOnline: Bool { container?.serverState.isOnline == true }
-    private var isCurrentTrack: Bool { container?.playerState.currentTrack?.id == song.id }
-    private var isPlaying: Bool { container?.playerState.playbackState == .playing }
-    private var isPinned: Bool {
-        pinnedSnapshot
+
+    /// Whether `song` is the playing track. Album rows (`matchesAlbumVariants`) also light up for
+    /// the Atmos variant of the same recording. Only the now-playing leaf views call this, so a
+    /// track change or play/pause does not re-render every row's body.
+    static func isCurrentTrack(_ song: DisplayableSong, current: DisplayableSong?, matchesAlbumVariants: Bool) -> Bool {
+        guard let current else { return false }
+        if current.id == song.id { return true }
+        guard matchesAlbumVariants, let album = song.albumId, current.albumId == album,
+              !AtmosVariantCatalogue.isAtmos(song) else { return false }
+        return AtmosVariantCatalogue.compatible(song, current)
     }
 
     var body: some View {
@@ -109,7 +107,7 @@ struct SongRow: View {
                     .accessibilityHidden(true)
                 Button(action: onPlay) { trackContent }
                     .buttonStyle(.plain)
-                    .accessibilityValue(isCurrentTrack ? Text("Now Playing") : Text(""))
+                    .modifier(SongRowNowPlayingAccessibilityValue(song: song, matchesAlbumVariants: reservesArtistSpace))
                     .accessibilityHint(String(localized: "Play", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
             } else {
                 leadingContent
@@ -117,71 +115,33 @@ struct SongRow: View {
             }
 
             HStack(spacing: LumaSpacing.s) {
-                if song.isDownloaded {
-                    Image(systemName: "arrow.down.circle.fill")
-                        .font(.lumaCaption)
+                downloadStatus
+                if showsDuration {
+                    Text(formattedDuration)
+                        .font(showsWideAlbumControls ? .subheadline : .lumaCaption)
                         .foregroundStyle(secondaryColor)
-                } else if isDownloading {
-                    ProgressView()
-                        .scaleEffect(0.7)
-                        .frame(width: 16, height: 16)
-                }
-                if !showsEllipsisInsteadOfDuration, song.duration > 0 {
-                    Text(Duration.seconds(song.duration).formatted(.time(pattern: .minuteSecond)))
-                        #if os(macOS)
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                        #else
-                        .font(.lumaCaption)
-                        .foregroundStyle(secondaryColor)
-                        #endif
                         .monospacedDigit()
+                        .fixedSize(horizontal: showsWideAlbumControls, vertical: false)
                 }
                 if showsMoreMenu {
                     Menu { songMenu } label: {
                         Image(systemName: "ellipsis")
-                            #if os(macOS)
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(showsDesktopAlbumControls ? secondaryColor : titleColor)
-                            .frame(width: showsDesktopAlbumControls ? 28 : 44,
-                                   height: showsDesktopAlbumControls ? 32 : 44)
-                            #else
                             .font(.body.weight(.semibold))
-                            .foregroundStyle(titleColor)
+                            .foregroundStyle(accessoryColor ?? titleColor)
                             .frame(width: 44, height: 44)
-                            #endif
                             .contentShape(Rectangle())
                     }
                     .tint(titleColor)
                     .menuStyle(.borderlessButton)
-                    #if os(macOS)
-                    .menuIndicator(.hidden)
-                    #endif
                     .fixedSize()
                     .accessibilityLabel(String(localized: "More", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
                 }
             }
         }
-        #if os(macOS)
-        .padding(.vertical, showsDesktopAlbumControls ? (hasAlbumSubtitle ? 5 : 0) : (hasAlbumSubtitle ? 12 : LumaSpacing.s))
-        .frame(minHeight: showsDesktopAlbumControls ? 46 : nil)
-        .padding(.trailing, LumaSpacing.s)
-        #else
-        .padding(.vertical, hasAlbumSubtitle ? 16 : LumaSpacing.s)
-        #endif
+        .padding(.vertical, showsWideAlbumControls ? LumaSpacing.xs : (hasAlbumSubtitle ? LumaSpacing.l : LumaSpacing.s))
         .contentShape(Rectangle())
-        #if os(macOS)
-        .background(isHovered ? Color.primary.opacity(0.06) : Color.clear, in: RoundedRectangle(cornerRadius: 4))
-        .animation(.easeOut(duration: 0.12), value: isHovered)
-        .onHover { isHovered = $0 }
-        #endif
-        .task(id: "\(song.id):\(song.effectiveCoverArtId)") {
-            // Never run a synchronous SwiftData fetchCount on the main thread for
-            // every visible row. The background lookup keeps scrolling responsive.
-            pinnedSnapshot = await container?.pinService.isPinnedInBackground(
-                itemType: .song, itemId: song.id) == true
-            favoriteSnapshot = isFavorite
-        }
+        // Pin and favorite menu state come from the shared `LibraryMembershipStore` through leaf
+        // views, so no per-row SwiftData lookup runs as rows scroll in.
         .musicShareDraggable(itemID: song.id, title: song.title)
         .contextMenu {
             // Keep the row menu neutral instead of inheriting the app's blue accent.
@@ -191,127 +151,133 @@ struct SongRow: View {
                 .tint(.primary)
                 .foregroundStyle(.primary)
         } preview: {
-            SongContextPreview(coverImage: nil, song: song)
+            SongContextPreview(coverImage: container?.artworkImageCache.cachedImage(for: song.effectiveCoverArtId, tier: .thumb),
+                               song: song)
+                .lumaPreviewEnvironment(container)
         }
-        .alert("Pin Limit Reached", isPresented: $showPinLimitAlert) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(PinError.limitReached.errorDescription ?? "")
-        }
+        .homePinLimitAlert(isPresented: $isPinLimitAlertShown)
+        .songCreditsSheet($creditsSong)
         .appEntityIdentifier(songEntityIdentifier)
     }
 
     /// Keep the live indicator outside the playback button's label hierarchy.
     @ViewBuilder
     private var leadingContent: some View {
-        if showCoverArt {
-            CoverArtCard(id: song.effectiveCoverArtId, size: 44, placeholderTint: coverPlaceholderTint)
-                .overlay {
-                    // Now-playing equalizer over the thumbnail (with a scrim) for the current track —
-                    // restores the playing cue lost when rows switched to album thumbnails (showCoverArt).
-                    if isCurrentTrack {
-                        ZStack {
-                            Color.black.opacity(0.45)
-                            NowPlayingBarsIndicator(isPlaying: isPlaying,
-                        isBuffering: container?.playerState.playbackState == .buffering)
-                        }
-                        .clipShape(RoundedRectangle(cornerRadius: LumaCornerRadius.standard))
-                    }
-                }
-                .overlay(alignment: .topLeading) {
-                    if isFavorite {
-                        Image(systemName: "star.fill")
-                            .font(.system(size: 8, weight: .bold))
-                            .foregroundStyle(.white)
-                            .padding(3)
-                    }
-                }
+        if !showCoverArt {
+            trackNumberColumn
         } else {
-            ZStack {
-                if isCurrentTrack {
-                    NowPlayingBarsIndicator(
-                        isPlaying: isPlaying,
-                        isBuffering: container?.playerState.playbackState == .buffering,
-                        tint: titleColor
-                    )
-                } else {
-                    Text("\(song.trackNumber ?? index)")
-                        #if os(macOS)
-                        .font(.system(size: 13))
-                        .foregroundStyle(.secondary)
-                        #else
-                        .font(reservesArtistSpace ? .system(size: 17, weight: .regular) : .lumaCaption)
-                        .foregroundStyle(secondaryColor)
-                        #endif
-                        .monospacedDigit()
-                        .opacity(isFavorite && !reservesArtistSpace ? 0 : 1)
-                    if isFavorite && !reservesArtistSpace {
-                        Image(systemName: "star.fill")
-                            .font(.caption2)
-                            .foregroundStyle(secondaryColor)
-                            .accessibilityLabel("Favorite")
-                    }
-                }
-            }
-            .frame(width: 28, alignment: .center)
-            .overlay(alignment: .leading) {
-                if reservesArtistSpace && isFavorite {
-                    Circle()
-                        .fill(secondaryColor)
-                        .frame(width: 5, height: 5)
-                        .offset(x: -8)
-                        .accessibilityLabel(String(localized: "Favorite", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
-                }
-            }
+            coverThumbnail
         }
+    }
+
+    private var coverThumbnail: some View {
+        CoverArtCard(id: song.effectiveCoverArtId, size: 44, placeholderTint: coverPlaceholderTint)
+            .overlay {
+                // Now-playing equalizer over the thumbnail (with a scrim) for the current track —
+                // restores the playing cue lost when rows switched to album thumbnails (showCoverArt).
+                SongRowNowPlayingOverlay(song: song, matchesAlbumVariants: reservesArtistSpace)
+            }
+            .overlay(alignment: .topLeading) { thumbnailFavoriteBadge }
+    }
+
+    /// Small white star in the thumbnail's top-left corner for favorited songs.
+    @ViewBuilder
+    private var thumbnailFavoriteBadge: some View {
+        if isFavorite {
+            Image(systemName: "star.fill")
+                .font(.system(size: 8, weight: .bold))
+                .foregroundStyle(.white)
+                .padding(3)
+        }
+    }
+
+    private var trackNumberColumn: some View {
+        SongRowTrackNumberIndicator(
+            song: song,
+            position: index,
+            albumStyle: reservesArtistSpace,
+            favorite: isFavorite,
+            primaryTint: titleColor,
+            secondaryTint: secondaryColor,
+            accentTint: accessoryColor
+        )
+        .frame(width: 28, alignment: .center)
+        .overlay(alignment: .leading) {
+            albumFavoriteDot
+        }
+    }
+
+    /// Album pages mark favorites with a dot just left of the track number.
+    @ViewBuilder
+    private var albumFavoriteDot: some View {
+        if isFavorite, reservesArtistSpace {
+            Circle()
+                .fill(accessoryColor ?? secondaryColor)
+                .frame(width: 5, height: 5)
+                .offset(x: -8)
+                .accessibilityLabel(String(localized: "Favorite", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
+        }
+    }
+
+    /// Downloaded / queued state shown before the duration. Album pages supply a richer badge.
+    @ViewBuilder
+    private var downloadStatus: some View {
+        if let albumDownloadActivity {
+            AlbumTrackDownloadBadge(activity: albumDownloadActivity, downloaded: song.isDownloaded,
+                                    queued: isDownloading, primary: titleColor, secondary: secondaryColor)
+        } else if song.isDownloaded {
+            Image(systemName: "arrow.down.circle.fill")
+                .foregroundStyle(secondaryColor)
+                .font(.lumaCaption)
+        } else if isDownloading {
+            ProgressView()
+                .scaleEffect(Self.queuedSpinnerScale)
+                .frame(width: Self.queuedSpinnerSide, height: Self.queuedSpinnerSide)
+        }
+    }
+
+    private static let queuedSpinnerScale: CGFloat = 0.7
+    private static let queuedSpinnerSide: CGFloat = 16
+
+    /// Wide album layouts always show the duration; elsewhere the ellipsis menu takes its place.
+    private var showsDuration: Bool {
+        guard song.duration > 0 else { return false }
+        return showsWideAlbumControls || !showsEllipsisInsteadOfDuration
+    }
+
+    private var formattedDuration: String {
+        Duration.seconds(song.duration).formatted(.time(pattern: .minuteSecond))
     }
 
     private var trackContent: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(song.title)
-                    #if os(macOS)
-                    .font(.system(size: showsDesktopAlbumControls ? 13 : 14, weight: .regular))
-                    #else
+                Text(song.shownTitle)
                     .font(reservesArtistSpace ? .system(size: 17, weight: .regular) : .lumaCellTitle)
-                    #endif
                     .foregroundStyle(titleColor)
-                    #if os(macOS)
-                    .lineLimit(showsDesktopAlbumControls ? 1 : (reservesArtistSpace ? nil : 1))
-                    #else
                     .lineLimit(reservesArtistSpace ? 2 : 1)
                     .lineSpacing(reservesArtistSpace ? 1 : 0)
-                    #endif
                     .fixedSize(horizontal: false, vertical: true)
 
                 if let advisory = song.contentAdvisoryLabel(locale: AppUILanguage.locale) {
-                    ContentAdvisoryBadge(label: advisory, color: secondaryColor)
+                    ContentAdvisoryBadge(label: advisory, tint: secondaryColor)
                 }
             }
-            if !reservesArtistSpace, let classical = song.classicalSubtitle {
-                Text(classical)
-                    #if os(macOS)
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                    #else
-                    .font(.lumaCaption)
-                    .foregroundStyle(secondaryColor)
-                    #endif
-                    .lineLimit(1)
-            } else if let artist = artistText {
-                Text(artist)
-                    #if os(macOS)
-                    .font(.system(size: reservesArtistSpace ? 13 : 12))
-                    .foregroundStyle(.secondary)
-                    #else
+            if let subtitle = subtitleText {
+                Text(subtitle)
                     .font(reservesArtistSpace ? .subheadline : .lumaCaption)
-                    .foregroundStyle(secondaryColor)
-                    #endif
                     .lineLimit(1)
+                    .foregroundStyle(secondaryColor)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
+    }
+
+    /// Classical work/movement outside album pages, otherwise the artist (when shown).
+    private var subtitleText: String? {
+        if !reservesArtistSpace, let classical = song.classicalSubtitle { return classical }
+        return artistText
     }
 
     /// Onscreen-awareness identifier for this row. `nil` before iOS 27 or when
@@ -330,13 +296,17 @@ struct SongRow: View {
     @ViewBuilder
     private var songMenu: some View {
             ControlGroup {
+                SongDownloadMenuAction(song: song, isDownloading: isDownloading, action: onDownload)
+
                 Button {
                     toggleFavorite()
                 } label: {
-                    Label(
-                        favoriteSnapshot ? "Unfavorite" : "Favorite",
-                        systemImage: favoriteSnapshot ? "star.fill" : "star"
-                    )
+                    FavoriteMembershipReader(itemType: .song, itemId: song.id) { isFavorite in
+                        Label(
+                            isFavorite ? "Unfavorite" : "Favorite",
+                            systemImage: isFavorite ? "star.fill" : "star"
+                        )
+                    }
                 }
                 .disabled(!isOnline)
 
@@ -345,95 +315,86 @@ struct SongRow: View {
 
             Divider()
 
-            Button {
-                Task {
-                    do {
-                        try await container?.playerService.play(tracks: [song], startIndex: 0)
-                        donatePlayIfAvailable()
-                    } catch {
-                        Logger.player.error("[PLAYBACK] play failed: \(error, privacy: .public)")
-                    }
-                }
-            } label: {
+            Button(action: playSongAlone) {
                 Label("Play", systemImage: "play.fill")
             }
 
             Button {
-                Task { await container?.playerService.playNext(song) }
+                enqueue(.next)
             } label: {
-                DestinationMenuLabel.playNext(after: container?.playerState.currentTrack?.title)
+                PlayNextAfterCurrentLabel()
             }
 
             Button {
-                Task { await container?.playerService.addToQueue(song) }
+                enqueue(.last)
             } label: {
                 DestinationMenuLabel.addToQueue()
             }
 
             Divider()
 
-            if isPinned {
-                Button {
-                    HapticFeedback.light.trigger()
-                    container?.pinService.unpin(itemType: .song, itemId: song.id)
-                    pinnedSnapshot = false
-                } label: {
-                    Label("Unpin from Home", systemImage: "pin.slash")
-                }
-            } else {
-                Button {
-                    guard let serverId = container?.serverState.activeServer?.id,
-                          let pin = container?.pinService else { return }
-                    do {
-                        try pin.pin(
-                            itemType: .song,
-                            itemId: song.id,
-                            displayName: song.title,
-                            displaySubtitle: song.artist ?? "",
-                            coverArtId: song.coverArtId,
-                            serverId: serverId
-                        )
-                        pinnedSnapshot = true
-                        HapticFeedback.success.trigger()
-                        container?.toastService.showConfirmation(String(localized: "Pinned to Home", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
-                    } catch PinError.limitReached {
-                        HapticFeedback.warning.trigger()
-                        showPinLimitAlert = true
-                    } catch {}
-                } label: {
-                    Label("Pin to Home", systemImage: "pin")
-                }
-            }
+            HomePinMenuButton(
+                pin: HomePin(kind: .song, id: song.id, title: song.title,
+                             subtitle: song.artist ?? "", coverID: song.coverArtId),
+                limitAlertShown: $isPinLimitAlertShown
+            )
 
-            Button {
-                onAddToPlaylist?(song)
-            } label: {
+            Button(action: requestPlaylistAddition) {
                 DestinationMenuLabel.addToPlaylist()
             }
             .disabled(!isOnline)
 
-            if let action = onRemoveFromPlaylist {
+            ViewCreditsButton { creditsSong = song }
+
+            Divider()
+
+            SongGoToMenuItems(song: song, showsAlbum: showCoverArt)
+
+            if let onRemoveFromPlaylist {
                 Divider()
-                Button(role: .destructive, action: action) {
+                Button(role: .destructive, action: onRemoveFromPlaylist) {
                     Label("Remove from Playlist", systemImage: "minus.circle")
                 }
             }
 
-            if !song.isDownloaded && !isDownloading, let action = onDownload {
-                Button(action: action) {
-                    Label("Download", systemImage: "arrow.down.circle")
-                }
-            }
-
-            if song.isDownloaded, let action = onRemoveDownload {
-                Button(role: .destructive, action: action) {
+            // Only a song that is actually on disk offers to remove its download.
+            if song.isDownloaded, let onRemoveDownload {
+                Button(role: .destructive, action: onRemoveDownload) {
                     Label("Remove Download", systemImage: "trash")
                 }
             }
+    }
 
-            // TODO(v1.5.x): Add "Show in Album" and "Show in Artist". Requires:
-            // (1) albumId + artistId fields on DisplayableSong, (2) NavigationPath
-            // lifted into RootViewMacOS and threaded through all section views.
+    private enum QueuePlacement {
+        case next, last
+    }
+
+    private func playSongAlone() {
+        let track = song
+        Task {
+            do {
+                try await container?.playerService.play(tracks: [track], startIndex: 0)
+            } catch {
+                Logger.player.error("[PLAYBACK] play failed: \(error.logSummary, privacy: .public)")
+                return
+            }
+            donatePlayIfAvailable()
+        }
+    }
+
+    private func enqueue(_ placement: QueuePlacement) {
+        let track = song
+        Task {
+            switch placement {
+            case .next: await container?.playerService.playNext(track)
+            case .last: await container?.playerService.addToQueue(track)
+            }
+        }
+    }
+
+    private func requestPlaylistAddition() {
+        guard let addToPlaylist = onAddToPlaylist else { return }
+        addToPlaylist(song)
     }
 
     private var songShareText: String {
@@ -444,8 +405,9 @@ struct SongRow: View {
     }
 
     private func toggleFavorite() {
-        let favorite = favoriteSnapshot
-        favoriteSnapshot.toggle()
+        // Read at tap time. The service updates the shared store as soon as it writes and rolls it
+        // back on failure, so the menu label follows without a per-row snapshot.
+        let favorite = container?.libraryMembership.isFavorite(.song, itemId: song.id) == true
         Task {
             do {
                 if favorite {
@@ -454,9 +416,7 @@ struct SongRow: View {
                     try await container?.favoritesService.star(itemType: .song, itemId: song.id)
                 }
                 donateAffinityIfAvailable(isLiked: !favorite)
-            } catch {
-                favoriteSnapshot = favorite
-            }
+            } catch {}
         }
     }
 
@@ -477,21 +437,101 @@ struct SongRow: View {
 
 private struct ContentAdvisoryBadge: View {
     let label: String
-    let color: Color
+    let tint: Color
+
+    /// The Korean `19` rating sits in a circle with a smaller glyph; `E` uses a rounded square.
+    private var isAgeRating: Bool { label == "19" }
 
     var body: some View {
         Text(verbatim: label)
-            .font(.system(size: label == "19" ? 7.5 : 9, weight: .bold))
-            .foregroundStyle(color)
+            .font(.system(size: isAgeRating ? 7.5 : 9, weight: .bold))
+            .foregroundStyle(tint)
             .frame(width: 15, height: 15)
             .background {
-                if label == "19" {
-                    Circle().fill(color.opacity(0.16))
+                if isAgeRating {
+                    Circle().fill(tint.opacity(0.16))
                 } else {
                     RoundedRectangle(cornerRadius: 3, style: .continuous)
-                        .fill(color.opacity(0.16))
+                        .fill(tint.opacity(0.16))
                 }
             }
             .accessibilityLabel(String(localized: "Explicit", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
+    }
+}
+
+// MARK: - Now-playing leaves
+
+/// The only readers of `PlayerState` in a song row: a track change or play/pause re-renders these
+/// small views instead of every row's body.
+private struct SongRowNowPlayingOverlay: View {
+    let song: DisplayableSong
+    let matchesAlbumVariants: Bool
+
+    @Environment(\.appContainer) private var container
+
+    var body: some View {
+        if let state = container?.playerState,
+           SongRow.isCurrentTrack(song, current: state.currentTrack, matchesAlbumVariants: matchesAlbumVariants) {
+            ZStack {
+                Color.black.opacity(0.45)
+                NowPlayingBarsIndicator(isPlaying: state.playbackState == .playing,
+                                        isBuffering: state.playbackState == .buffering)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: LumaCornerRadius.standard))
+        }
+    }
+}
+
+/// Track number column for rows without artwork; swaps to the live bars for the playing track.
+private struct SongRowTrackNumberIndicator: View {
+    let song: DisplayableSong
+    let position: Int
+    let albumStyle: Bool
+    let favorite: Bool
+    let primaryTint: Color
+    let secondaryTint: Color
+    let accentTint: Color?
+
+    @Environment(\.appContainer) private var container
+
+    /// Outside album pages a favorite's star replaces its track number.
+    private var showsFavoriteStar: Bool { favorite && !albumStyle }
+
+    var body: some View {
+        ZStack {
+            if let state = container?.playerState,
+               SongRow.isCurrentTrack(song, current: state.currentTrack, matchesAlbumVariants: albumStyle) {
+                NowPlayingBarsIndicator(
+                    isPlaying: state.playbackState == .playing,
+                    isBuffering: state.playbackState == .buffering,
+                    tint: primaryTint
+                )
+            } else {
+                Text("\(song.trackNumber ?? position)")
+                    .font(albumStyle ? .system(size: 17, weight: .regular) : .lumaCaption)
+                    .foregroundStyle(secondaryTint)
+                    .monospacedDigit()
+                    .opacity(showsFavoriteStar ? 0 : 1)
+                if showsFavoriteStar {
+                    Image(systemName: "star.fill")
+                        .foregroundStyle(accentTint ?? secondaryTint)
+                        .font(.caption2)
+                        .accessibilityLabel("Favorite")
+                }
+            }
+        }
+    }
+}
+
+private struct SongRowNowPlayingAccessibilityValue: ViewModifier {
+    let song: DisplayableSong
+    let matchesAlbumVariants: Bool
+
+    @Environment(\.appContainer) private var container
+
+    func body(content: Content) -> some View {
+        let isCurrent = SongRow.isCurrentTrack(song, current: container?.playerState.currentTrack,
+                                               matchesAlbumVariants: matchesAlbumVariants)
+        content.accessibilityValue(isCurrent ? Text("Now Playing") : Text(""))
     }
 }

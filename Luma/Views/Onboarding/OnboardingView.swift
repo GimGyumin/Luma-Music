@@ -5,20 +5,24 @@
 
 import SwiftUI
 
-private enum OnboardingStep {
-    case language, serverSignIn, cache, albumCovers, about, welcome
+private enum OnboardingStep: Hashable {
+    case language, serverSignIn, serverReentry, privacy, cache, downloads, about, welcome
+    case translationLanguages(TranslationDownloadLanguages, available: [Locale.Language])
 }
 
 struct OnboardingView: View {
     var isReplay = false
     var onReplayComplete: (() -> Void)? = nil
+    var waitsForIntroduction = false
     @Environment(\.appContainer) private var container
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var step: OnboardingStep = .language
+    @State private var path: [OnboardingStep] = []
     @State private var serverViewModel: OnboardingViewModel?
+    @State private var downloadLanguages: TranslationDownloadLanguages?
+    @State private var skippedSignIn = false
     @AppStorage("onboardingComplete") private var onboardingComplete = false
     @AppStorage("luma.onboarding.pendingWelcome") private var pendingWelcome = false
     @AppStorage(AppUILanguage.storageKey) private var appLanguageCode = ""
+    @AppStorage(PrivacyConsent.acceptedKey) private var acceptedPrivacyVersion = 0
     /// Set by developer “show onboarding again” — bypasses the upgrade skip below.
     @AppStorage(AppContainer.DeveloperSettingsKey.forceOnboardingReplay)
     private var forceOnboardingReplay = false
@@ -27,103 +31,225 @@ struct OnboardingView: View {
         (isReplay || forceOnboardingReplay) && container?.serverState.activeServer != nil
     }
 
+    private var isFirstRun: Bool {
+        !onboardingComplete && !isReplay && !forceOnboardingReplay
+    }
+
+    private var canSkipFirstSignIn: Bool {
+        isFirstRun && container?.serverState.activeServer == nil
+    }
+
     private var appLocale: Locale {
         let code = appLanguageCode.isEmpty ? AppLanguage.current.code : appLanguageCode
         return Locale(identifier: code)
     }
 
-    private var albumAssetsReady: Bool {
-        container?.serverState.activeServer != nil
-            && container?.albumCoverPreloadService.state.isComplete == true
-    }
-
     private func advanceFromCache() {
-        step = albumAssetsReady ? .about : .albumCovers
+        push(.downloads)
     }
 
     var body: some View {
-        Group {
-            switch step {
-            case .language:
-                OnboardingLanguageStepView(onContinue: {
-                    step = hasExistingServer ? .cache : .serverSignIn
-                })
-                .transition(stepTransition)
-
-            case .serverSignIn:
-                if let serverViewModel {
-                    OnboardingServerSignInView(
-                        viewModel: serverViewModel,
-                        // Keep optional services in their own menus; first sign-in ends with
-                        // a short introduction before entering the library.
-                        onConnected: {
-                            if isReplay || forceOnboardingReplay {
-                                step = .cache
-                            } else {
-                                pendingWelcome = true
-                                step = .welcome
-                            }
-                        },
-                        onBack: { step = .language }
-                    )
-                    .transition(stepTransition)
-                } else {
-                    ProgressView()
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        NavigationStack(path: $path) {
+            stepContent(.language)
+                .navigationDestination(for: OnboardingStep.self) { step in
+                    // Steps reached after sign-in must not return to it, so
+                    // only those hide the system back button. Every other step
+                    // keeps the native back button and swipe-back.
+                    if blocksBackNavigation(step) {
+                        stepContent(step)
+                            .navigationBarBackButtonHidden()
+                    } else {
+                        stepContent(step)
+                    }
                 }
-
-            case .cache:
-                OnboardingCacheStepView(
-                    onSkip: { advanceFromCache() },
-                    onContinue: { advanceFromCache() },
-                    totalSteps: albumAssetsReady ? 2 : 3
-                )
-                .transition(stepTransition)
-
-            case .albumCovers:
-                OnboardingAlbumCoversStepView(
-                    onSkip: { step = .about },
-                    onContinue: { step = .about },
-                    onReconnect: { step = .serverSignIn }
-                )
-                .transition(stepTransition)
-
-            case .about:
-                OnboardingAboutView(onContinue: { step = .welcome })
-                    .transition(stepTransition)
-
-            case .welcome:
-                OnboardingWelcomeView(onComplete: { finishOnboarding() })
-                    .transition(stepTransition)
-            }
         }
+        .tint(LumaColors.controlAccent)
         .environment(\.locale, appLocale)
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: step)
-        .task {
-            if serverViewModel == nil, let container {
-                serverViewModel = OnboardingViewModel(
-                    serverService: container.serverService,
-                    jellyfinService: container.jellyfinService,
-                    jellyfinDiscoveryService: container.jellyfinDiscoveryService
-                )
-            }
+        .onChange(of: container?.quickConnectCoordinator.presentationRequested) { _, requested in
+            guard requested == true,
+                  container?.quickConnectCoordinator.hasPendingSession == true,
+                  path.last != .serverSignIn else { return }
+            path = [.serverSignIn]
+        }
+        .task(id: waitsForIntroduction) {
+            guard !waitsForIntroduction else { return }
+            if serverViewModel == nil { serverViewModel = makeServerViewModel() }
             // Existing users upgrading: server already set, skip all onboarding steps.
             // Developer replay sets forceOnboardingReplay so this path must not fire.
-            if !isReplay, !forceOnboardingReplay, container?.serverState.activeServer != nil {
+            if !isReplay, !forceOnboardingReplay, container?.serverState.authenticatedAccountID != nil {
                 if pendingWelcome {
-                    step = .welcome
+                    path = [.welcome]
                 } else {
                     onboardingComplete = true
                 }
             }
+            // A code survives process death; reopen the surface that owns it
+            // instead of issuing a second code from the language step.
+            if container?.quickConnectCoordinator.hasPendingSession == true,
+               path.last != .serverSignIn {
+                path = [.serverSignIn]
+            }
         }
     }
 
-    private var stepTransition: AnyTransition {
-        .asymmetric(
-            insertion: .move(edge: .trailing),
-            removal: .move(edge: .leading)
-        )
+    @ViewBuilder
+    private func stepContent(_ step: OnboardingStep) -> some View {
+        switch step {
+        case .language:
+            OnboardingLanguageStepView(onContinue: continueFromLanguage)
+
+        case let .translationLanguages(selection, available):
+            OnboardingTranslationLanguagePicker(
+                languages: available,
+                initialSelection: selection,
+                onSelect: {
+                    downloadLanguages = $0
+                    pop()
+                }
+            )
+
+        case .serverSignIn:
+            if let serverViewModel {
+                OnboardingServerSignInView(
+                    viewModel: serverViewModel,
+                    // Keep optional services in their own menus; first sign-in ends with
+                    // a short introduction before entering the library.
+                    onConnected: {
+                        if isReplay || forceOnboardingReplay {
+                            if let cacheIndex = path.lastIndex(of: .cache) {
+                                path = Array(path.prefix(through: cacheIndex))
+                            } else {
+                                push(.cache)
+                            }
+                        } else {
+                            continueAfterSignIn()
+                        }
+                    },
+                    onBack: pop,
+                    onSkipSignIn: canSkipFirstSignIn ? { showWelcome(skippingSignIn: true) } : nil,
+                    usesExistingNavigationStack: true
+                )
+            } else {
+                ProgressView()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+
+        case .serverReentry:
+            if let container, let server = container.serverState.activeServer {
+                ServerPasswordSignInView(
+                    server: server, serverService: container.serverService,
+                    isSheet: false, onClose: pop, onConnected: { showWelcome() }
+                )
+            }
+
+        case .privacy:
+            // A step of setup rather than a sheet over it.
+            ConsentSheet.privacy(
+                onAccept: {
+                    acceptedPrivacyVersion = PrivacyConsent.version
+                    push(.downloads)
+                },
+                onDecline: cancelSignIn)
+            .navigationBarTitleDisplayMode(.inline)
+
+        case .cache:
+            OnboardingCacheStepView(
+                onSkip: { advanceFromCache() },
+                onContinue: { advanceFromCache() },
+                totalSteps: 3
+            )
+
+        case .downloads:
+            OnboardingDownloadsStepView(
+                onSkip: finishDownloadsStep,
+                onContinue: finishDownloadsStep,
+                onReconnect: { push(.serverSignIn) },
+                downloadLanguages: $downloadLanguages,
+                onEditLanguages: { selection, available in
+                    push(.translationLanguages(selection, available: available))
+                },
+                stepIndex: hasExistingServer ? 1 : 0,
+                totalSteps: hasExistingServer ? 3 : 1
+            )
+
+        case .about:
+            OnboardingAboutView(onContinue: { showWelcome() })
+
+        case .welcome:
+            OnboardingWelcomeView(
+                onComplete: finishOnboarding,
+                showsBackgroundWorkNote: container?.serverState.authenticatedAccountID != nil
+            )
+            .toolbar(.hidden, for: .navigationBar)
+        }
+    }
+
+    private func blocksBackNavigation(_ step: OnboardingStep) -> Bool {
+        switch step {
+        case .privacy, .cache, .downloads, .about, .welcome: true
+        default: false
+        }
+    }
+
+    private func makeServerViewModel() -> OnboardingViewModel? {
+        container.map {
+            OnboardingViewModel(
+                serverService: $0.serverService,
+                jellyfinService: $0.jellyfinService,
+                jellyfinDiscoveryService: $0.jellyfinDiscoveryService,
+                quickConnect: $0.quickConnectCoordinator
+            )
+        }
+    }
+
+    /// Declining the notice cancels the sign-in and returns to the sign-in step.
+    private func cancelSignIn() {
+        Task { @MainActor in
+            if let accountID = container?.serverState.authenticatedAccountID {
+                await container?.cancelSignIn(accountID: accountID)
+            }
+            // A fresh form: the previous one still shows the finished connection.
+            serverViewModel = makeServerViewModel()
+            path = [.serverSignIn]
+        }
+    }
+
+    /// The privacy notice first, when unanswered, then the optional downloads
+    /// (album covers, translation languages).
+    private func continueAfterSignIn() {
+        let asks = !PrivacyConsent.isSuppressed && acceptedPrivacyVersion < PrivacyConsent.version
+        push(asks ? .privacy : .downloads)
+    }
+
+    private func push(_ step: OnboardingStep) {
+        guard path.last != step else { return }
+        path.append(step)
+    }
+
+    /// Replays (an account already exists) continue to About; first runs finish.
+    private func finishDownloadsStep() {
+        if hasExistingServer { push(.about) } else { showWelcome() }
+    }
+
+    private func continueFromLanguage() {
+        if hasExistingServer {
+            push(.cache)
+        } else if container?.serverState.needsCredentialReentry == true {
+            push(.serverReentry)
+        } else {
+            push(.serverSignIn)
+        }
+    }
+
+    private func pop() {
+        guard !path.isEmpty else { return }
+        path.removeLast()
+    }
+
+    private func showWelcome(skippingSignIn: Bool = false) {
+        skippedSignIn = skippingSignIn
+        if isFirstRun && !skippingSignIn { pendingWelcome = true }
+        push(.welcome)
     }
 
     private func finishOnboarding() {
@@ -131,9 +257,9 @@ struct OnboardingView: View {
             onReplayComplete?()
             return
         }
-        guard container?.serverState.activeServer != nil else {
+        guard skippedSignIn || container?.serverState.authenticatedAccountID != nil else {
             onboardingComplete = false
-            step = .serverSignIn
+            path.removeAll()
             return
         }
         forceOnboardingReplay = false
@@ -141,7 +267,7 @@ struct OnboardingView: View {
         // Users can listen as soon as sign-in succeeds. Search prepares in the
         // background; full-library artwork can be requested from Storage.
         container?.libraryPreparationService.deferPresentation()
-        if let container {
+        if let container, container.serverState.authenticatedAccountID != nil {
             container.libraryIndexService.ensureIndexed(using: container.libraryService)
         }
         onboardingComplete = true

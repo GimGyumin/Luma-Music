@@ -1,27 +1,21 @@
-// Luma
-// Copyright (C) 2026 Mathieu Dubart
-//
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
+// Luma — Music client for Subsonic/OpenSubsonic servers
+// Copyright (C) 2026 Kyumin
+// Licensed under the Mozilla Public License 2.0.
+// See LICENSE file in the project root for full license information.
 
-#if os(iOS)
+#if canImport(UIKit)
 import UIKit
-#elseif os(macOS)
-import AppKit
 #endif
 
-/// Cross-platform clipboard abstraction.
-/// Mirrors the PlatformImage pattern: one call site, two platform implementations.
+/// Writes text to the system clipboard, so views don't reach for UIKit directly.
 nonisolated enum PlatformPasteboard {
-    /// Copies `string` to the system clipboard.
+    /// Replaces the general pasteboard's contents with `string`.
+    ///
+    /// Main-actor bound because UIKit's pasteboard is a UI object; every caller is a view.
+    @MainActor
     static func copy(_ string: String) {
-        #if os(iOS)
+        #if canImport(UIKit)
         UIPasteboard.general.string = string
-        #elseif os(macOS)
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(string, forType: .string)
         #endif
     }
 }

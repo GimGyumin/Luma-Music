@@ -100,23 +100,6 @@ final class AppleMusicSettings: ObservableObject {
         }
     }
 
-    /// When the developer token was last pasted in Settings (device clock).
-    var appleMusicDeveloperTokenUpdatedAt: Date? {
-        let raw = defaults.object(forKey: Self.appleMusicDeveloperTokenUpdatedAtKey)
-        if let interval = raw as? TimeInterval {
-            return Date(timeIntervalSince1970: interval)
-        }
-        if let date = raw as? Date {
-            return date
-        }
-        return nil
-    }
-
-    /// Claims from the current JWT (`iat` / `exp`), if parseable.
-    var appleMusicDeveloperTokenClaims: MusicKitDeveloperTokenInfo.Claims? {
-        MusicKitDeveloperTokenInfo.parse(appleMusicDeveloperToken)
-    }
-
     nonisolated static let enrichKey = "luma.appleMusic.enrichMetadata"
     nonisolated static let hapticsKey = "luma.haptics.withMusic"
     nonisolated static let hapticsIntensityKey = "luma.haptics.intensity"
@@ -178,10 +161,13 @@ final class AppleMusicSettings: ObservableObject {
             await AppleMusicCatalogService.shared.setCredentials(developerToken: token, storefront: storefront)
         }
 
+        // `queue: nil` and an asynchronous hop: with `.main`, a background
+        // `UserDefaults.set` blocks until the main thread runs this, which
+        // deadlocked playback when the writer held a lock the main thread needed.
         NotificationCenter.default.addObserver(
             forName: UserDefaults.didChangeNotification,
             object: defaults,
-            queue: .main
+            queue: nil
         ) { [weak self] _ in
             Task { @MainActor [weak self] in
                 self?.reloadFromDefaults()
@@ -207,14 +193,6 @@ final class AppleMusicSettings: ObservableObject {
         if spotifyClientId != id { spotifyClientId = id }
         let storefront = defaults.string(forKey: Self.appleMusicStorefrontKey) ?? ""
         if appleMusicStorefront != storefront { appleMusicStorefront = storefront }
-    }
-
-    var hasSpotifyCredentials: Bool {
-        !spotifyClientId.isEmpty && !spotifyClientSecret.isEmpty
-    }
-
-    var hasAppleMusicDeveloperToken: Bool {
-        !appleMusicDeveloperToken.isEmpty
     }
 
     private func notifySpotifyCredentialsChanged() {

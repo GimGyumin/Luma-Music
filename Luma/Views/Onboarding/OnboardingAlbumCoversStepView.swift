@@ -5,12 +5,17 @@
 
 import SwiftUI
 
-/// Onboarding step that downloads full-resolution cover art for the entire library.
-/// A full-library download starts only when the user chooses Download Now.
-struct OnboardingAlbumCoversStepView: View {
+/// Shown right after sign-in: optional downloads in one place — full-library
+/// album covers and the Apple Translation languages for lyrics. Nothing starts
+/// until the listener asks; Download Later continues to the app.
+struct OnboardingDownloadsStepView: View {
     let onSkip: () -> Void
     let onContinue: () -> Void
     let onReconnect: () -> Void
+    @Binding var downloadLanguages: TranslationDownloadLanguages?
+    let onEditLanguages: (TranslationDownloadLanguages, [Locale.Language]) -> Void
+    var stepIndex = 0
+    var totalSteps = 1
 
     @Environment(\.appContainer) private var container
     @State private var downloadAttempt = 0
@@ -19,11 +24,11 @@ struct OnboardingAlbumCoversStepView: View {
 
     var body: some View {
         OnboardingStepView(
-            icon: "square.stack.3d.up.fill",
-            title: String(localized: "Album Covers", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
-            subtitle: String(localized: "Download high-resolution cover art for your whole library so every page looks its best.", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
-            stepIndex: 1,
-            totalSteps: 3,
+            icon: "arrow.down.circle",
+            title: String(localized: "Downloads", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
+            subtitle: String(localized: "Download album covers and translation languages now, or later in Settings.", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
+            stepIndex: stepIndex,
+            totalSteps: totalSteps,
             onSkip: {
                 guard hasActiveServer else { onReconnect(); return }
                 container?.albumCoverPreloadService.pauseAutomaticDownloads()
@@ -31,12 +36,18 @@ struct OnboardingAlbumCoversStepView: View {
                 onSkip()
             },
             onContinue: { if hasActiveServer { onContinue() } else { onReconnect() } },
-            skipTitle: String(localized: "Download Later", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
+            skipTitle: String(localized: "Download Later", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
+            showsStepCount: totalSteps > 1
         ) {
             if let service = container?.albumCoverPreloadService {
-                Section {
+                Section(String(localized: "Album Covers", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)) {
                     VStack(alignment: .leading, spacing: 12) {
-                        if service.state.isDownloading {
+                        let state = service.state
+                        if let title = state.colorPreparationTitle {
+                            ProgressView(value: Double(state.colorsCompleted), total: Double(max(state.colorsTotal, 1))) {
+                                Text(title)
+                            }
+                        } else if service.state.isDownloading {
                             if service.state.isResolvingInventory {
                                 ProgressView()
                             } else {
@@ -63,7 +74,7 @@ struct OnboardingAlbumCoversStepView: View {
                             }
                         }
 
-                        if !service.state.isDownloading && (!service.state.isComplete || !hasActiveServer) {
+                        if !state.isDownloading && state.colorPreparationTitle == nil && (!state.isComplete || !hasActiveServer) {
                             Button {
                                 if container?.serverState.activeServer == nil { onReconnect() }
                                 else { downloadAttempt += 1 }
@@ -99,6 +110,7 @@ struct OnboardingAlbumCoversStepView: View {
                     .padding(.vertical, 4)
                 }
             }
+            OnboardingTranslationDownloadSection(selection: $downloadLanguages, onEditLanguages: onEditLanguages)
         }
         .task(id: downloadAttempt) {
             guard downloadAttempt > 0, let container, container.serverState.activeServer != nil,

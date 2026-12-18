@@ -6,15 +6,15 @@
 import Foundation
 import SwiftData
 
-/// A single counted playback event for Wrapped statistics.
+/// One listen that counts towards Replay statistics.
 ///
-/// Recorded when a track ends naturally (wasCompleted=true) or is skipped
-/// after at least 30 seconds (wasCompleted depends on position/duration ratio).
-/// All metadata fields are snapshotted at recording time for resilience against
-/// server-side deletions. PersistentModel instances never cross actor boundaries —
-/// use PlaybackEventDTO for all inter-actor communication.
+/// A listen is stored when a track plays to its end (`wasCompleted == true`) or is
+/// skipped after at least 30 seconds, in which case `wasCompleted` reflects how far it
+/// got. Titles and names are copied in at that moment so the history survives tracks
+/// being removed from the server. Models stay inside `StatsService`; other actors get
+/// `PlaybackEventDTO` copies.
 ///
-/// Defaults on non-optional properties are required for SwiftData CloudKit sync.
+/// Every non-optional property has a default because SwiftData's CloudKit sync requires it.
 @Model
 final class PlaybackEvent {
     #Index<PlaybackEvent>([\.timestamp], [\.serverId])

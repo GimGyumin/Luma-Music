@@ -35,9 +35,11 @@
 		<string>app.luma.cache.maintenance</string>
 	</array>
 	<key>CFBundleGetInfoString</key>
-	<string>Luma $(MARKETING_VERSION) (261116), © 2026 Kyumin</string>
+	<string>Luma $(MARKETING_VERSION) ($(CURRENT_PROJECT_VERSION)), © 2026 Kyumin</string>
 	<key>LumaBuildIdentifier</key>
-	<string>261116</string>
+	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>LumaAppGroupIdentifier</key>
+	<string>$(LUMA_APP_GROUP_IDENTIFIER)</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>© 2026 Kyumin</string>
 	<key>CFBundleURLTypes</key>
@@ -65,6 +67,27 @@
 	<dict>
 		<key>NSAllowsArbitraryLoads</key>
 		<true/>
+		<key>NSExceptionDomains</key>
+		<dict>
+			<key>apple.com</key>
+			<dict><key>NSIncludesSubdomains</key><true/></dict>
+			<key>itunes.com</key>
+			<dict><key>NSIncludesSubdomains</key><true/></dict>
+			<key>mzstatic.com</key>
+			<dict><key>NSIncludesSubdomains</key><true/></dict>
+			<key>musicbrainz.org</key>
+			<dict><key>NSIncludesSubdomains</key><true/></dict>
+			<key>wikimedia.org</key>
+			<dict><key>NSIncludesSubdomains</key><true/></dict>
+			<key>wikipedia.org</key>
+			<dict><key>NSIncludesSubdomains</key><true/></dict>
+			<key>wikidata.org</key>
+			<dict><key>NSIncludesSubdomains</key><true/></dict>
+			<key>spotify.com</key>
+			<dict><key>NSIncludesSubdomains</key><true/></dict>
+			<key>listenbrainz.org</key>
+			<dict><key>NSIncludesSubdomains</key><true/></dict>
+		</dict>
 	</dict>
 	<key>UIBackgroundModes</key>
 	<array>

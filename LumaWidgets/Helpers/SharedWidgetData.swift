@@ -5,24 +5,30 @@
 
 import SwiftUI
 import WidgetKit
+import ImageIO
 
 enum SharedWidgetData {
-    /// Loads cover art from the shared container's CoverArt directory.
-    /// Returns nil if the file doesn't exist or fails to decode.
-    static func image(forCoverArtId coverArtId: String) -> PlatformImage? {
-        guard let url = SharedStorage.coverArtCacheDirectory?.appendingPathComponent("\(coverArtId).jpg") else {
-            return nil
-        }
-        guard let data = try? Data(contentsOf: url) else { return nil }
-        return PlatformImage(data: data)
-    }
+    /// Pixel sizes close to what is drawn at 3×. WidgetKit has a tight memory
+    /// limit and rejects timelines holding oversized images, which shows up as
+    /// blank covers or a widget that stops updating.
+    static let heroPixels = 390
+    static let rowPixels = 160
+    static let tilePixels = 300
 
-    /// Decodes a packed RGB Int (0xRRGGBB) to a SwiftUI Color.
-    static func color(fromPacked packed: Int) -> Color {
-        let r = Double((packed >> 16) & 0xFF) / 255.0
-        let g = Double((packed >> 8) & 0xFF) / 255.0
-        let b = Double(packed & 0xFF) / 255.0
-        return Color(red: r, green: g, blue: b)
+    /// Cover art from the shared container, decoded no larger than `maxPixels`.
+    /// Returns nil if the file doesn't exist or fails to decode.
+    static func image(forFilename filename: String?, maxPixels: Int) -> PlatformImage? {
+        guard let filename, let url = SharedStorage.coverArtCacheDirectory?.appendingPathComponent(filename),
+              let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary)
+        else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixels,
+        ]
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        return UIImage(cgImage: image)
     }
 
     /// Reads the latest now-playing snapshot, or nil when Luma has not played anything yet.
@@ -35,11 +41,6 @@ enum SharedWidgetData {
         }
     }
 
-    /// Reads the latest recently played track from SharedStorage, or nil if empty.
-    static func latestRecentlyPlayed() -> SharedTrackInfo? {
-        recentlyPlayed(limit: 1).first
-    }
-
     static func recentlyPlayed(limit: Int = 8) -> [SharedTrackInfo] {
         SharedStorage.read { defaults in
             guard limit > 0,
@@ -50,17 +51,5 @@ enum SharedWidgetData {
             var seen = Set<String>()
             return items.filter { seen.insert($0.id).inserted }.prefix(limit).map { $0 }
         }
-    }
-
-    /// Dominant color for a coverArtId, falling back to LumaAccent if absent.
-    static func dominantColor(forCoverArtId coverArtId: String?) -> Color {
-        let fallback = Color("LumaAccent")
-        guard let coverArtId else { return fallback }
-        let packed: Int? = SharedStorage.read { defaults in
-            let dict = defaults.dictionary(forKey: SharedStorageKey.dominantColors.rawValue)
-            return dict?[coverArtId] as? Int
-        }
-        guard let packed else { return fallback }
-        return color(fromPacked: packed)
     }
 }

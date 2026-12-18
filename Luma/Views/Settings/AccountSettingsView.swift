@@ -8,445 +8,163 @@ import SwiftSonic
 import SwiftUI
 
 struct AccountSettingsView: View {
+    var onLoggedOut: (() -> Void)? = nil
     @Environment(\.appContainer) private var container
     @Environment(\.dismiss) private var dismiss
+    @Environment(AccountSheetPresentation.self) private var accountPresentation: AccountSheetPresentation?
 
     @State private var user: User?
-    @State private var capabilities: ServerCapabilities?
-    @State private var scanStatus: ScanStatus?
-    @State private var isLoadingInfo = false
-    @State private var isSyncing = false
-    @State private var isScanning = false
     @State private var statusMessage: String?
-    @State private var statusIsError = false
     @State private var showChangePassword = false
     @State private var showLogoutConfirm = false
-    @State private var pollTask: Task<Void, Never>?
+    @State private var showAccountVerification = false
 
     private var server: ServerSnapshot? { container?.serverState.activeServer }
 
     var body: some View {
         Form {
-            accountSection
-            if let server, container?.serverState.needsSubsonicVerification == true {
-                Section { AccountVerificationRow(server: server) }
+            if let server {
+                identitySection(server)
+                accountDetails
+                securitySection(server)
+                sessionSection
             }
-            librarySection
-            serverInfoSection
-            sessionSection
             if let statusMessage {
                 Section {
                     Text(statusMessage)
                         .font(.footnote)
-                        .foregroundStyle(statusIsError ? .red : .secondary)
+                        .foregroundStyle(.red)
                 }
             }
         }
         .formStyle(.grouped)
         .modifier(SettingsSubpageStyle())
-        .navigationTitle(String(localized: "Account", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
-        #if os(iOS)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
-        .task {
-            await loadInfo()
-        }
-        .onDisappear {
-            pollTask?.cancel()
+        .navigationTitle("Account")
+        .task(id: server?.id) {
+            await loadUser()
         }
         .sheet(isPresented: $showChangePassword) {
             if let server, let serverService = container?.serverService {
                 ChangePasswordSheet(server: server, serverService: serverService)
             }
         }
-        .lumaDestructiveAlert(
-            String(localized: "Log Out?", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
+        .modifier(AccountVerificationSignInSheet(isPresented: $showAccountVerification))
+        .modifier(AccountSignOutAlert(
             isPresented: $showLogoutConfirm,
-            message: String(localized: "This removes saved servers, downloads, caches, Home pins, and local search history from this device. Settings and iCloud listening history are kept.", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
-            destructiveButtonTitle: String(localized: "Log Out", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
-        ) {
-            Task { await logOut() }
+            onLoggedOut: { if let onLoggedOut { onLoggedOut() } else { dismiss() } },
+            onFailure: { statusMessage = $0 }))
+    }
+
+    private func identitySection(_ server: ServerSnapshot) -> some View {
+        Section {
+            VStack(spacing: LumaSpacing.s) {
+                LumaProfileAvatar(username: server.username, size: 64)
+                Text(server.username)
+                    .font(.title2.weight(.semibold))
+                    .multilineTextAlignment(.center)
+                    .accessibilityAddTraits(.isHeader)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, LumaSpacing.m)
+            .listRowBackground(Color.clear)
         }
     }
 
-    // MARK: - Sections
+    @ViewBuilder
+    private var accountDetails: some View {
+        if let user {
+            Section {
+                if let email = user.email, !email.isEmpty {
+                    SettingsValueRow("Email", value: email)
+                }
+                SettingsValueRow(
+                    "Role",
+                    value: user.adminRole == true
+                        ? String(localized: "Administrator", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
+                        : String(localized: "User", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
+                )
+                if let maxBitRate = user.maxBitRate {
+                    SettingsValueRow("Max bitrate", value: "\(maxBitRate) kbps")
+                }
+            } header: {
+                SettingsSectionHeader("Account Info")
+            }
+        }
+    }
 
-    private var accountSection: some View {
+    private func securitySection(_ server: ServerSnapshot) -> some View {
         Section {
-            LabeledContent {
-                Text(server?.username ?? "—")
-                    .foregroundStyle(.secondary)
-            } label: {
-                Label {
-                    Text(String(localized: "Username", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
-                } icon: {
-                    SettingsIcon(systemImage: "person.circle.fill", color: Color.lumaAccent)
-                }
-            }
-            if let email = user?.email, !email.isEmpty {
-                LabeledContent {
-                    Text(email)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                } label: {
-                    Label {
-                        Text(String(localized: "Email", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
-                    } icon: {
-                        SettingsIcon(systemImage: "envelope.fill", color: .blue)
-                    }
-                }
-            }
-            LabeledContent {
-                Text(user?.adminRole == true
-                      ? String(localized: "Administrator", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
-                      : String(localized: "User", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
-                    .foregroundStyle(.secondary)
-            } label: {
-                Label {
-                    Text(String(localized: "Role", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
-                } icon: {
-                    SettingsIcon(systemImage: "person.badge.shield.checkmark.fill", color: .indigo)
-                }
-            }
-            if let maxBitRate = user?.maxBitRate {
-                LabeledContent {
-                    Text("\(maxBitRate) kbps")
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
-                } label: {
-                    Label {
-                        Text(String(localized: "Max bitrate", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
-                    } icon: {
-                        SettingsIcon(systemImage: "speedometer", color: .teal)
-                    }
-                }
+            if container?.serverState.needsSubsonicVerification == true {
+                AccountVerificationRow(isPresentingSignIn: $showAccountVerification)
             }
             Button {
                 showChangePassword = true
             } label: {
-                Label {
-                    Text(String(localized: "Change Password", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
-                } icon: {
-                        SettingsIcon(systemImage: "lock.shield.fill", color: .orange)
-                }
+                SettingsRowLabel(title: "Change Password", systemImage: "lock", color: .orange)
             }
         } header: {
-            SettingsSectionHeader(verbatim: String(localized: "Account Info", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
-        } footer: {
-            Text(String(localized: "Account details come from your Subsonic server. Changing the password updates the server and the Keychain on this device.", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
-                .font(.footnote)
-                .foregroundStyle(.tertiary)
-        }
-    }
-
-    private var serverInfoSection: some View {
-        Section {
-            LabeledContent {
-                Text(server?.displayName ?? "—")
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            } label: {
-                Label {
-                    Text(String(localized: "Display Name", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
-                } icon: {
-                    SettingsIcon(systemImage: "text.badge.checkmark", color: .gray)
-                }
-            }
-            LabeledContent {
-                Text(server?.baseURL ?? "—")
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-                    .truncationMode(.middle)
-            } label: {
-                Label {
-                    Text(String(localized: "Address", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
-                } icon: {
-                    SettingsIcon(systemImage: "globe", color: .blue)
-                }
-            }
-            LabeledContent {
-                Text(capabilities?.serverType ?? "—")
-                    .foregroundStyle(.secondary)
-            } label: {
-                Label {
-                    Text(String(localized: "Server Type", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
-                } icon: {
-                    SettingsIcon(systemImage: "server.rack", color: .blue)
-                }
-            }
-            LabeledContent {
-                Text(capabilities?.serverVersion ?? server?.serverVersion ?? "—")
-                    .foregroundStyle(.secondary)
-            } label: {
-                Label {
-                    Text(String(localized: "Server Version", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
-                } icon: {
-                    SettingsIcon(systemImage: "info.circle.fill", color: .blue)
-                }
-            }
-            LabeledContent {
-                Text(capabilities?.apiVersion ?? "—")
-                    .foregroundStyle(.secondary)
-            } label: {
-                Label {
-                    Text(String(localized: "API Version", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
-                } icon: {
-                        SettingsIcon(systemImage: "number.circle.fill", color: .purple)
-                }
-            }
-            if isLoadingInfo {
-                ProgressView()
-            }
-        } header: {
-            SettingsSectionHeader(verbatim: String(localized: "Server Info", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
-        }
-    }
-
-    private var librarySection: some View {
-        Section {
-            Button {
-                Task { await syncLibrary() }
-            } label: {
-                if isSyncing {
-                    HStack(spacing: LumaSpacing.s) {
-                        ProgressView().scaleEffect(0.8)
-                        Text(String(localized: "Syncing…", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
-                    }
-                } else {
-                    Label {
-                        Text(String(localized: "Sync Library Data", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
-                    } icon: {
-                        SettingsIcon(systemImage: "arrow.triangle.2.circlepath.circle.fill", color: .blue)
-                    }
-                }
-            }
-            .disabled(isSyncing || isScanning)
-
-            Button {
-                Task { await startScan(.quick) }
-            } label: {
-                Label {
-                    Text(String(localized: "Quick Scan", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
-                } icon: {
-                    SettingsIcon(systemImage: "sparkles", color: .orange)
-                }
-            }
-            .disabled(isScanning || isSyncing)
-
-            Button {
-                Task { await startScan(.full) }
-            } label: {
-                Label {
-                    Text(String(localized: "Full Scan", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
-                } icon: {
-                    SettingsIcon(systemImage: "internaldrive.fill", color: LumaColors.accent)
-                }
-            }
-            .disabled(isScanning || isSyncing)
-
-            if let scanStatus {
-                LabeledContent {
-                    Text(scanStatus.scanning
-                          ? String(localized: "Scanning…", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
-                          : String(localized: "Idle", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
-                        .foregroundStyle(.secondary)
-                } label: {
-                    Label {
-                        Text(String(localized: "Scan Status", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
-                    } icon: {
-                        SettingsIcon(systemImage: "arrow.counterclockwise.circle.fill", color: .gray)
-                    }
-                }
-                if let count = scanStatus.count {
-                    LabeledContent {
-                        Text("\(count)")
-                            .foregroundStyle(.secondary)
-                            .monospacedDigit()
-                    } label: {
-                        Label {
-                            Text(String(localized: "Files indexed", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
-                        } icon: {
-                            SettingsIcon(systemImage: "doc.fill", color: .green)
-                        }
-                    }
-                }
-                if let folders = scanStatus.folderCount {
-                    LabeledContent {
-                        Text("\(folders)")
-                            .foregroundStyle(.secondary)
-                            .monospacedDigit()
-                    } label: {
-                        Label {
-                            Text(String(localized: "Folders", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
-                        } icon: {
-                            SettingsIcon(systemImage: "folder.fill", color: .orange)
-                        }
-                    }
-                }
-                if let last = scanStatus.lastScan {
-                    LabeledContent {
-                        Text(last.formatted(date: .abbreviated, time: .shortened))
-                            .foregroundStyle(.secondary)
-                    } label: {
-                        Label {
-                            Text(String(localized: "Last scan", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
-                        } icon: {
-                            SettingsIcon(systemImage: "clock.fill", color: LumaColors.accent)
-                        }
-                    }
-                }
-            }
-        } header: {
-            SettingsSectionHeader(verbatim: String(localized: "Library", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
-        } footer: {
-            Text(String(localized: "Sync refreshes favorites and clears Luma’s API caches. Quick Scan asks the server to rescan new or changed files; Full Scan forces a complete rescan when the server supports it (e.g. Navidrome).", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
+            SettingsSectionHeader("Security")
         }
     }
 
     private var sessionSection: some View {
         Section {
-            Button(role: .destructive) {
+            SettingsActionRow("Sign Out", isDestructive: true) {
                 showLogoutConfirm = true
-            } label: {
-                Label {
-                    Text(String(localized: "Log Out", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
-                } icon: {
-                    SettingsIcon(systemImage: "rectangle.portrait.and.arrow.right.fill", color: .red)
-                }
             }
-        } header: {
-            SettingsSectionHeader(verbatim: String(localized: "Session", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
         }
     }
 
-    // MARK: - Actions
-
-    private func loadInfo() async {
+    private func loadUser() async {
+        user = nil
+        statusMessage = nil
         guard let container, let server else { return }
-        isLoadingInfo = true
-        defer { isLoadingInfo = false }
         do {
             let client = try await container.serverService.makeSwiftSonicClient()
-            async let userTask = client.getUser(username: server.username)
-            async let capsTask = client.refreshCapabilities()
-            async let scanTask = client.getScanStatus()
-            user = try await userTask
-            capabilities = try await capsTask
-            scanStatus = try? await scanTask
+            let loadedUser = try await client.getUser(username: server.username)
+            guard !Task.isCancelled, self.server?.id == server.id else { return }
+            user = loadedUser
         } catch {
-            Logger.settings.error("Account info load failed: \(error.localizedDescription, privacy: .public)")
-            present(String(localized: "Couldn’t load account info.", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale), error: true)
+            guard !Task.isCancelled, self.server?.id == server.id else { return }
+            Logger.settings.error("Account info load failed: \(error.logSummary, privacy: .public)")
+            statusMessage = String(localized: "Couldn’t load account info.", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
+        }
+    }
+}
+
+// MARK: - Sign out
+
+struct AccountSignOutAlert: ViewModifier {
+    @Binding var isPresented: Bool
+    let onLoggedOut: () -> Void
+    let onFailure: (String) -> Void
+    @Environment(\.appContainer) private var container
+    @Environment(AccountSheetPresentation.self) private var accountPresentation: AccountSheetPresentation?
+
+    func body(content: Content) -> some View {
+        content.lumaDestructiveAlert(
+            String(localized: "Sign Out?", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
+            isPresented: $isPresented,
+            message: String(localized: "This removes saved servers, downloads, caches, Home pins, and local search history from this device. Settings and listening history are kept.", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
+            destructiveButtonTitle: String(localized: "Sign Out", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
+        ) {
+            Task { await signOut() }
         }
     }
 
-    private func syncLibrary() async {
-        guard let container else { return }
-        isSyncing = true
-        defer { isSyncing = false }
-        do {
-            await container.libraryService.invalidateClientCache()
-            await container.playlistService.invalidateClientCache()
-            await container.radioService.invalidateClientCache()
-            try await container.favoritesService.syncFromServer()
-            present(String(localized: "Library data synced.", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale), error: false)
-        } catch {
-            Logger.settings.error("Library sync failed: \(error.localizedDescription, privacy: .public)")
-            present(error.localizedDescription, error: true)
-        }
-    }
-
-    private func startScan(_ mode: LibraryScanMode) async {
-        guard let container, let server else { return }
-        isScanning = true
-        present(
-            mode == .full
-                ? String(localized: "Starting full scan…", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
-                : String(localized: "Starting quick scan…", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
-            error: false
-        )
-        do {
-            let status = try await LibraryScanService.startScan(
-                mode: mode,
-                baseURL: server.baseURL,
-                username: server.username,
-                serverService: container.serverService
-            )
-            scanStatus = status
-            if status.scanning {
-                present(String(localized: "Scan started on the server.", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale), error: false)
-                beginPolling()
-            } else {
-                isScanning = false
-                present(String(localized: "Scan finished.", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale), error: false)
-                prepareLibraryAfterScan()
-            }
-        } catch {
-            isScanning = false
-            Logger.settings.error("Scan failed: \(error.localizedDescription, privacy: .public)")
-            present(error.localizedDescription, error: true)
-        }
-    }
-
-    private func beginPolling() {
-        pollTask?.cancel()
-        pollTask = Task {
-            guard let container else { return }
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(2))
-                guard !Task.isCancelled else { break }
-                do {
-                    let status = try await LibraryScanService.status(
-                        serverService: container.serverService
-                    )
-                    scanStatus = status
-                    if !status.scanning {
-                        isScanning = false
-                        present(String(localized: "Scan finished.", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale), error: false)
-                        prepareLibraryAfterScan()
-                        break
-                    }
-                } catch {
-                    isScanning = false
-                    present(error.localizedDescription, error: true)
-                    break
-                }
-            }
-        }
-    }
-
-    /// A scan is how the user says "I just added music", so the local index and the artwork are
-    /// prepared immediately instead of waiting for the next launch to notice the new file count.
-    ///
-    /// This is also the in-app trigger for the library-preparation Live Activity: it runs while the
-    /// user is watching Settings, which is exactly the "task the user is actively tracking" case
-    /// ActivityKit asks for. The pass itself still decides whether there is anything to do.
-    private func prepareLibraryAfterScan() {
-        guard let container else { return }
-        Task {
-            await container.libraryPreparationService.prepareIfLibraryChanged(
-                serverService: container.serverService,
-                libraryService: container.libraryService,
-                indexService: container.libraryIndexService,
-                coverPreload: container.albumCoverPreloadService
-            )
-        }
-    }
-
-    private func logOut() async {
+    private func signOut() async {
         guard let container else { return }
         do {
             try await container.logOutAndClearLocalData()
-            dismiss()
+            if let accountPresentation, accountPresentation.destination != nil {
+                accountPresentation.destination = nil
+                return
+            }
+            onLoggedOut()
         } catch {
-            Logger.settings.error("Log out failed: \(error.localizedDescription, privacy: .public)")
-            present(error.localizedDescription, error: true)
+            Logger.settings.error("Sign out failed: \(error.logSummary, privacy: .public)")
+            onFailure(error.localizedDescription)
         }
-    }
-
-    private func present(_ message: String, error: Bool) {
-        statusMessage = message
-        statusIsError = error
     }
 }
 
@@ -495,28 +213,22 @@ private struct ChangePasswordSheet: View {
             .formStyle(.grouped)
             .modifier(SettingsSubpageStyle())
             .navigationTitle(String(localized: "Change Password", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
-            #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
-            #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(String(localized: "Cancel", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)) { dismiss() }
+                    LumaToolbarCancelButton { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     if isSaving {
                         ProgressView()
                     } else {
-                        Button(String(localized: "Save", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)) {
+                        LumaToolbarConfirmButton(title: "Save", isEnabled: canSave) {
                             Task { await save() }
                         }
-                        .disabled(!canSave)
                     }
                 }
             }
         }
-        #if os(macOS)
-        .frame(minWidth: 360, minHeight: 220)
-        #endif
     }
 
     private func save() async {
@@ -540,7 +252,7 @@ private struct ChangePasswordSheet: View {
             )
             dismiss()
         } catch {
-            Logger.settings.error("Change password failed: \(error.localizedDescription, privacy: .public)")
+            Logger.settings.error("Change password failed: \(error.logSummary, privacy: .public)")
             errorMessage = error.localizedDescription
         }
     }

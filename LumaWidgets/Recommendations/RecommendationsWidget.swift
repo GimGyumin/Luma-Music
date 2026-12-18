@@ -1,3 +1,10 @@
+// Luma — Music client for Subsonic/OpenSubsonic servers
+// Copyright holders: see COPYRIGHT and NOTICE in the project root.
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 import SwiftUI
 import WidgetKit
 
@@ -77,9 +84,7 @@ struct RecommendationsWidgetView: View {
                 }
             }
         }
-        .containerBackground(for: .widget) {
-            WidgetCardBackground()
-        }
+        .lumaWidgetBackground()
     }
 
     private var small: some View {
@@ -245,11 +250,11 @@ private struct MixStyle {
         switch kind {
         case "getUp": pair = ("#F0A202", "#8B3A00")
         case "heavyRotation": pair = ("#E85D4C", "#6B1A14")
-        case "newMusic": pair = ("#377EEC", "#1B3A6B")
+        case "newMusic": pair = ("#55AFF8", "#1B3A6B")
         case "essentials": pair = ("#C44B9F", "#4A1638")
         case "chill": pair = ("#3DB8A0", "#0F3D36")
         case "focus": pair = ("#62D6D1", "#302478")
-        default: pair = ("#377EEC", "#1B3A6B")
+        default: pair = ("#55AFF8", "#1B3A6B")
         }
         return LinearGradient(colors: [Color(hex: pair.0), Color(hex: pair.1)],
                               startPoint: .topLeading, endPoint: .bottomTrailing)

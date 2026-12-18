@@ -1,3 +1,10 @@
+// Luma — Music client for Subsonic/OpenSubsonic servers
+// Copyright holders: see COPYRIGHT and NOTICE in the project root.
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 import Foundation
 
 nonisolated enum DiagnosticsBackendKind: String, Codable, Sendable, Equatable {
@@ -94,7 +101,6 @@ nonisolated struct DiagnosticsSessionSnapshot: Sendable, Equatable {
     var recentEvents: [DiagnosticsSessionEvent] = []
 
     var lastEvent: DiagnosticsSessionEvent? { recentEvents.first }
-    static let empty = DiagnosticsSessionSnapshot()
 }
 
 /// In-memory, size-bounded session history. Events contain only closed trace names,
@@ -162,12 +168,4 @@ nonisolated final class DiagnosticsSessionMonitor: @unchecked Sendable {
             continuation.yield(snapshot)
         }
     }
-
-    func resetForTests() {
-        lock.withLock {
-            snapshot = .empty
-            nextEventID = 1
-        }
-    }
 }
-

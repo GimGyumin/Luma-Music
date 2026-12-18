@@ -8,8 +8,9 @@ import Foundation
 
 /// Playback bridge for widget row controls. The app installs the closure during
 /// container setup; widget taps never need to foreground the app to resolve a row.
-nonisolated enum WidgetPlaybackBridge {
-    nonisolated(unsafe) static var playTrack: (@Sendable (String, String?) async -> Void)?
+@MainActor
+enum WidgetPlaybackBridge {
+    static var playTrack: (@Sendable (String, String?) async -> Void)?
 }
 
 /// Plays a specific recently played track from the large widget. String-only
@@ -32,10 +33,11 @@ struct WidgetPlayTrackIntent: AudioPlaybackIntent {
     }
 
     func perform() async throws -> some IntentResult {
-        for _ in 0..<20 {
-            if WidgetPlaybackBridge.playTrack != nil { break }
-            do { try await Task.sleep(for: .milliseconds(100)) } catch { break }
+        for _ in 0..<100 {
+            if await WidgetPlaybackBridge.playTrack != nil { break }
+            try await Task.sleep(for: .milliseconds(100))
         }
+        try Task.checkCancellation()
         await WidgetPlaybackBridge.playTrack?(trackID, serverID)
         return .result()
     }
@@ -50,10 +52,11 @@ nonisolated struct PlayPauseIntent: AudioPlaybackIntent {
         // A widget tap can arrive while the host app is finishing its background
         // launch. Give the bridge a short window to be installed instead of
         // silently dropping the command and letting the system foreground the app.
-        for _ in 0..<20 {
-            if NowPlayingBridge.performTogglePlayPause != nil { break }
-            do { try await Task.sleep(for: .milliseconds(100)) } catch { break }
+        for _ in 0..<100 {
+            if await NowPlayingBridge.performTogglePlayPause != nil { break }
+            try await Task.sleep(for: .milliseconds(100))
         }
+        try Task.checkCancellation()
         await NowPlayingBridge.performTogglePlayPause?()
         return .result()
     }

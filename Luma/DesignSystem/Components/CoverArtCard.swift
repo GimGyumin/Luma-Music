@@ -5,15 +5,10 @@
 
 import SwiftUI
 
-/// Unified cover art wrapper used everywhere an album or playlist thumbnail appears.
+/// The square album / playlist thumbnail used across the app. It loads the image through `CoverArtView`,
+/// keeps a 1:1 frame, and applies `.lumaCoverStyle()` (shadow in light mode, hairline border in dark mode).
+/// While the image loads, `CoverArtView` shows its gradient placeholder with a symbol.
 ///
-/// Handles:
-/// - Async loading via CoverArtView
-/// - Consistent 1:1 aspect ratio and clip
-/// - Shadow in light mode / thin border in dark mode via `.lumaCoverStyle()`
-/// - Accessible placeholder (gradient + music note icon)
-///
-/// Usage:
 /// ```swift
 /// CoverArtCard(id: album.coverArt ?? album.id, size: 60)
 /// CoverArtCard(id: song.coverArt ?? song.id, size: 220, cornerRadius: LumaCornerRadius.large)
@@ -22,7 +17,7 @@ struct CoverArtCard: View {
     let id: String
     let size: CGFloat
     /// Optional explicit tier. Default `nil` preserves CoverArtView's size-based resolution
-    /// (`size*2 >= 480 ? .hero : .thumb`) — existing callers are unaffected. Pass `.hero` for a
+    /// (`ArtworkTier.resolve(requestedPixels: size * 2)`). Pass `.hero` for a
     /// full-res surface whose display size is below 480px (e.g. Wrapped artist cards).
     var tier: ArtworkTier? = nil
     var cornerRadius: CGFloat = LumaCornerRadius.standard
@@ -30,28 +25,43 @@ struct CoverArtCard: View {
     var initialImage: PlatformImage? = nil
     var placeholderTint: Color? = nil
 
+    /// Pixels requested from the server: twice the point size, so the image stays sharp on @2x screens.
+    private var requestedPixels: Int {
+        Int(size * 2)
+    }
+
     var body: some View {
-        CoverArtView(id: id, size: Int(size * 2), tier: tier, cornerRadius: cornerRadius, placeholderSystemImage: placeholderSystemImage, initialImage: initialImage, placeholderTint: placeholderTint)  // 2× for @2x sharpness
-            .frame(width: size, height: size)
-            .lumaCoverStyle(cornerRadius: cornerRadius)
+        CoverArtView(
+            id: id,
+            size: requestedPixels,
+            tier: tier,
+            cornerRadius: cornerRadius,
+            placeholderSystemImage: placeholderSystemImage,
+            initialImage: initialImage,
+            placeholderTint: placeholderTint
+        )
+        .frame(width: size, height: size)
+        .lumaCoverStyle(cornerRadius: cornerRadius)
+    }
+}
+
+/// Small, medium and large cards side by side, for the previews below.
+private struct CoverArtCardSizes: View {
+    var body: some View {
+        HStack(spacing: LumaSpacing.l) {
+            CoverArtCard(id: "preview-small", size: 44)
+            CoverArtCard(id: "preview-medium", size: 60)
+            CoverArtCard(id: "preview-large", size: 160, cornerRadius: LumaCornerRadius.large)
+        }
+        .padding()
     }
 }
 
 #Preview("Light") {
-    HStack(spacing: LumaSpacing.l) {
-        CoverArtCard(id: "preview-small", size: 44)
-        CoverArtCard(id: "preview-medium", size: 60)
-        CoverArtCard(id: "preview-large", size: 160, cornerRadius: LumaCornerRadius.large)
-    }
-    .padding()
+    CoverArtCardSizes()
 }
 
 #Preview("Dark") {
-    HStack(spacing: LumaSpacing.l) {
-        CoverArtCard(id: "preview-small", size: 44)
-        CoverArtCard(id: "preview-medium", size: 60)
-        CoverArtCard(id: "preview-large", size: 160, cornerRadius: LumaCornerRadius.large)
-    }
-    .padding()
-    .preferredColorScheme(.dark)
+    CoverArtCardSizes()
+        .preferredColorScheme(.dark)
 }

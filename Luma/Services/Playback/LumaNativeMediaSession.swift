@@ -1,7 +1,13 @@
+// Luma — Music client for Subsonic/OpenSubsonic servers
+// Copyright holders: see COPYRIGHT and NOTICE in the project root.
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 // `NowPlaying` and MediaSession are iOS 27 APIs. Mac Catalyst also satisfies
 // `os(iOS)`, but the framework is not available to that target, so keep this
 // session out of Catalyst/macOS builds.
-#if os(iOS) && !targetEnvironment(macCatalyst)
 import AppIntents
 import Foundation
 import MediaPlayer
@@ -16,11 +22,26 @@ import UIKit
 @MainActor @Observable
 final class LumaNativeMediaSession: @MainActor MediaSessionRepresentable {
     let id = "luma.playback"
-    private(set) var content: (any MediaContentRepresentable)?
-    private(set) var playbackSnapshot: MediaPlaybackSnapshot?
+    // The class is also realized on iOS 18/26 (for example when the runtime lists
+    // every class), where these iOS 27 types have no metadata. A stored property of
+    // such a type crashes there, so storage stays type-erased.
+    private var contentStorage: Any?
+    private var snapshotStorage: Any?
+    private(set) var content: (any MediaContentRepresentable)? {
+        get { contentStorage as? any MediaContentRepresentable }
+        set { contentStorage = newValue }
+    }
+    private(set) var playbackSnapshot: MediaPlaybackSnapshot? {
+        get { snapshotStorage as? MediaPlaybackSnapshot }
+        set { snapshotStorage = newValue }
+    }
     private var isLive = false
     @ObservationIgnored private(set) var metadata: [String: Any]?
-    @ObservationIgnored private var session: MediaSession<LumaNativeMediaSession>?
+    @ObservationIgnored private var sessionStorage: Any?
+    private var session: MediaSession<LumaNativeMediaSession>? {
+        get { sessionStorage as? MediaSession<LumaNativeMediaSession> }
+        set { sessionStorage = newValue }
+    }
     @ObservationIgnored private var primaryRequest: Task<Void, Never>?
     @ObservationIgnored private let action: @MainActor (NowPlayingService.RemoteCommand) async -> Void
     @ObservationIgnored private let identity: @MainActor () -> ServerRequestIdentity?
@@ -33,7 +54,11 @@ final class LumaNativeMediaSession: @MainActor MediaSessionRepresentable {
         let rate: Float
     }
     @ObservationIgnored private var clockKey: ClockKey?
-    @ObservationIgnored private var immersiveArtwork: AnimatedArtwork?
+    @ObservationIgnored private var immersiveStorage: Any?
+    private var immersiveArtwork: AnimatedArtwork? {
+        get { immersiveStorage as? AnimatedArtwork }
+        set { immersiveStorage = newValue }
+    }
     @ObservationIgnored private var immersiveIdentifier: String?
     @ObservationIgnored private var primaryAttempts = 0
     @ObservationIgnored private var primaryRetryAfter = Date.distantPast
@@ -186,4 +211,3 @@ final class LumaNativeMediaSession: @MainActor MediaSessionRepresentable {
         primaryRequest?.cancel()
     }
 }
-#endif

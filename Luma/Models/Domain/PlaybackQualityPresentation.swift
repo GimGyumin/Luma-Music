@@ -5,25 +5,46 @@
 
 import Foundation
 
-/// Single presentation rule for the quality badge shown in every player surface.
-/// The surfaces differ only in whether they may display a live stream and whether
-/// the alternate playback file is the authoritative quality source.
+/// The quality of one song's delivered audio. `kind` is nil when no label applies.
+nonisolated struct DecidedPlaybackQuality: Equatable, Sendable {
+    let trackID: String
+    let kind: AudioQualityKind?
+}
+
+/// Single presentation rule for the quality label shown in every player surface.
+///
+/// The label is not drawn from catalog metadata: it is decided once the engine is
+/// playing the song and the decoder has reported what it received, so it does not
+/// appear first and then change.
 @MainActor
 enum PlaybackQualityPresentation {
-    static func quality(
-        for state: PlayerState?,
-        isExpensive: Bool,
-        usesAlternateTrack: Bool = true,
-        allowsLiveStream: Bool = false
-    ) -> AudioQualityKind? {
-        guard let state,
-              allowsLiveStream || !state.isLiveStream,
-              let track = state.currentTrack else { return nil }
-        let source = usesAlternateTrack ? (state.currentPlaybackTrack ?? track) : track
-        return AudioQualityClassifier.displayablePlaybackQuality(
-            for: source,
-            isExpensive: isExpensive,
-            isTranscoding: state.isDeliveringTranscodedAudio
+    private static let lossyCodecs: Set<String> = ["AAC", "MP3", "Opus", "E-AC-3", "AC-3"]
+
+    /// What the same song can also be played as, when that is more than `delivered`.
+    static func betterAvailable(than delivered: AudioQualityKind, catalog: DisplayableSong?) -> String? {
+        if case .lossless = delivered, let catalog, case .hiResLossless = AudioQualityClassifier.classify(catalog) {
+            return String(localized: "This song can play in Hi-Res Lossless.", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
+        }
+        return nil
+    }
+
+    /// Records the quality of what is playing now. Does nothing until audio is playing.
+    static func decide(_ state: PlayerState, decodedCodec: String?) {
+        guard state.playbackState == .playing, !state.isLiveStream, let track = state.currentTrack else { return }
+        let kind = AudioQualityClassifier.displayablePlaybackQuality(
+            for: state.currentPlaybackTrack ?? track,
+            isExpensive: false,
+            // A lossy file of a lossless catalog entry carries no transcode marker.
+            isTranscoding: state.isDeliveringTranscodedAudio || decodedCodec.map(lossyCodecs.contains) == true
         )
+        let decided = DecidedPlaybackQuality(trackID: track.id, kind: kind)
+        if state.decidedQuality != decided { state.decidedQuality = decided }
+    }
+
+    /// The label to show: only a decision made for the visible song.
+    static func quality(for state: PlayerState?) -> AudioQualityKind? {
+        guard let state, !state.isLiveStream, let decided = state.decidedQuality,
+              decided.trackID == state.currentTrack?.id else { return nil }
+        return decided.kind
     }
 }

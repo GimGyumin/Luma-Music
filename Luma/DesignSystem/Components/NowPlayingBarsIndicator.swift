@@ -46,7 +46,7 @@ struct NowPlayingBarsIndicator: View {
             guard !bounds.isEmpty else { return false }
             return proxy.bounds(of: .scrollView).map { bounds.intersects($0) } ?? true
         } action: { intersectsViewport = $0 }
-        .accessibilityLabel(isPlaying ? "Now Playing" : "Paused")
+        .accessibilityLabel(Text(isPlaying ? "Now Playing" : "Paused"))
         .onAppear { isVisible = true; updateListening() }
         .onDisappear { isVisible = false; updateListening() }
         .onChange(of: wantsSamples) { _, _ in updateListening() }

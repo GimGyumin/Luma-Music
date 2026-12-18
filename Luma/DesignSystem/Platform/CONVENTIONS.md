@@ -6,8 +6,8 @@ out of view bodies and service layer.
 
 ## Conventions
 
-- Each file scopes a single concern (list styles, navigation transitions, etc.)
-- Public modifiers are prefixed with `luma` (e.g. `lumaSheetListStyle`)
+- Each file scopes a single concern (navigation transitions, full-screen covers, etc.)
+- Public modifiers are prefixed with `luma` (e.g. `lumaZoomTransition`)
 - Wrappers MUST become no-op (or sensible default) on the unsupported platform,
   never crash, never throw a precondition failure
 - iOS-only or macOS-only types are wrapped in `#if os(...)`. Public-facing types
@@ -25,7 +25,6 @@ out of view bodies and service layer.
 ## Files
 
 - `NavigationTitle+Luma.swift` — `navigationBarTitleDisplayModeInline/Large()` wrappers (no-op on macOS)
-- `ListStyles+Luma.swift` — `lumaSheetListStyle()` for cross-platform list styles in sheets
 - `NavigationTransitions+Luma.swift` — `lumaZoomTransition()` (zoom transition iOS 18+, no-op on macOS)
 - `AlbumPresentationLifecycle.swift` — album page UIKit appearance bridge: suspends/resumes
   page-owned loads and retires a hosting view that has left the navigation stack (iOS only)

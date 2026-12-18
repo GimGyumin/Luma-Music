@@ -8,51 +8,10 @@ import Foundation
 /// Unverified decode of a MusicKit developer JWT payload (`iat` / `exp`).
 /// Signature is not checked — display / expiry warnings only.
 enum MusicKitDeveloperTokenInfo: Sendable {
-    /// Days before `exp` when we start urging the user to replace the token.
-    static let expiryWarningLeadDays = 14
-
-    /// Apple’s developer portal docs for MusicKit keys + JWT generation.
-    static let generatingTokensURL = URL(
-        string: "https://developer.apple.com/documentation/applemusicapi/generating_developer_tokens"
-    )!
-
     struct Claims: Sendable, Equatable {
         var issuedAt: Date?
         var expiresAt: Date?
         var teamID: String?
-
-        var isExpired: Bool {
-            guard let expiresAt else { return false }
-            return expiresAt <= Date()
-        }
-
-        /// True when expiry is within the warning window (or already past).
-        var needsReplacementSoon: Bool {
-            guard let expiresAt else { return false }
-            let leadDays = MusicKitDeveloperTokenInfo.expiryWarningLeadDays
-            let lead = Date().addingTimeInterval(TimeInterval(leadDays * 24 * 3600))
-            return expiresAt <= lead
-        }
-    }
-
-    enum ValidationError: LocalizedError {
-        case empty
-        case notJWT
-        case expired
-        case missingExpiry
-
-        var errorDescription: String? {
-            switch self {
-            case .empty:
-                return String(localized: "Paste a MusicKit developer JWT.", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
-            case .notJWT:
-                return String(localized: "That doesn’t look like a MusicKit JWT (three Base64 parts separated by dots).", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
-            case .expired:
-                return String(localized: "This JWT is already expired. Generate a new developer token.", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
-            case .missingExpiry:
-                return String(localized: "JWT is missing an exp claim. Generate a token with iat and exp.", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
-            }
-        }
     }
 
     /// Strips whitespace and an optional `Bearer ` prefix.
@@ -78,16 +37,6 @@ enum MusicKitDeveloperTokenInfo: Sendable {
             expiresAt: date(from: json["exp"]),
             teamID: json["iss"] as? String
         )
-    }
-
-    /// Validates shape + expiry before saving into Settings.
-    static func validateForSave(_ raw: String) -> Result<String, ValidationError> {
-        let trimmed = sanitize(raw)
-        if trimmed.isEmpty { return .success("") }
-        guard let claims = parse(trimmed) else { return .failure(.notJWT) }
-        guard claims.expiresAt != nil else { return .failure(.missingExpiry) }
-        if claims.isExpired { return .failure(.expired) }
-        return .success(trimmed)
     }
 
     private static func date(from value: Any?) -> Date? {

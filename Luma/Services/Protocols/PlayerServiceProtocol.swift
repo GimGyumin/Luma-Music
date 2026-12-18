@@ -14,6 +14,9 @@ protocol PlayerServiceProtocol: AnyObject, Sendable {
 
     /// Resolved playback route, without credentials or stream URLs.
     func playbackDetails() async -> PlaybackDetails?
+    /// Freshest engine position, used to rebase lyric timing when the app returns
+    /// from the lock screen before the published UI clock catches up.
+    func currentPlaybackPosition() async -> TimeInterval?
 
     func play(tracks: [DisplayableSong], startIndex: Int) async throws
     func resume() async
@@ -69,14 +72,28 @@ protocol PlayerServiceProtocol: AnyObject, Sendable {
     /// engine's pre-buffered next entry. Call whenever the user toggles gapless playback.
     func gaplessSettingsDidChange() async
     func playbackVariantSettingsDidChange() async
+    /// Wi-Fi or Cellular streaming quality changed: re-prepare a streamed next song that was
+    /// prepared at the old quality. The playing song is left alone.
+    func streamingQualitySettingsDidChange() async
     /// Stops the audio engine synchronously without going through the actor.
     /// Only safe to call during app termination (single-threaded, no concurrent access).
     nonisolated func stopAudioEngineSync()
 }
 
 extension PlayerServiceProtocol {
+    /// Honor the control the user saw, even if its state changes before this task runs.
+    func performPlaybackAction(_ appearance: PlaybackControlAppearance) async {
+        if appearance == .play {
+            await resume()
+        } else {
+            await pause()
+        }
+    }
+
+    func currentPlaybackPosition() async -> TimeInterval? { nil }
     func handleNetworkPathChange(_ path: PlaybackNetworkPath) async {}
     func restoreLegacySession() async {}
     func playbackVariantSettingsDidChange() async {}
+    func streamingQualitySettingsDidChange() async {}
     func playbackDetails() async -> PlaybackDetails? { nil }
 }

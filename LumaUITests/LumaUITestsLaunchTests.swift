@@ -10,6 +10,8 @@
 
 import XCTest
 
+/// Starts the app once per UI configuration (appearance, orientation, …) and
+/// keeps a screenshot of whatever the first screen shows.
 final class LumaUITestsLaunchTests: XCTestCase {
 
     override class var runsForEachTargetApplicationUIConfiguration: Bool {
@@ -18,24 +20,21 @@ final class LumaUITestsLaunchTests: XCTestCase {
 
     override func setUpWithError() throws {
         continueAfterFailure = false
-        #if os(macOS)
-        throw XCTSkip("Launch UI tests are exercised on iOS; the macOS host cannot boot this UI-test app.")
-        #endif
     }
 
     @MainActor
     func testLaunch() throws {
-        let app = XCUIApplication()
-        app.launch()
+        let launched = XCUIApplication()
+        launched.launch()
+        keepScreenshot(of: launched, titled: "Launch Screen")
+    }
 
-        // Insert steps here to perform after app launch but before taking a screenshot,
-        // such as logging into a test account or navigating somewhere in the app
-        // XCUIAutomation Documentation
-        // https://developer.apple.com/documentation/xcuiautomation
-
-        let attachment = XCTAttachment(screenshot: app.screenshot())
-        attachment.name = "Launch Screen"
-        attachment.lifetime = .keepAlways
-        add(attachment)
+    /// Attaches a screenshot to the test report and keeps it even when the run passes.
+    @MainActor
+    private func keepScreenshot(of target: XCUIApplication, titled title: String) {
+        let capture = XCTAttachment(screenshot: target.screenshot())
+        capture.name = title
+        capture.lifetime = .keepAlways
+        add(capture)
     }
 }

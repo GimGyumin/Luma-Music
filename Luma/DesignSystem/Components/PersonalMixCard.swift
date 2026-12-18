@@ -63,7 +63,6 @@ struct PersonalMixCard: View {
     let mix: PersonalMix
     var width: CGFloat = 250
     static let cardWidth: CGFloat = 250
-    static let cardHeight: CGFloat = 324
 
     private var isCompactCard: Bool { width < 220 }
 

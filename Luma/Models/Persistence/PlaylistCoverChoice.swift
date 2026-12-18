@@ -6,12 +6,13 @@
 import Foundation
 import SwiftData
 
-/// A client-side record of a playlist's chosen GENERATED cover (gradient form + frozen base color), keyed by
-/// `(playlistId, serverId)` — playlist ids collide across servers. Stored per device: the uploaded JPEG is
-/// the cross-device source of truth, this record is the local enrichment (re-render crisp, know the choice).
+/// This device's record of the generated cover chosen for a playlist: the gradient form and its frozen base
+/// colour. Records are keyed by `(playlistId, serverId)` because playlist ids can repeat across servers. The
+/// uploaded JPEG is what other devices see; this record lets this device redraw the cover sharply and know
+/// which form was chosen.
 ///
-/// `isUserPicked` distinguishes an explicit user choice from a system default (e.g. the neutral gradient an
-/// empty playlist gets), so a real choice is never silently overwritten.
+/// `isUserPicked` separates a deliberate choice from a system default (such as the neutral gradient of an
+/// empty playlist), so a default never replaces a real choice.
 @Model
 final class PlaylistCoverChoice {
     var playlistId: String
@@ -33,17 +34,19 @@ final class PlaylistCoverChoice {
     ) {
         self.playlistId = playlistId
         self.serverId = serverId
-        self.shapeRawValue = spec.shape.rawValue
-        self.red = spec.red
-        self.green = spec.green
-        self.blue = spec.blue
+        shapeRawValue = spec.shape.rawValue
+        red = spec.red
+        green = spec.green
+        blue = spec.blue
         self.isUserPicked = isUserPicked
         self.updatedAt = updatedAt
     }
 
-    /// Rebuilds the frozen spec, or `nil` if the stored form no longer exists (forward-compatible).
+    /// The stored spec, or `nil` when the saved form name isn't a known shape (for example one added by a
+    /// newer version of the app).
     var spec: PlaylistGradientSpec? {
-        guard let shape = PlaylistGradientShape(rawValue: shapeRawValue) else { return nil }
-        return PlaylistGradientSpec(shape: shape, red: red, green: green, blue: blue)
+        PlaylistGradientShape(rawValue: shapeRawValue).map { shape in
+            PlaylistGradientSpec(shape: shape, red: red, green: green, blue: blue)
+        }
     }
 }

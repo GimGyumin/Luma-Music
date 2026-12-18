@@ -5,8 +5,7 @@
 
 import SwiftUI
 
-/// Full-bleed artist “About” page (info button on `ArtistDetailView`): photo hero, name,
-/// origin / birthday / genre facts, then biography when available.
+/// The artist "About" page: photo, name, origin, birthday, genres and biography.
 struct ArtistInfoView: View {
     let artistName: String
     let coverArtId: String
@@ -23,6 +22,8 @@ struct ArtistInfoView: View {
     @State private var facts = ArtistProfileFacts()
     @State private var isLoadingFacts = true
 
+    private static let photoHeight: CGFloat = 360
+
     private var atmosphere: AlbumAtmosphere {
         AlbumAtmosphere.from(
             dominantColor: dominantColor,
@@ -35,48 +36,39 @@ struct ArtistInfoView: View {
     private var pageColor: Color { atmosphere.isThemed ? atmosphere.pageColor : Color.black }
     private var contentColor: Color { atmosphere.contentColor }
     private var secondaryColor: Color { atmosphere.secondaryContentColor }
-    private var theme: PlaylistTheme { atmosphere.heroTheme }
 
-    private var trimmedBio: String? {
-        let text = biography?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return text.isEmpty ? nil : text
+    private var trimmedBiography: String {
+        (biography ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    private var hasFactRow: Bool {
-        facts.origin != nil || facts.formattedBirthDate != nil
+    /// Labelled facts in display order; unknown ones are left out.
+    private var shownFacts: [(label: String, value: String)] {
+        [
+            (String(localized: "Origin", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale), facts.origin),
+            (String(localized: "Birthday", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale), facts.formattedBirthDate)
+        ].compactMap { label, value in value.map { (label, $0) } }
     }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                ImmersiveCoverHero(
-                    coverArtId: coverArtId,
-                    coverImage: nil,
-                    theme: theme,
-                    heroHeight: 360,
-                    contentBelow: true,
-                    fillCover: true,
-                    meltTargetColor: pageColor,
-                    softMelt: true
-                ) {
-                    Text(artistName)
-                        .font(.system(size: 34, weight: .bold))
-                        .foregroundStyle(contentColor)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, LumaSpacing.l)
-                }
-
+                photo
+                Text(artistName)
+                    .font(.system(size: 34, weight: .bold))
+                    .foregroundStyle(contentColor)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, LumaSpacing.s)
+                    .padding([.horizontal, .bottom], LumaSpacing.l)
                 VStack(alignment: .leading, spacing: LumaSpacing.l) {
-                    if isLoadingFacts && !hasFactRow && genres.isEmpty {
+                    if isLoadingFacts && shownFacts.isEmpty && genres.isEmpty {
                         ProgressView()
                             .tint(secondaryColor)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     } else {
                         factsGrid
                     }
-
-                    if let trimmedBio {
-                        Text(trimmedBio)
+                    if !trimmedBiography.isEmpty {
+                        Text(trimmedBiography)
                             .font(.body)
                             .foregroundStyle(contentColor.opacity(0.92))
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -92,88 +84,87 @@ struct ArtistInfoView: View {
         .lumaSoftTopScrollEdge()
         .background(pageColor.ignoresSafeArea())
         .navigationTitle("")
-        #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         .lumaImmersiveStatusBar(colorScheme: atmosphere.preferredColorScheme)
         .lumaStatusBarScrim(isLightPage: atmosphere.isLight)
-        #endif
         .environment(\.colorScheme, atmosphere.preferredColorScheme ?? colorScheme)
         .chromeAppearance(atmosphere.preferredColorScheme)
         .miniPlayerBottomMargin()
-        .task(id: coverArtId) {
-            let cached = colorExtractor.dominantColor(for: coverArtId, image: nil)
-            if cached != .clear {
-                dominantColor = cached
-            } else if let image = await artworkImageCache.load(coverArtId: coverArtId, tier: .hero) {
-                let color = colorExtractor.dominantColor(for: coverArtId, image: image)
-                withAnimation(LumaAnimation.theme) { dominantColor = color }
-            }
-        }
-        .task(id: "\(musicBrainzId ?? "")|\(artistName)") {
-            await loadFacts()
-        }
+        .task(id: coverArtId) { await resolvePageColor() }
+        .task(id: "\(musicBrainzId ?? "")|\(artistName)") { await loadFacts() }
+    }
+
+    private var photo: some View {
+        PlaylistThemedBackground(
+            coverArtId: coverArtId, coverImage: nil, theme: atmosphere.heroTheme, heroHeight: Self.photoHeight,
+            contentMode: .fill, meltTargetColor: pageColor, melt: .soft
+        )
+        .frame(height: Self.photoHeight)
+        .frame(maxWidth: .infinity)
     }
 
     @ViewBuilder
     private var factsGrid: some View {
-        let origin = facts.origin
-        let birthday = facts.formattedBirthDate
-        let showOrigin = origin != nil
-        let showBirthday = birthday != nil
-        let showGenre = !genres.isEmpty
-
-        if showOrigin || showBirthday || showGenre {
+        if !shownFacts.isEmpty || !genres.isEmpty {
             VStack(alignment: .leading, spacing: LumaSpacing.l) {
-                if showOrigin || showBirthday {
+                if !shownFacts.isEmpty {
                     HStack(alignment: .top, spacing: LumaSpacing.l) {
-                        if let origin {
-                            factColumn(
-                                label: String(localized: "Origin", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
-                                value: {
-                                    Text(origin)
-                                        .font(.body.weight(.semibold))
-                                        .foregroundStyle(contentColor)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                }
-                            )
-                        }
-                        if let birthday {
-                            factColumn(
-                                label: String(localized: "Birthday", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
-                                value: {
-                                    Text(birthday)
-                                        .font(.body.weight(.semibold))
-                                        .foregroundStyle(contentColor)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                }
-                            )
+                        ForEach(shownFacts, id: \.label) { fact in
+                            VStack(alignment: .leading, spacing: LumaSpacing.xs) {
+                                factLabel(fact.label)
+                                Text(fact.value)
+                                    .font(.body.weight(.semibold))
+                                    .foregroundStyle(contentColor)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
                 }
-
-                if showGenre {
+                if !genres.isEmpty {
                     VStack(alignment: .leading, spacing: LumaSpacing.s) {
-                        Text(String(localized: "Genre", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
-                            .font(.subheadline)
-                            .foregroundStyle(secondaryColor)
-                        FlowGenrePills(genres: genres, contentColor: contentColor)
+                        factLabel(String(localized: "Genre", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
+                        genrePills
                     }
                 }
             }
         }
     }
 
-    private func factColumn<Value: View>(
-        label: String,
-        @ViewBuilder value: () -> Value
-    ) -> some View {
-        VStack(alignment: .leading, spacing: LumaSpacing.xs) {
-            Text(label)
-                .font(.subheadline)
-                .foregroundStyle(secondaryColor)
-            value()
+    private func factLabel(_ text: String) -> some View {
+        Text(text).font(.subheadline).foregroundStyle(secondaryColor)
+    }
+
+    private var genrePills: some View {
+        HStack(spacing: LumaSpacing.s) {
+            ForEach(genres, id: \.self) { genre in
+                Text(genre)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(contentColor)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(contentColor.opacity(0.12), in: Capsule())
+            }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    // MARK: - Loading
+
+    private func resolvePageColor() async {
+        let known = colorExtractor.dominantColor(for: coverArtId, image: nil)
+        guard known == .clear else {
+            dominantColor = known
+            return
+        }
+        guard let photo = await artworkImageCache.load(coverArtId: coverArtId, tier: .hero) else { return }
+        // Off the main actor: analysing a hero-sized photo takes tens of milliseconds, right while
+        // the page opens.
+        let palette = await Task.detached(priority: .utility) {
+            AlbumColorAnalyzer.generateArtworkPalette(from: photo, bottomStrip: false)
+        }.value
+        guard !Task.isCancelled, let palette else { return }
+        let color = colorExtractor.dominantColor(for: coverArtId, analyzed: palette)
+        withAnimation(LumaAnimation.theme) { dominantColor = color }
     }
 
     private func loadFacts() async {
@@ -185,25 +176,5 @@ struct ArtistInfoView: View {
             artistName: artistName,
             musicBrainzId: musicBrainzId
         )
-    }
-}
-
-// MARK: - Genre pills
-
-private struct FlowGenrePills: View {
-    let genres: [String]
-    let contentColor: Color
-
-    var body: some View {
-        HStack(spacing: LumaSpacing.s) {
-            ForEach(genres, id: \.self) { genre in
-                Text(genre)
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(contentColor)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .background(contentColor.opacity(0.12), in: Capsule())
-            }
-        }
     }
 }

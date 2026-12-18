@@ -9,122 +9,80 @@ import SwiftSonic
 import OSLog
 import AppIntents
 
+/// The Playlists library screen: the server's playlists (or only those downloaded here), searchable and
+/// sortable, with an offline fallback built from the downloaded copies.
 struct PlaylistListView: View {
     let zoomNamespace: Namespace.ID?
     @Environment(\.appContainer) private var container
-    @State private var viewModel: PlaylistListViewModel?
-    @State private var showCreateSheet = false
-    @State private var searchText = ""
+    @State private var model: LibraryPageModel<[Playlist]>?
+    @State private var isCreatingPlaylist = false
+    @State private var query = ""
     @State private var playlistFilter: PlaylistLibraryFilter
     @AppStorage("luma.playlistSort") private var playlistSort: PlaylistSort = .title
     @Query private var downloadedPlaylists: [DownloadedPlaylist]
 
-    init(zoomNamespace: Namespace.ID? = nil, initialFilter: PlaylistLibraryFilter = .all) {
-        self.zoomNamespace = zoomNamespace
+    init(zoomNamespace namespace: Namespace.ID? = nil, initialFilter: PlaylistLibraryFilter = .all) {
+        self.zoomNamespace = namespace
         _playlistFilter = State(initialValue: initialFilter)
     }
 
+    /// True only when the container reports the server as reachable.
+    private var isOnline: Bool { container?.serverState.isOnline == true }
+
     var body: some View {
         VStack(spacing: 0) {
-            #if os(macOS)
-            macHeader
-            #endif
 
             Group {
-                if let vm = viewModel {
-                    content(vm)
+                if let model {
+                    stateView(model)
                         .transition(.opacity)
                 } else {
                     LoadingStateView()
                 }
             }
-            .lumaContentReveal(isReady: viewModel.map { !($0.isLoading && $0.playlists.isEmpty) } ?? false)
-            #if os(iOS)
+            .lumaContentReveal(isReady: model.map { !($0.isLoading && $0.content.isEmpty) } ?? false)
             .navigationTitle(String(localized: "Playlists", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
             .navigationBarTitleDisplayModeLarge()
             .lumaLibrarySearch(
-                text: $searchText,
+                text: $query,
                 prompt: String(localized: "Search Playlists", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
             )
-            .toolbar {
-                ToolbarItem(placement: .primaryAction) {
-                    Button {
-                        showCreateSheet = true
-                    } label: {
-                        Image(systemName: "plus")
-                            .foregroundStyle(.primary)
-                    }
-                    .disabled(container?.serverState.isOnline != true)
-                }
-                ToolbarItem(placement: .primaryAction) {
-                    Menu {
-                        Picker("Sort By", selection: $playlistSort) {
-                            ForEach(PlaylistSort.allCases, id: \.self) { sort in
-                                Label(sort.label, systemImage: sort.systemImage).tag(sort)
-                            }
-                        }
-                    } label: {
-                        Image(systemName: "line.3.horizontal.decrease")
-                            .renderingMode(.original)
-                            .foregroundStyle(.primary)
-                    }
-                    .tint(.primary)
-                    .foregroundStyle(.primary)
-                    .accessibilityLabel("Sort playlists")
-                }
-                ToolbarItem(placement: .primaryAction) {
-                    Menu {
-                        Picker("Playlists", selection: $playlistFilter) {
-                            ForEach(PlaylistLibraryFilter.allCases, id: \.self) { filter in
-                                Label(filter.label, systemImage: filter.systemImage).tag(filter)
-                            }
-                        }
-                    } label: {
-                        Image(systemName: "ellipsis")
-                            .renderingMode(.original)
-                            .foregroundStyle(.primary)
-                    }
-                    .tint(.primary)
-                    .foregroundStyle(.primary)
-                    .accessibilityLabel("Filter playlists")
-                }
-            }
-            #endif
+            .toolbar { listToolbar }
         }
         .lumaContentWidth()
-        .tint(.primary)
-        .sheet(isPresented: $showCreateSheet) {
-            CreatePlaylistSheet { _ in
-                Task { await viewModel?.load() }
-            }
+        .sheet(isPresented: $isCreatingPlaylist) {
+            CreatePlaylistSheet { _ in reload() }
         }
         .task(id: container?.serverState.isOnline) {
-            guard let svc = container?.libraryService else { return }
-            if viewModel == nil { viewModel = PlaylistListViewModel(libraryService: svc) }
-            guard container?.serverState.isOnline == true else { return }
-            await viewModel?.load()
+            guard let library = container?.libraryService else { return }
+            if model == nil {
+                model = LibraryPageModel.playlists(from: library)
+            }
+            guard isOnline else { return }
+            await model?.load()
         }
         // Deleting a playlist from a detail surface posts this — reload so the list reflects it on return,
         // without a blanket `.onAppear` reload (which would re-fetch on every navigation).
-        .onReceive(NotificationCenter.default.publisher(for: .lumaPlaylistDeleted)) { _ in
-            Task { await viewModel?.load() }
-        }
+        .onReceive(NotificationCenter.default.publisher(for: .lumaPlaylistDeleted)) { _ in reload() }
     }
 
-    #if os(macOS)
-    private var macHeader: some View {
-        MacLibraryHeader(
-            title: String(localized: "Playlists", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
-            searchText: $searchText,
-            searchPrompt: String(localized: "Search Playlists", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
-        ) {
-            MacLibraryHeaderButton(
-                systemImage: "plus",
-                help: String(localized: "New Playlist", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
-                action: { showCreateSheet = true }
-            )
-            .disabled(container?.serverState.isOnline != true)
+    private func reload() {
+        Task { await model?.load() }
+    }
 
+    @ToolbarContentBuilder
+    private var listToolbar: some ToolbarContent {
+        // Music: [+ | sort] share one capsule; More stands apart.
+        ToolbarItem(placement: .topBarTrailing) {
+            Button {
+                isCreatingPlaylist = true
+            } label: {
+                Image(systemName: "plus")
+            }
+            .accessibilityLabel(Text("New Playlist"))
+            .disabled(!isOnline)
+        }
+        ToolbarItem(placement: .topBarTrailing) {
             Menu {
                 Picker("Sort By", selection: $playlistSort) {
                     ForEach(PlaylistSort.allCases, id: \.self) { sort in
@@ -132,15 +90,14 @@ struct PlaylistListView: View {
                     }
                 }
             } label: {
-                Image(systemName: "arrow.up.arrow.down")
-                    .font(.system(size: 13, weight: .medium))
-                    .frame(width: 28, height: 28)
+                Image(systemName: "line.3.horizontal.decrease")
             }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .accessibilityLabel(Text("Sort playlists"))
-
+            .accessibilityLabel("Sort playlists")
+        }
+        if #available(iOS 26, *) {
+            ToolbarSpacer(.fixed, placement: .topBarTrailing)
+        }
+        ToolbarItem(placement: .topBarTrailing) {
             Menu {
                 Picker("Playlists", selection: $playlistFilter) {
                     ForEach(PlaylistLibraryFilter.allCases, id: \.self) { filter in
@@ -148,189 +105,112 @@ struct PlaylistListView: View {
                     }
                 }
             } label: {
-                Image(systemName: "line.3.horizontal.decrease")
-                    .font(.system(size: 13, weight: .medium))
-                    .frame(width: 28, height: 28)
+                Image(systemName: "ellipsis")
             }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .accessibilityLabel(Text("Filter playlists"))
+            .accessibilityLabel("Filter playlists")
         }
     }
-    #endif
 
+    /// Loading, offline, error and empty states, falling through to the list itself.
     @ViewBuilder
-    private func content(_ vm: PlaylistListViewModel) -> some View {
+    private func stateView(_ model: LibraryPageModel<[Playlist]>) -> some View {
+        let nothingLoaded = model.content.isEmpty
         VStack(spacing: 0) {
-            if vm.isLoading && vm.playlists.isEmpty {
+            if model.isLoading && nothingLoaded {
                 LoadingStateView()
-            } else if container?.serverState.isOnline == false && vm.playlists.isEmpty {
-                if let serverId = container?.serverState.activeServer?.id {
-                    OfflinePlaylistContent(serverId: serverId)
+            } else if container?.serverState.isOnline == false && nothingLoaded {
+                if let activeServerID = container?.serverState.activeServer?.id {
+                    OfflinePlaylistsView(server: activeServerID)
                 } else {
-                    EmptyStateView(
-                        systemImage: "wifi.slash",
-                        title: "You're Offline",
-                        subtitle: "Connect to your server to browse playlists."
-                    )
+                    LoadFailureView(
+                        title: String(localized: "No Internet Connection", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
+                        message: String(localized: "Connect to your server to browse playlists.", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
                 }
-            } else if let error = vm.error, vm.playlists.isEmpty {
-                EmptyStateView(
-                    systemImage: "exclamationmark.triangle",
-                    title: "Unable to Load Playlists",
-                    subtitle: error.displayMessage,
-                    action: .init(label: "Retry") { Task { await vm.load() } }
-                )
-            } else if vm.playlists.isEmpty {
-                EmptyStateView(
-                    systemImage: "list.bullet",
-                    title: "No Playlists",
-                    subtitle: "Create playlists on your server to see them here."
-                )
+            } else if nothingLoaded, let loadError = model.error {
+                LoadFailureView(
+                    title: String(localized: "Unable to Load Playlists", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
+                    error: loadError) { await model.load() }
+            } else if nothingLoaded {
+                EmptyStateView(systemImage: "list.bullet", title: "No Playlists",
+                               subtitle: "Create playlists on your server to see them here.")
             } else {
-                #if os(macOS)
-                playlistGrid(vm)
+                playlistList(model)
                     .transition(.opacity)
-                #else
-                playlistList(vm)
-                    .transition(.opacity)
-                #endif
             }
         }
     }
 
-    #if os(macOS)
-    @ViewBuilder
-    private func playlistGrid(_ vm: PlaylistListViewModel) -> some View {
-        let playlists = displayedPlaylists(vm.playlists)
-        GeometryReader { geo in
-            let columns = MacDesign.Grid.columns(for: geo.size.width)
-            ScrollView {
-                if playlists.isEmpty {
-                    ContentUnavailableView.search(text: searchText)
-                        .padding(.top, 40)
-                } else {
-                    LazyVGrid(columns: columns, spacing: MacDesign.Metrics.albumGridRowGap) {
-                        ForEach(playlists) { playlist in
-                            NavigationLink(value: HomeDestination.playlist(playlist)) {
-                                OnlinePlaylistRow(playlist: playlist, style: .grid)
-                                    .appEntityIdentifier(playlistEntityIdentifier(playlist))
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .padding(.horizontal, MacDesign.Metrics.libraryGridInset)
-                    .padding(.top, 8)
-                }
-            }
-            .refreshable { await vm.load() }
-            .miniPlayerBottomMargin()
-        }
-    }
-
-    private static func gridColumnCount(for width: CGFloat) -> Int {
-        switch width {
-        case ..<560:  return 2
-        case ..<700:  return 3
-        case ..<1300: return 4
-        default:      return 5
-        }
-    }
-    #endif
-
-    @ViewBuilder
-    private func playlistList(_ vm: PlaylistListViewModel) -> some View {
-        let playlists = displayedPlaylists(vm.playlists)
-        List {
-            if playlists.isEmpty {
-                ContentUnavailableView.search(text: searchText)
+    private func playlistList(_ model: LibraryPageModel<[Playlist]>) -> some View {
+        let shown = displayedPlaylists(model.content)
+        return List {
+            if shown.isEmpty {
+                ContentUnavailableView.search(text: query)
                     .listRowSeparator(.hidden)
             }
 
-            ForEach(playlists) { playlist in
-                NavigationLink(value: HomeDestination.playlist(playlist)) {
-                    OnlinePlaylistRow(
-                        playlist: playlist,
-                        namespace: zoomNamespace,
-                        onActionCompleted: { Task { await vm.load() } }
-                    )
-                    .appEntityIdentifier(playlistEntityIdentifier(playlist))
+            ForEach(shown) { entry in
+                NavigationLink(value: HomeDestination.playlist(entry)) {
+                    ServerPlaylistRow(summary: entry, namespace: zoomNamespace,
+                                      onListChanged: { Task { await model.load() } })
+                        .appEntityIdentifier(playlistEntityIdentifier(entry))
                 }
             }
         }
         .listStyle(.plain)
-        .refreshable {
-            await vm.load()
-        }
+        .refreshable { await model.load() }
         .miniPlayerBottomMargin()
     }
 
+    /// Narrows to downloaded playlists when that filter is on, applies the search text (name or owner),
+    /// then sorts.
     private func displayedPlaylists(_ playlists: [Playlist]) -> [Playlist] {
-        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        let scoped: [Playlist] = {
-            guard playlistFilter == .downloads,
-                  let serverId = container?.serverState.activeServer?.id else { return playlists }
-            let ids = Set(downloadedPlaylists.lazy.filter { $0.serverId == serverId }.map(\.playlistId))
-            return playlists.filter { ids.contains($0.id) }
-        }()
-        let filtered = query.isEmpty ? scoped : scoped.filter {
-            $0.name.localizedCaseInsensitiveContains(query)
-                || ($0.owner?.localizedCaseInsensitiveContains(query) == true)
+        var scoped = playlists
+        if playlistFilter == .downloads, let serverId = container?.serverState.activeServer?.id {
+            let downloadedIDs = Set(downloadedPlaylists.lazy.filter { $0.serverId == serverId }.map(\.playlistId))
+            scoped = playlists.filter { downloadedIDs.contains($0.id) }
         }
-        return playlistSort.sorted(filtered)
+        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !needle.isEmpty else { return playlistSort.sorted(scoped) }
+        return playlistSort.sorted(scoped.filter { entry in
+            entry.name.localizedCaseInsensitiveContains(needle)
+                || (entry.owner?.localizedCaseInsensitiveContains(needle) == true)
+        })
     }
 
-    private func playlistEntityIdentifier(_ playlist: Playlist) -> EntityIdentifier? {
+    private func playlistEntityIdentifier(_ item: Playlist) -> EntityIdentifier? {
         guard #available(iOS 27.0, macOS 27.0, *) else { return nil }
         return OnscreenEntityAnnotation.playlistIdentifier(
-            id: playlist.id,
-            title: playlist.name,
-            trackCount: playlist.songCount,
+            id: item.id,
+            title: item.name,
+            trackCount: item.songCount,
             serverId: container?.serverState.activeServer?.id
         )
     }
 }
 
 enum PlaylistLibraryFilter: String, CaseIterable {
-    case all
-    case downloads
+    case all, downloads
 
-    var label: String {
-        switch self {
-        case .all: return "All Playlists"
-        case .downloads: return "Downloaded"
-        }
-    }
+    var label: String { self == .all ? "All Playlists" : "Downloaded" }
 
-    var systemImage: String {
-        switch self {
-        case .all: return "music.note.list"
-        case .downloads: return "arrow.down.circle"
-        }
-    }
+    var systemImage: String { self == .all ? "music.note.list" : "arrow.down.circle" }
 }
 
 private enum PlaylistSort: String, CaseIterable {
-    case title
-    case recentlyUpdated
-    case recentlyCreated
+    case title, recentlyUpdated, recentlyCreated
 
-    var label: String {
+    /// Menu title and SF Symbol for each order.
+    private var presentation: (title: String, symbol: String) {
         switch self {
-        case .title: return "Title"
-        case .recentlyUpdated: return "Recently Updated"
-        case .recentlyCreated: return "Date Added"
+        case .title: ("Title", "textformat")
+        case .recentlyUpdated: ("Recently Updated", "clock.arrow.circlepath")
+        case .recentlyCreated: ("Date Added", "calendar")
         }
     }
 
-    var systemImage: String {
-        switch self {
-        case .title: return "textformat"
-        case .recentlyUpdated: return "clock.arrow.circlepath"
-        case .recentlyCreated: return "calendar"
-        }
-    }
+    var label: String { presentation.title }
+
+    var systemImage: String { presentation.symbol }
 
     func sorted(_ playlists: [Playlist]) -> [Playlist] {
         switch self {
@@ -351,27 +231,27 @@ private enum PlaylistRowStyle {
     case grid
 }
 
-private struct OnlinePlaylistRow: View {
-    let playlist: Playlist
-    var namespace: Namespace.ID? = nil
-    var style: PlaylistRowStyle = .row
-    var onActionCompleted: (() -> Void)? = nil
+private struct ServerPlaylistRow: View {
+    let summary: Playlist
+    let namespace: Namespace.ID?
+    let style: PlaylistRowStyle
+    /// Called after the playlist was deleted on the server, so the list can refetch.
+    let onListChanged: (() -> Void)?
 
     @Environment(\.appContainer) private var container
-    @Environment(ArtworkImageCache.self) private var artworkImageCache
-    @State private var coverImage: PlatformImage?
-    @State private var showDeleteConfirm = false
+    @State private var isConfirmingDelete = false
     /// Drives the delete dialog's "playlist only / + downloads" choice — present only when the playlist has a
     /// downloaded copy on this device.
-    @Query private var downloadedMatches: [DownloadedPlaylist]
+    @Query private var localCopies: [DownloadedPlaylist]
 
-    init(playlist: Playlist, namespace: Namespace.ID? = nil, style: PlaylistRowStyle = .row, onActionCompleted: (() -> Void)? = nil) {
-        self.playlist = playlist
-        self.namespace = namespace
-        self.style = style
-        self.onActionCompleted = onActionCompleted
-        let pid = playlist.id
-        _downloadedMatches = Query(filter: #Predicate<DownloadedPlaylist> { $0.playlistId == pid })
+    init(summary: Playlist, namespace zoom: Namespace.ID? = nil, style layout: PlaylistRowStyle = .row,
+         onListChanged: (() -> Void)? = nil) {
+        self.summary = summary
+        self.namespace = zoom
+        self.style = layout
+        self.onListChanged = onListChanged
+        let targetID = summary.id
+        _localCopies = Query(filter: #Predicate<DownloadedPlaylist> { copy in copy.playlistId == targetID })
     }
 
     var body: some View {
@@ -382,78 +262,69 @@ private struct OnlinePlaylistRow: View {
                 rowBody
             }
         }
-        .task(id: playlist.id) {
-            coverImage = await artworkImageCache.load(coverArtId: playlist.coverArt ?? playlist.id)
+        .playlistMenu(id: summary.id, name: summary.name, coverArtId: summary.coverArt) {
+            isConfirmingDelete = true
         }
-        .collectionContextMenu(
-            itemType: .playlist,
-            itemId: playlist.id,
-            displayName: playlist.name,
-            displaySubtitle: "Playlist",
-            coverArtId: playlist.coverArt,
-            coverImage: coverImage,
-            onDelete: { showDeleteConfirm = true }
-        )
-        .deletePlaylistConfirmation(
-            playlistName: playlist.name,
-            isPresented: $showDeleteConfirm,
-            hasDownloads: !downloadedMatches.isEmpty
-        ) { purgeDownloads in
-            Task {
-                guard let container else { return }
-                do {
-                    // The service deletes server-side first and rolls its own cache back on failure, so it is
-                    // safe to refresh the (server-fresh) list only AFTER a confirmed success.
-                    try await container.playlistService.deletePlaylist(id: playlist.id, purgeDownloads: purgeDownloads)
-                    onActionCompleted?()
-                    container.toastService.showConfirmation("Playlist deleted")
-                } catch {
-                    // Server refused / unreachable: surface it and leave the playlist in place. Do NOT refresh
-                    // or remove anything locally — the deletion never happened.
-                    Logger.playlist.error("[PLAYLIST] delete failed id=\(playlist.id, privacy: .public): \(error, privacy: .public)")
-                    container.toastService.showError("Couldn't delete playlist. Please try again.")
-                }
+        .deletePlaylistConfirmation(playlistName: summary.name, isPresented: $isConfirmingDelete,
+                                    hasDownloads: localCopies.count > 0) { purge in
+            delete(purgingDownloads: purge)
+        }
+    }
+
+    private func delete(purgingDownloads purge: Bool) {
+        Task {
+            guard let container else { return }
+            do {
+                // The service deletes server-side first and rolls its own cache back on failure, so it is
+                // safe to refresh the (server-fresh) list only AFTER a confirmed success.
+                try await container.playlistService.deletePlaylist(id: summary.id, purgeDownloads: purge)
+                onListChanged?()
+                container.toastService.showConfirmation("Playlist Deleted")
+            } catch {
+                // Server refused / unreachable: surface it and leave the playlist in place. Do NOT refresh
+                // or remove anything locally — the deletion never happened.
+                Logger.playlist.error("[PLAYLIST] delete failed id=\(summary.id, privacy: .public): \(error.logSummary, privacy: .public)")
+                container.toastService.showError("Couldn’t delete the playlist. Try again.")
             }
         }
     }
 
+    /// Music's library row: a 64 pt cover and the title alone.
     private var rowBody: some View {
-        HStack(spacing: LumaSpacing.m) {
-            PlaylistCoverThumbnail(playlistId: playlist.id, serverId: nil, coverArtId: playlist.coverArt ?? playlist.id, title: playlist.name, size: 56)
-                .lumaMatchedTransitionSource(id: playlist.id, in: namespace)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(playlist.name)
-                    .font(.lumaCellTitle)
-                    .lineLimit(1)
-                Text(LumaCountLabel.tracks(playlist.songCount))
-                    .font(.lumaCaption)
-                    .foregroundStyle(.secondary)
-            }
+        HStack(spacing: LumaSpacing.l) {
+            PlaylistCoverThumbnail(playlistId: summary.id, serverId: nil, coverArtId: summary.coverArt ?? summary.id,
+                                   title: summary.name, size: 64, cornerRadius: LumaCornerRadius.s)
+                .lumaMatchedTransitionSource(id: summary.id, in: namespace)
+            Text(summary.name)
+                .font(.title3)
+                .lineLimit(2)
             Spacer(minLength: 0)
         }
         .padding(.vertical, LumaSpacing.xs)
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(Text(LumaCountLabel.tracks(summary.songCount)))
     }
 
     private var gridBody: some View {
         VStack(alignment: .leading, spacing: 6) {
             GeometryReader { geometry in
                 PlaylistCoverThumbnail(
-                    playlistId: playlist.id,
+                    playlistId: summary.id,
                     serverId: nil,
-                    coverArtId: playlist.coverArt ?? playlist.id,
-                    title: playlist.name,
+                    coverArtId: summary.coverArt ?? summary.id,
+                    title: summary.name,
                     size: max(1, geometry.size.width)
                 )
-                .lumaMatchedTransitionSource(id: playlist.id, in: namespace)
+                .lumaMatchedTransitionSource(id: summary.id, in: namespace)
             }
             .aspectRatio(1, contentMode: .fit)
 
-            Text(playlist.name)
+            Text(summary.name)
                 .font(.system(size: 13, weight: .regular))
                 .foregroundStyle(.primary)
                 .lineLimit(1)
 
-            Text(LumaCountLabel.tracks(playlist.songCount))
+            Text(LumaCountLabel.tracks(summary.songCount))
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
@@ -465,34 +336,35 @@ private struct OnlinePlaylistRow: View {
 
 // MARK: - Offline Playlists
 
-private struct OfflinePlaylistContent: View {
+/// Shown while the server is unreachable: the playlists downloaded for the active server, by name.
+private struct OfflinePlaylistsView: View {
     let serverId: UUID
-    @Query private var playlists: [DownloadedPlaylist]
+    @Query private var copies: [DownloadedPlaylist]
 
-    init(serverId: UUID) {
-        self.serverId = serverId
-        let sid = serverId
-        _playlists = Query(
-            filter: #Predicate<DownloadedPlaylist> { playlist in playlist.serverId == sid },
+    init(server: UUID) {
+        self.serverId = server
+        let owner = server
+        _copies = Query(
+            filter: #Predicate<DownloadedPlaylist> { copy in copy.serverId == owner },
             sort: [SortDescriptor(\DownloadedPlaylist.name)]
         )
     }
 
     var body: some View {
-        if playlists.isEmpty {
-            EmptyStateView(
-                systemImage: "wifi.slash",
-                title: "You're Offline",
-                subtitle: "No downloaded playlists available. Download playlists while online to listen offline."
-            )
+        if copies.isEmpty {
+            LoadFailureView(
+                title: String(localized: "No Internet Connection", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
+                message: String(localized: "No downloaded playlists available. Download playlists while online to listen offline.", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
         } else {
             List {
-                Section("Downloaded Playlists") {
-                    ForEach(playlists) { playlist in
-                        NavigationLink(value: HomeDestination.playlistById(id: playlist.playlistId, name: playlist.name, coverArtId: playlist.coverArtId)) {
-                            OfflinePlaylistRow(playlist: playlist)
+                Section {
+                    ForEach(copies) { copy in
+                        NavigationLink(value: HomeDestination.playlistById(id: copy.playlistId, name: copy.name, coverArtId: copy.coverArtId)) {
+                            DownloadedPlaylistRow(copy: copy)
                         }
                     }
+                } header: {
+                    Text("Downloaded Playlists")
                 }
             }
             .listStyle(.plain)
@@ -500,36 +372,30 @@ private struct OfflinePlaylistContent: View {
     }
 }
 
-private struct OfflinePlaylistRow: View {
-    let playlist: DownloadedPlaylist
-
-    @Environment(ArtworkImageCache.self) private var artworkImageCache
-    @State private var coverImage: PlatformImage?
+private struct DownloadedPlaylistRow: View {
+    let copy: DownloadedPlaylist
 
     var body: some View {
-        HStack(spacing: LumaSpacing.m) {
-            PlaylistCoverThumbnail(playlistId: playlist.playlistId, serverId: nil, coverArtId: playlist.coverArtId ?? playlist.playlistId, title: playlist.name, size: 56)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(playlist.name)
-                    .font(.lumaCellTitle)
-                    .lineLimit(1)
-                Text(LumaCountLabel.tracks(playlist.tracksCount))
-                    .font(.lumaCaption)
-                    .foregroundStyle(.secondary)
-            }
+        HStack(spacing: LumaSpacing.l) {
+            PlaylistCoverThumbnail(playlistId: copy.playlistId, serverId: nil,
+                                   coverArtId: copy.coverArtId ?? copy.playlistId, title: copy.name,
+                                   size: 64, cornerRadius: LumaCornerRadius.s)
+            Text(copy.name)
+                .font(.title3)
+                .lineLimit(2)
             Spacer(minLength: 0)
         }
         .padding(.vertical, LumaSpacing.xs)
-        .task(id: playlist.playlistId) {
-            coverImage = await artworkImageCache.load(coverArtId: playlist.coverArtId ?? playlist.playlistId)
-        }
-        .collectionContextMenu(
-            itemType: .playlist,
-            itemId: playlist.playlistId,
-            displayName: playlist.name,
-            displaySubtitle: "Playlist",
-            coverArtId: playlist.coverArtId,
-            coverImage: coverImage
-        )
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(Text(LumaCountLabel.tracks(copy.tracksCount)))
+        .playlistMenu(id: copy.playlistId, name: copy.name, coverArtId: copy.coverArtId)
+    }
+}
+
+private extension View {
+    /// The playlist context menu shared by server-backed and downloaded rows.
+    func playlistMenu(id: String, name: String, coverArtId: String?, onDelete: (() -> Void)? = nil) -> some View {
+        collectionContextMenu(itemType: .playlist, itemId: id, displayName: name, displaySubtitle: "Playlist",
+                              coverArtId: coverArtId, coverImage: nil, onDelete: onDelete)
     }
 }

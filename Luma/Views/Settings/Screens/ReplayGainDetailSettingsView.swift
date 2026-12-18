@@ -80,9 +80,7 @@ struct ReplayGainDetailSettingsView: View {
         .formStyle(.grouped)
         .modifier(SettingsSubpageStyle())
         .navigationTitle(Text("Volume Leveling"))
-        #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
-        #endif
     }
 
     private var modeTitle: String {
@@ -92,27 +90,5 @@ struct ReplayGainDetailSettingsView: View {
     private func preAmpLabel(_ dB: Double) -> String {
         let sign = dB > 0 ? "+" : ""
         return "\(sign)\(String(format: "%.1f", dB)) dB"
-    }
-}
-
-/// Crossfade detail screen: the slider lives here instead of the playback
-/// screen so the main list stays plain.
-struct CrossfadeSettingsView: View {
-    var body: some View {
-        Form {
-            CrossfadeSettingsSection()
-            Section {
-                ContextualGuideNote(
-                    guide: .crossfade,
-                    message: String(localized: "Crossfade overlaps the current track with the next. It is disabled while Gapless is active, and seeking cancels the fade.", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
-                )
-            }
-        }
-        .formStyle(.grouped)
-        .modifier(SettingsSubpageStyle())
-        .navigationTitle(Text("Crossfade"))
-        #if os(iOS)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
     }
 }

@@ -22,6 +22,12 @@ nonisolated struct NowPlayingSnapshot: Sendable {
     /// Album id, so the lock screen can prefer the cover a downloaded album stored on disk
     /// (recorded during library preparation) over the song's own media-file cover id.
     let albumId: String?
+    /// Album artist, distinct from the track artist. Receivers (AirPlay 2 endpoints, HomePod,
+    /// CarPlay) group and display it separately from `artist`.
+    let albumArtist: String?
+    /// One-based disc and track numbers when the server supplied them; nil otherwise.
+    let trackNumber: Int?
+    let discNumber: Int?
     /// True when the current playback is a live stream (radio). When true, duration and
     /// position are not meaningful — NowPlayingService omits them from the info dict so
     /// Control Center hides the scrubber automatically.
@@ -59,6 +65,9 @@ nonisolated struct NowPlayingSnapshot: Sendable {
         artworkHeaders: [String: String],
         coverArtId: String?,
         albumId: String? = nil,
+        albumArtist: String? = nil,
+        trackNumber: Int? = nil,
+        discNumber: Int? = nil,
         isLiveStream: Bool,
         radioStationName: String?,
         isrc: String?,
@@ -78,6 +87,9 @@ nonisolated struct NowPlayingSnapshot: Sendable {
         self.artworkHeaders = artworkHeaders
         self.coverArtId = coverArtId
         self.albumId = albumId
+        self.albumArtist = albumArtist
+        self.trackNumber = trackNumber
+        self.discNumber = discNumber
         self.isLiveStream = isLiveStream
         self.radioStationName = radioStationName
         self.isrc = isrc
@@ -94,7 +106,8 @@ extension NowPlayingSnapshot {
                           publication: PlaybackPublication? = nil, timestamp: Date = Date()) -> Self {
         Self(title: title, artist: artist, album: album, duration: duration, position: position,
              playbackRate: rate, artworkURL: artworkURL, artworkHeaders: artworkHeaders,
-             coverArtId: coverArtId, albumId: albumId, isLiveStream: isLiveStream,
+             coverArtId: coverArtId, albumId: albumId, albumArtist: albumArtist,
+             trackNumber: trackNumber, discNumber: discNumber, isLiveStream: isLiveStream,
              radioStationName: radioStationName, isrc: isrc, trackId: trackId,
              queueIndex: queueIndex, queueCount: queueCount, publication: publication ?? self.publication,
              timestamp: timestamp)
@@ -104,7 +117,10 @@ extension NowPlayingSnapshot {
         Self(title: title, artist: artist, album: album, duration: duration, position: position,
              playbackRate: playbackRate, artworkURL: artworkURL ?? previous?.artworkURL,
              artworkHeaders: artworkURL == nil ? (previous?.artworkHeaders ?? artworkHeaders) : artworkHeaders,
-             coverArtId: coverArtId ?? previous?.coverArtId, albumId: albumId ?? previous?.albumId, isLiveStream: isLiveStream,
+             coverArtId: coverArtId ?? previous?.coverArtId, albumId: albumId ?? previous?.albumId,
+             albumArtist: albumArtist ?? previous?.albumArtist,
+             trackNumber: trackNumber ?? previous?.trackNumber,
+             discNumber: discNumber ?? previous?.discNumber, isLiveStream: isLiveStream,
              radioStationName: radioStationName, isrc: isrc, trackId: trackId,
              queueIndex: queueIndex, queueCount: queueCount, publication: publication, timestamp: timestamp)
     }

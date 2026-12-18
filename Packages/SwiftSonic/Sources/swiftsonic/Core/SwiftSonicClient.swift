@@ -262,7 +262,8 @@ public actor SwiftSonicClient {
     func performDecode<P: SubsonicPayload>(
         endpoint: String,
         params: [String: String],
-        multiParams: [String: [String]] = [:]
+        multiParams: [String: [String]] = [:],
+        jsonBody: Data? = nil
     ) async throws -> SubsonicEnvelope<P> {
         var attempt = 0
 
@@ -273,7 +274,7 @@ public actor SwiftSonicClient {
 
             do {
                 let envelope: SubsonicEnvelope<P> = try await executeOnce(
-                    endpoint: endpoint, params: params, multiParams: multiParams
+                    endpoint: endpoint, params: params, multiParams: multiParams, jsonBody: jsonBody
                 )
                 let duration = Date().timeIntervalSince(startTime)
                 metricsCollector?.record(.succeeded(endpoint: endpoint, attempt: attempt, duration: duration))
@@ -354,11 +355,19 @@ public actor SwiftSonicClient {
     private func executeOnce<P: SubsonicPayload>(
         endpoint: String,
         params: [String: String],
-        multiParams: [String: [String]]
+        multiParams: [String: [String]],
+        jsonBody: Data? = nil
     ) async throws -> SubsonicEnvelope<P> {
         var request = try requestBuilder.request(
             endpoint: endpoint, params: params, multiParams: multiParams
         )
+        // Endpoints whose input is a JSON document (OpenSubsonic transcoding)
+        // keep authentication in the query and send the document as the body.
+        if let jsonBody {
+            request.httpMethod = "POST"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = jsonBody
+        }
         // Defence-in-depth: apply request timeout directly on the URLRequest so that
         // custom HTTPTransport implementations also honour the configured value.
         request.timeoutInterval = configuration.requestTimeout
@@ -372,8 +381,11 @@ public actor SwiftSonicClient {
 
         // Handle rate limiting before the generic status check.
         if httpResponse.statusCode == 429 {
+            // `TimeInterval("inf")` / `("nan")` parse, and `Duration.seconds` traps on them, so only a
+            // finite, non-negative delay is kept, capped at five minutes.
             let retryAfter = httpResponse.value(forHTTPHeaderField: "Retry-After")
                 .flatMap { TimeInterval($0) }
+                .flatMap { $0.isFinite && $0 >= 0 ? min($0, 300) : nil }
             throw SwiftSonicError.rateLimited(
                 retryAfter: retryAfter,
                 endpoint: endpoint,

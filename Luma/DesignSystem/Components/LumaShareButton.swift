@@ -3,253 +3,102 @@
 // Licensed under the Mozilla Public License 2.0.
 // See LICENSE file in the project root for full license information.
 
-import SwiftUI
-import SwiftSonic
 import OSLog
-#if os(macOS)
-import AppKit
-#endif
-#if os(iOS)
+import SwiftSonic
+import SwiftUI
 import UIKit
-#endif
 
-private let logger = Logger(subsystem: "app.luma", category: "ShareButton")
-
-// MARK: - Platform share helper
-
-private func shareURLToUser(_ url: URL) {
-#if os(iOS)
-    presentActivityViewController(with: url.absoluteString)
-#elseif os(macOS)
-    NSPasteboard.general.clearContents()
-    NSPasteboard.general.setString(url.absoluteString, forType: .string)
-#endif
-}
-
-/// A share button that creates a Navidrome share URL using saved `ShareSettings`,
-/// then opens the system share sheet (iOS) or copies to clipboard (macOS).
+/// Creates a share link on the server for an item, then opens the system share sheet with it.
 struct LumaShareButton: View {
+    enum Style {
+        /// Icon and label, for menus.
+        case menu
+        /// Icon only, next to the ellipsis over artwork. iOS 26 draws a plain glyph on the toolbar's
+        /// glass; earlier systems get the shadowed glyph.
+        case circle(foreground: Color, size: CGFloat = 34)
+    }
+
     let itemID: String
-    let itemDescription: String
-    let fallbackText: String
+    var style: Style = .menu
+    /// Read when tapped, so it follows the current share settings.
+    let options: () -> ShareOptions
 
     @Environment(\.appContainer) private var container
-    @State private var isLoading = false
-    @State private var errorMessage: String?
-    @State private var shareSettings = ShareSettings.shared
-
-    var body: some View {
-        Button {
-            logger.debug("🔵 LumaShareButton tapped — itemID=\(self.itemID, privacy: .public)")
-            guard !isLoading else { return }
-            isLoading = true
-            Task {
-                await performShare()
-            }
-        } label: {
-            if isLoading {
-                Label {
-                    Text(String(localized: "Creating Link…", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale, comment: "Share button: creating share link progress"))
-                } icon: {
-                    ProgressView()
-                }
-            } else {
-                Label {
-                    Text(String(localized: "Share", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale, comment: "Share button"))
-                } icon: {
-                    Image(systemName: "square.and.arrow.up")
-                }
-            }
-        }
-        .disabled(isLoading)
-        .alert(
-            String(localized: "Share Error", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale, comment: "Alert title: share error"),
-            isPresented: Binding(
-                get: { errorMessage != nil },
-                set: { if !$0 { errorMessage = nil } }
-            )
-        ) {
-            Button(String(localized: "OK", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale, comment: "Dismiss button")) { errorMessage = nil }
-        } message: {
-            if let msg = errorMessage {
-                Text(msg)
-            }
-        }
-    }
-
-    private func performShare() async {
-        let itemID = self.itemID
-        let itemDescription = self.itemDescription
-        logger.debug("🟡 performShare() — id=\(itemID, privacy: .public)")
-        do {
-            let url = try await createShareURL(itemID: itemID, itemDescription: itemDescription)
-            logger.debug("🟢 Share URL created: \(url.absoluteString, privacy: .public)")
-            await MainActor.run {
-                self.isLoading = false
-                shareURLToUser(url)
-            }
-        } catch {
-            logger.error("🔴 Share failed: \(error.localizedDescription, privacy: .public)")
-            await MainActor.run {
-                self.isLoading = false
-                self.errorMessage = error.localizedDescription
-            }
-        }
-    }
-
-    private func createShareURL(itemID: String, itemDescription: String) async throws -> URL {
-        guard let container else { throw ShareError.invalidShareURL }
-        let client = try await container.serverService.makeSwiftSonicClient()
-        return try await client.createShareURL(id: itemID,
-            options: shareSettings.makeOptions(trackTitle: itemDescription))
-    }
-}
-
-/// Visual style for the share control.
-enum LumaShareButtonStyle {
-    /// Standard menu item (icon + label).
-    case menu
-    /// Pill/capsule button (album action bar) with explicit tint + foreground.
-    case pill(tint: Color?, foreground: Color)
-    /// Icon-only circular hero button (toolbar, next to the ellipsis).
-    case circle(foreground: Color, size: CGFloat = 34)
-}
-
-/// A share button variant for album/playlist sharing that uses pre-built options.
-struct LumaShareButtonWithOptions: View {
-    let itemID: String
-    let shareOptions: ShareOptions
-    let fallbackText: String
-    var style: LumaShareButtonStyle = .menu
-
-    @Environment(\.appContainer) private var container
-    @State private var isLoading = false
+    @State private var isCreatingLink = false
     @State private var errorMessage: String?
 
     var body: some View {
         Button {
-            logger.debug("🔵 LumaShareButtonWithOptions tapped — itemID=\(self.itemID, privacy: .public)")
-            guard !isLoading else { return }
-            isLoading = true
-            Task {
-                await performShare()
-            }
+            guard !isCreatingLink else { return }
+            isCreatingLink = true
+            Task { await share() }
         } label: {
-            shareLabel
+            label
         }
-        .disabled(isLoading)
+        .disabled(isCreatingLink)
         .alert(
             String(localized: "Share Error", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale, comment: "Alert title: share error"),
-            isPresented: Binding(
-                get: { errorMessage != nil },
-                set: { if !$0 { errorMessage = nil } }
-            )
-        ) {
-            Button(String(localized: "OK", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale, comment: "Dismiss button")) { errorMessage = nil }
+            isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }),
+            presenting: errorMessage
+        ) { _ in
+            Button(String(localized: "OK", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale, comment: "Dismiss button")) {}
         } message: {
-            if let msg = errorMessage {
-                Text(msg)
-            }
+            Text($0)
         }
     }
 
     @ViewBuilder
-    private var shareLabel: some View {
+    private var label: some View {
+        let title = String(localized: "Share", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale, comment: "Share button")
         switch style {
         case .menu:
-            if isLoading {
-                Label {
-                    Text(String(localized: "Creating Link…", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale, comment: "Share button: creating share link progress"))
-                } icon: {
-                    ProgressView()
-                }
-            } else {
-                Label {
-                    Text(String(localized: "Share", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale, comment: "Share button"))
-                } icon: {
-                    Image(systemName: "square.and.arrow.up")
-                }
+            Label {
+                Text(isCreatingLink
+                     ? String(localized: "Creating Link…", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale, comment: "Share button: creating share link progress")
+                     : title)
+            } icon: {
+                if isCreatingLink { ProgressView() } else { symbol }
             }
-        case .pill(let tint, let foreground):
-            HStack(spacing: LumaSpacing.xs) {
-                if isLoading {
-                    ProgressView()
-                        .controlSize(.small)
-                } else {
-                    Image(systemName: "square.and.arrow.up")
-                }
-                Text(String(localized: "Share", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale, comment: "Share button"))
-            }
-            .font(.lumaCellTitle)
-            .foregroundStyle(foreground)
-            .padding(.horizontal, LumaSpacing.l)
-            .frame(height: 44)
-            .lumaGlassCapsule(tint: tint)
         case .circle(let foreground, let size):
             Group {
-                if isLoading {
-                    ProgressView()
-                        .controlSize(.small)
-                } else {
-                    Image(systemName: "square.and.arrow.up")
-                }
+                if isCreatingLink { ProgressView().controlSize(.small) } else { symbol }
             }
-            .font(.system(size: size > 34 ? 20 : 17, weight: .regular))
-            .foregroundStyle(foreground)
-            .lumaHeroButton(size: size)
+            .accessibilityLabel(Text(title))
+            .lumaArtworkToolbarGlyph(ink: foreground, size: size, pointSize: size > 34 ? 20 : 17, weight: .regular)
         }
     }
 
-    private func performShare() async {
-        let itemID = self.itemID
-        let shareOptions = self.shareOptions
-        logger.debug("🟡 performShare(options) — id=\(itemID, privacy: .public)")
+    private var symbol: some View { Image(systemName: "square.and.arrow.up") }
+
+    private func share() async {
+        defer { isCreatingLink = false }
         do {
-            let url = try await createShareURL(itemID: itemID, options: shareOptions)
-            logger.debug("🟢 Share URL created (options): \(url.absoluteString, privacy: .public)")
-            await MainActor.run {
-                self.isLoading = false
-                shareURLToUser(url)
-            }
+            guard let container else { throw ShareError.invalidShareURL }
+            let link = try await ShareService.createShare(id: itemID, options: options(),
+                                                          serverService: container.serverService)
+            presentShareSheet(for: link)
         } catch {
-            logger.error("🔴 Share(options) failed: \(error.localizedDescription, privacy: .public)")
-            await MainActor.run {
-                self.isLoading = false
-                self.errorMessage = error.localizedDescription
-            }
+            Logger.share.error("Creating a share link failed: \(error.logSummary, privacy: .public)")
+            errorMessage = error.localizedDescription
         }
-    }
-
-    private func createShareURL(itemID: String, options: ShareOptions) async throws -> URL {
-        guard let container else { throw ShareError.invalidShareURL }
-        let client = try await container.serverService.makeSwiftSonicClient()
-        return try await client.createShareURL(id: itemID, options: options)
     }
 }
 
-// MARK: - UIKit share sheet helper (iOS only)
-
-#if os(iOS)
-/// Presents UIActivityViewController from the topmost view controller.
-/// Passes the URL as a String to avoid LaunchServices sandbox extension
-/// errors (Error -54) that occur when passing URL objects directly.
-private func presentActivityViewController(with urlString: String) {
-    guard let windowScene = UIApplication.shared.connectedScenes
-        .compactMap({ $0 as? UIWindowScene })
-        .first(where: { $0.activationState == .foregroundActive }),
-          let root = windowScene.keyWindow?.rootViewController else {
-        logger.error("🔴 Cannot find root view controller for share sheet")
+/// Presented with UIKit because the button often sits in a menu, which is gone once the link is ready.
+private func presentShareSheet(for link: URL) {
+    let scene = UIApplication.shared.connectedScenes
+        .compactMap { $0 as? UIWindowScene }
+        .first { $0.activationState == .foregroundActive }
+    guard var presenter = scene?.keyWindow?.rootViewController else {
+        Logger.share.error("No window to present the share sheet from")
         return
     }
-    let top = root.topmostPresentedViewController
-    let vc = UIActivityViewController(activityItems: [urlString], applicationActivities: nil)
-    vc.popoverPresentationController?.sourceView = top.view
-    top.present(vc, animated: true)
+    while let next = presenter.presentedViewController { presenter = next }
+    let sheet = UIActivityViewController(activityItems: [link.absoluteString], applicationActivities: nil)
+    sheet.popoverPresentationController?.sourceView = presenter.view
+    presenter.present(sheet, animated: true)
 }
 
-private extension UIViewController {
-    var topmostPresentedViewController: UIViewController {
-        presentedViewController?.topmostPresentedViewController ?? self
-    }
+private extension Logger {
+    static let share = Logger(subsystem: "app.luma", category: "ShareButton")
 }
-#endif

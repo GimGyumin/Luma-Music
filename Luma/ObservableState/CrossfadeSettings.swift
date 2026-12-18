@@ -6,125 +6,166 @@
 import Foundation
 import Observation
 
-/// Sendable snapshot of crossfade settings for crossing actor boundaries.
-/// Captured from CrossfadeSettings on the MainActor before passing into PlayerService.
-nonisolated struct CrossfadeConfig: Sendable, Equatable {
-    let duration: Double
-    let disableForGapless: Bool
+nonisolated enum TrackTransitionMode: String, CaseIterable, Sendable {
+    case off
+    case gapless
+    case crossfade
+    case autoMix
+
+    var overlapsTracks: Bool { self == .crossfade || self == .autoMix }
 }
 
-/// User-configurable crossfade preferences persisted in UserDefaults.
-/// @Observable so SettingsView updates live when the user changes settings.
-/// Injected into AppContainer; services capture a CrossfadeConfig snapshot via MainActor.run.
+/// Immutable snapshot for the playback actor.
+nonisolated struct CrossfadeConfig: Sendable, Equatable {
+    let mode: TrackTransitionMode
+    let duration: Double
+    let disableForGapless: Bool
+
+    init(duration: Double, disableForGapless: Bool, mode: TrackTransitionMode? = nil) {
+        let mode = mode ?? (duration > 0 ? .crossfade : .off)
+        self.mode = mode
+        self.duration = mode.overlapsTracks ? duration : 0
+        self.disableForGapless = disableForGapless
+    }
+}
+
+/// The four modes share one stored selection, while duration is retained when switching modes.
 @Observable
 @MainActor
-final class CrossfadeSettings {
-    // MARK: - Storage (observation ignored)
+final class TrackTransitionSettings {
+    static let shared = TrackTransitionSettings()
 
-    @ObservationIgnored private var _duration: Double
-    @ObservationIgnored private var _disableForGapless: Bool
+    nonisolated static let defaultMode = TrackTransitionMode.gapless
+    nonisolated static let defaultDuration: Double = 6
+    nonisolated static let minDuration: Double = 1
+    nonisolated static let maxDuration: Double = 12
 
-    // MARK: - Visible properties (manual observation hooks)
+    nonisolated static let modeKey = "luma.trackTransition.mode"
+    nonisolated static let crossfadeDurationKey = "luma.trackTransition.crossfadeDuration"
+    nonisolated private static let legacyDurationKey = "luma.crossfade.duration"
+    nonisolated private static let disableForGaplessKey = "luma.crossfade.disableForGapless"
+    nonisolated static let restingModeKey = "luma.trackTransition.restingMode"
+    nonisolated static let resetKeys = [
+        modeKey, crossfadeDurationKey, legacyDurationKey, disableForGaplessKey, GaplessSettings.enabledKey,
+        restingModeKey,
+    ]
 
-    var duration: Double {
-        get {
-            access(keyPath: \.duration)
-            return _duration
-        }
+    private let defaults: UserDefaults
+    private var selection: TrackTransitionMode
+    private var savedDuration: Double
+    private var preservesGaplessAlbums: Bool
+    private var restingMode: TrackTransitionMode
+
+    var mode: TrackTransitionMode {
+        get { selection }
         set {
-            let clamped = max(Self.minDuration, min(Self.maxDuration, newValue))
-            withMutation(keyPath: \.duration) {
-                _duration = clamped
+            guard selection != newValue else { return }
+            selection = newValue
+            defaults.set(newValue.rawValue, forKey: Self.modeKey)
+            if !newValue.overlapsTracks, restingMode != newValue {
+                restingMode = newValue
+                defaults.set(newValue.rawValue, forKey: Self.restingModeKey)
             }
-            UserDefaults.standard.set(clamped, forKey: Self.durationKey)
+        }
+    }
+
+    /// What playback uses. While Hi-Res Lossless blocks blending, an AutoMix
+    /// or Crossfade choice is kept but plays as the earlier Gapless/Off choice.
+    func effectiveConfig(blendingBlocked: Bool) -> CrossfadeConfig {
+        guard blendingBlocked, selection.overlapsTracks else { return config }
+        return CrossfadeConfig(duration: savedDuration, disableForGapless: preservesGaplessAlbums, mode: restingMode)
+    }
+
+    // MARK: Queue button
+
+    /// The blend the queue's transition button controls. As in Apple Music, it
+    /// is Crossfade only while Crossfade is the chosen transition; with Gapless
+    /// or Off it offers AutoMix.
+    var queueBlendMode: TrackTransitionMode { selection == .crossfade ? .crossfade : .autoMix }
+
+    var isQueueBlendOn: Bool { selection.overlapsTracks }
+
+    /// Turns the queue button's blend on, or back to the last Gapless/Off choice.
+    func toggleQueueBlend() {
+        mode = isQueueBlendOn ? restingMode : .autoMix
+    }
+
+    var crossfadeDuration: Double {
+        get { savedDuration }
+        set {
+            let duration = Self.clampDuration(newValue)
+            guard savedDuration != duration else { return }
+            savedDuration = duration
+            defaults.set(duration, forKey: Self.crossfadeDurationKey)
         }
     }
 
     var disableForGapless: Bool {
-        get {
-            access(keyPath: \.disableForGapless)
-            return _disableForGapless
-        }
+        get { preservesGaplessAlbums }
         set {
-            withMutation(keyPath: \.disableForGapless) {
-                _disableForGapless = newValue
-            }
-            UserDefaults.standard.set(newValue, forKey: Self.disableForGaplessKey)
+            guard preservesGaplessAlbums != newValue else { return }
+            preservesGaplessAlbums = newValue
+            defaults.set(newValue, forKey: Self.disableForGaplessKey)
         }
     }
 
-    // MARK: - Defaults, bounds & keys
-
-    nonisolated static let defaultDuration: Double = 0
-    nonisolated static let minDuration: Double = 0
-    nonisolated static let maxDuration: Double = 12
-
-    nonisolated private static let durationKey = "luma.crossfade.duration"
-    nonisolated private static let disableForGaplessKey = "luma.crossfade.disableForGapless"
-
-    // MARK: - Derived
-
-    /// Captures a sendable snapshot for crossing into actor-isolated code.
     var config: CrossfadeConfig {
-        CrossfadeConfig(duration: _duration, disableForGapless: _disableForGapless)
+        CrossfadeConfig(duration: savedDuration, disableForGapless: preservesGaplessAlbums, mode: selection)
     }
 
-    // MARK: - Init
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        let stored = Self.loadPreferences(from: defaults)
+        selection = stored.mode
+        savedDuration = stored.duration
+        preservesGaplessAlbums = stored.preservesAlbums
+        restingMode = Self.loadRestingMode(from: defaults, mode: stored.mode)
+    }
 
-    init() {
-        Self.registerDefaults()
-        if let stored = Self.double(forKey: Self.durationKey) {
-            _duration = max(Self.minDuration, min(Self.maxDuration, stored))
-        } else {
-            _duration = Self.defaultDuration
-        }
-        if UserDefaults.standard.object(forKey: Self.disableForGaplessKey) != nil {
-            _disableForGapless = UserDefaults.standard.bool(forKey: Self.disableForGaplessKey)
-        } else {
-            _disableForGapless = true
-        }
+    private static func loadRestingMode(from defaults: UserDefaults, mode: TrackTransitionMode) -> TrackTransitionMode {
+        if !mode.overlapsTracks { return mode }
+        let stored = defaults.string(forKey: restingModeKey).flatMap(TrackTransitionMode.init(rawValue:))
+        return stored.flatMap { $0.overlapsTracks ? nil : $0 } ?? defaultMode
     }
 
     nonisolated static func registerDefaults() {
         UserDefaults.standard.register(defaults: [
-            "luma.crossfade.duration": 0.0,
-            "luma.crossfade.disableForGapless": true,
+            legacyDurationKey: 0.0,
+            disableForGaplessKey: true,
         ])
     }
 
-    /// Re-read UserDefaults after the in-app Settings screen wrote new values.
     func reloadFromDefaults() {
-        withMutation(keyPath: \.duration) {
-            withMutation(keyPath: \.disableForGapless) {
-                applyFromDefaults()
-            }
-        }
+        let stored = Self.loadPreferences(from: defaults)
+        if selection != stored.mode { selection = stored.mode }
+        if savedDuration != stored.duration { savedDuration = stored.duration }
+        if preservesGaplessAlbums != stored.preservesAlbums { preservesGaplessAlbums = stored.preservesAlbums }
+        let resting = Self.loadRestingMode(from: defaults, mode: stored.mode)
+        if restingMode != resting { restingMode = resting }
     }
 
-    private func applyFromDefaults() {
-        if UserDefaults.standard.object(forKey: Self.durationKey) != nil {
-            let stored = Self.double(forKey: Self.durationKey) ?? Self.defaultDuration
-            _duration = max(Self.minDuration, min(Self.maxDuration, stored))
-        } else {
-            _duration = Self.defaultDuration
-        }
-        // Default true: gapless albums should not be interrupted by a crossfade.
-        if UserDefaults.standard.object(forKey: Self.disableForGaplessKey) != nil {
-            _disableForGapless = UserDefaults.standard.bool(forKey: Self.disableForGaplessKey)
-        } else {
-            _disableForGapless = true
-        }
+    private static func loadPreferences(from defaults: UserDefaults)
+        -> (mode: TrackTransitionMode, duration: Double, preservesAlbums: Bool) {
+        let legacyDuration = (defaults.object(forKey: legacyDurationKey) as? NSNumber)?.doubleValue
+            ?? defaults.string(forKey: legacyDurationKey).flatMap(Double.init)
+        let hasLegacyCrossfade = legacyDuration.map { $0.isFinite && $0 > 0 } ?? false
+        let gapless = defaults.object(forKey: GaplessSettings.enabledKey) as? Bool ?? GaplessSettings.defaultEnabled
+        let migratedMode: TrackTransitionMode = hasLegacyCrossfade ? .crossfade : (gapless ? .gapless : .off)
+        let storedMode = defaults.string(forKey: modeKey)
+        let mode = storedMode.flatMap(TrackTransitionMode.init(rawValue:)) ?? migratedMode
+        let duration = clampDuration(
+            (defaults.object(forKey: crossfadeDurationKey) as? NSNumber)?.doubleValue
+                ?? (hasLegacyCrossfade ? legacyDuration : nil)
+                ?? defaultDuration
+        )
+        if storedMode == nil { defaults.set(mode.rawValue, forKey: modeKey) }
+        if defaults.object(forKey: crossfadeDurationKey) == nil { defaults.set(duration, forKey: crossfadeDurationKey) }
+        return (mode, duration, defaults.object(forKey: disableForGaplessKey) as? Bool ?? true)
     }
 
-    /// Stored doubles may persist as String or NSNumber depending on the writer.
-    private static func double(forKey key: String) -> Double? {
-        let object = UserDefaults.standard.object(forKey: key)
-        if let number = object as? NSNumber {
-            return number.doubleValue
-        }
-        if let string = object as? String, let value = Double(string) {
-            return value
-        }
-        return nil
+    private static func clampDuration(_ seconds: Double) -> Double {
+        seconds.isFinite ? min(max(seconds, minDuration), maxDuration) : defaultDuration
     }
 }
+
+typealias CrossfadeSettings = TrackTransitionSettings

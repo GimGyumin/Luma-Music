@@ -9,16 +9,8 @@ import SwiftUI
 /// already reserve their own space, including during minimization and Dynamic Type changes.
 private struct MiniPlayerBottomMargin: ViewModifier {
     func body(content: Content) -> some View {
-        #if os(macOS)
-        // RootViewMacOS owns the single 73 pt player reserve through
-        // safeAreaInset. Adding the legacy 120 pt content margin here doubled
-        // the empty band under every list and pushed the last row too high.
         content
             .lumaSoftBottomScrollEdge()
-        #else
-        content
-            .lumaSoftBottomScrollEdge()
-        #endif
     }
 }
 

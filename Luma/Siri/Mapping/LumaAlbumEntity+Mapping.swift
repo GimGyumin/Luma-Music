@@ -29,10 +29,10 @@ extension LumaAlbumEntity {
     /// - Parameter loadRelations: `false` skips building `artists`, which keeps
     ///   album list queries cheap.
     init(album: AlbumID3, serverId: UUID, loadRelations: Bool = true) {
-        let artistName = LumaEntityDisplay.artistName(album.artist)
+        let artistName = LumaEntityDisplay.artistName(album.artist.map(LocalizedTitleIndex.artist))
         self.init(
             id: LumaEntityID(serverId: serverId, localId: album.id).rawValue,
-            title: album.name,
+            title: album.localizedName,
             artistName: artistName,
             artists: loadRelations
                 ? [LumaArtistEntity(

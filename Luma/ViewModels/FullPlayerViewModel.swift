@@ -4,11 +4,7 @@
 // See LICENSE file in the project root for full license information.
 
 import SwiftUI
-#if canImport(UIKit)
 import UIKit
-#elseif canImport(AppKit)
-import AppKit
-#endif
 
 @Observable
 @MainActor
@@ -19,9 +15,16 @@ final class FullPlayerViewModel {
     var atmosphereTop: Color = .black
     var atmosphereMid: Color = .black
     var atmosphereBottom: Color = .black
+    /// Music's player page: one fixed lightness ramp (OKLCH 0.405 → 0.335)
+    /// carrying the sleeve's hue and chroma. The artwork's own brightness does
+    /// not move it; a skin tone does not colour it. Measured on Music over the
+    /// blue, flower and Bad sleeves (page L 0.40 top, 0.33 bottom).
+    var playerPageTop: Color = .black
+    var playerPageMid: Color = .black
+    var playerPageBottom: Color = .black
     var isLightBackground: Bool = false
-    /// Palette text stops (warm white chrome on dark Now Playing).
-    let text1: Color = Color(red: 0.98, green: 0.97, blue: 0.95)
+    /// Palette text stops for Now Playing.
+    let text1: Color = .white
     var text2: Color = Color(red: 0.96, green: 0.95, blue: 0.93).opacity(0.86)
     var text3: Color = Color(red: 0.94, green: 0.93, blue: 0.90).opacity(0.68)
     var text4: Color = Color(red: 0.92, green: 0.91, blue: 0.88).opacity(0.50)
@@ -94,13 +97,15 @@ final class FullPlayerViewModel {
         preparedTheme = nil
 
         guard let coverArtId else {
-            withAnimation(LumaAnimation.theme) { resetTheme() }
+            withAnimation(LumaAnimation.trackChange) { resetTheme() }
             return
         }
         if visibleTheme?.coverID != key?.coverID || visibleTheme?.serverID != key?.serverID {
             coverImage = nil
             coverImageId = nil
-            applyThemeColor(.black)
+            // Keep the outgoing page palette until the new cover's colour is known.
+            // Resetting to black here made a track change flash the whole player
+            // before the next artwork loaded; Music crossfades the field instead.
         }
         visibleTheme = key
 
@@ -108,7 +113,7 @@ final class FullPlayerViewModel {
         // mini player), so the background is coloured the moment the player opens — no black flash while the
         // cover downloads. Refined again once the artwork yields a player-atmosphere accent.
         let cachedColor = colorExtractor.colorOverride(for: coverArtId)
-            ?? ColorCache.palette(for: coverArtId)?.background
+            ?? ColorCache.palette(for: coverArtId, scope: key?.serverID?.uuidString)?.background
             ?? colorExtractor.cachedColor(for: coverArtId)
         if let cachedColor {
             applyThemeColor(cachedColor)
@@ -136,18 +141,18 @@ final class FullPlayerViewModel {
             // pipeline twice per track change.
             // A prepared palette is valid on a cool device too. Reopening the player
             // or changing tracks on the same album must not repeat image clustering.
-            let skipAnalysis = ColorCache.palette(for: coverArtId) != nil
+            let skipAnalysis = ColorCache.palette(for: coverArtId, scope: key?.serverID?.uuidString) != nil
                 || colorExtractor.colorOverride(for: coverArtId) != nil
             let extracted: (page: Int?, player: Int?) = skipAnalysis
                 ? (nil, nil)
                 : await Task.detached(priority: .utility) { () -> (page: Int?, player: Int?) in
                     let palette = AlbumColorAnalyzer.generateArtworkPalette(from: image)
-                    if let palette { ColorCache.store(palette, for: coverArtId) }
+                    if let palette { ColorCache.store(palette, for: coverArtId, scope: key?.serverID?.uuidString) }
                     return (palette?.packedBackground, palette?.packedBackground)
                 }.value
             guard generation == colorUpdateGeneration, !Task.isCancelled else { return }
             if let page = extracted.page {
-                colorExtractor.storePreparedBackground(page, for: coverArtId)
+                colorExtractor.storePreparedBackground(page, for: coverArtId, scope: key?.serverID?.uuidString)
             }
             let seed: Color = {
                 if let override = colorExtractor.colorOverride(for: coverArtId) { return override }
@@ -196,17 +201,17 @@ final class FullPlayerViewModel {
 
         let processed: (image: PlatformImage, page: Int?, player: Int?)? = await Task.detached(priority: .utility) {
             guard let image = ArtworkImageCache.thumbnailImage(from: data, maxDimension: ArtworkTier.hero.decodePixels) else { return nil }
-            guard ColorCache.palette(for: coverArtId) == nil, key?.override == nil else {
+            guard ColorCache.palette(for: coverArtId, scope: key?.serverID?.uuidString) == nil, key?.override == nil else {
                 return (image, nil, nil)
             }
             // Single extraction shared by both seeds (see the cached-image path above).
             let palette = AlbumColorAnalyzer.generateArtworkPalette(from: image)
-            if let palette { ColorCache.store(palette, for: coverArtId) }
+            if let palette { ColorCache.store(palette, for: coverArtId, scope: key?.serverID?.uuidString) }
             return (image, palette?.packedBackground, palette?.packedBackground)
         }.value
         guard generation == colorUpdateGeneration, !Task.isCancelled, let processed else { return }
         if let packed = processed.page {
-            colorExtractor.storePreparedBackground(packed, for: coverArtId)
+            colorExtractor.storePreparedBackground(packed, for: coverArtId, scope: key?.serverID?.uuidString)
         }
         let seed: Color = {
             if let override = colorExtractor.colorOverride(for: coverArtId) { return override }
@@ -223,15 +228,34 @@ final class FullPlayerViewModel {
 
     /// Apple Music–style darkened atmosphere: readable warm-white lyrics, hue/chroma preserved.
     /// Uses the appearance-independent raw identity + the dedicated player dark remap.
+    ///
+    /// Colour settles are animated together so a track change crossfades the page
+    /// field, control ink and sliders instead of snapping between two palettes.
     private func applyThemeColor(_ color: Color) {
-        let palette = ArtworkColorTransformer.player(from: RawArtworkColorAnalysis(color: color))
-        dominantColor = palette.base
-        atmosphereTop = palette.top
-        atmosphereMid = palette.mid
-        atmosphereBottom = palette.bottom
-        // Now Playing always uses light chrome on a darkened wash (like Music).
-        isLightBackground = false
-        applyPaletteTexts(palette)
+        withAnimation(LumaAnimation.trackChange) {
+            let palette = ArtworkColorTransformer.player(from: RawArtworkColorAnalysis(color: color))
+            dominantColor = palette.base
+            atmosphereTop = palette.top
+            atmosphereMid = palette.mid
+            atmosphereBottom = palette.bottom
+            // Now Playing always uses light chrome on a darkened wash (like Music).
+            isLightBackground = false
+            applyPlayerPage(from: color)
+            applyPaletteTexts(palette)
+        }
+    }
+
+    private func applyPlayerPage(from color: Color) {
+        guard let rgb = ArtworkColorMath.srgb(color) else {
+            playerPageTop = .black; playerPageMid = .black; playerPageBottom = .black
+            return
+        }
+        let lab = ArtworkColorMath.oklab(rgb.0, rgb.1, rgb.2)
+        let chroma = min(0.055, max(0.002, hypot(lab.a, lab.b)))
+        let hue = atan2(lab.b, lab.a)
+        playerPageTop = ArtworkColorMath.color(lightness: 0.405, chroma: chroma, hue: hue)
+        playerPageMid = ArtworkColorMath.color(lightness: 0.375, chroma: chroma, hue: hue)
+        playerPageBottom = ArtworkColorMath.color(lightness: 0.335, chroma: chroma, hue: hue)
     }
 
     private func applyPaletteTexts(_ palette: AppearanceColorPalette) {

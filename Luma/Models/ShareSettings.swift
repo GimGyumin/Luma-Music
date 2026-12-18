@@ -36,6 +36,15 @@ enum ShareExpiration: String, CaseIterable, Sendable {
     }
 }
 
+extension ShareQuality {
+    var title: String {
+        switch self {
+        case .original: String(localized: "Original", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale, comment: "Share audio quality: original files")
+        case .kbps320, .kbps192, .kbps128: "\(maxBitRate) kbps"
+        }
+    }
+}
+
 // MARK: - ShareDescriptionMode
 
 enum ShareDescriptionMode: String, CaseIterable, Sendable {
@@ -62,7 +71,7 @@ final class ShareSettings {
 
     private enum Key {
         static let allowDownloads = "NavidromeShare.allowDownloads"
-        static let originalFormat = "NavidromeShare.originalFormat"
+        static let quality = "NavidromeShare.quality"
         static let expiration = "NavidromeShare.expiration"
         static let descriptionMode = "NavidromeShare.descriptionMode"
     }
@@ -73,9 +82,10 @@ final class ShareSettings {
         }
     }
 
-    var shareOriginalFormat: Bool {
+    /// MP3 by default: browsers other than Safari cannot play some originals (ALAC).
+    var quality: ShareQuality {
         didSet {
-            UserDefaults.standard.set(shareOriginalFormat, forKey: Key.originalFormat)
+            UserDefaults.standard.set(quality.rawValue, forKey: Key.quality)
         }
     }
 
@@ -96,7 +106,7 @@ final class ShareSettings {
         Self.registerDefaults()
 
         self.allowDownloads = defaults.bool(forKey: Key.allowDownloads)
-        self.shareOriginalFormat = defaults.bool(forKey: Key.originalFormat)
+        self.quality = defaults.string(forKey: Key.quality).flatMap(ShareQuality.init(rawValue:)) ?? .kbps320
 
         if let expRaw = defaults.string(forKey: Key.expiration),
            let exp = ShareExpiration(rawValue: expRaw) {
@@ -112,12 +122,15 @@ final class ShareSettings {
             self.descriptionMode = .trackTitle
         }
 
+        // `queue: nil` and an asynchronous hop: with `.main`, a background
+        // `UserDefaults.set` blocks until the main thread runs this, which
+        // deadlocked playback when the writer held a lock the main thread needed.
         NotificationCenter.default.addObserver(
             forName: UserDefaults.didChangeNotification,
             object: defaults,
-            queue: .main
+            queue: nil
         ) { [weak self] _ in
-            self?.reloadFromDefaults()
+            Task { @MainActor [weak self] in self?.reloadFromDefaults() }
         }
     }
 
@@ -126,8 +139,8 @@ final class ShareSettings {
         let allow = defaults.bool(forKey: Key.allowDownloads)
         if allowDownloads != allow { allowDownloads = allow }
 
-        let original = defaults.bool(forKey: Key.originalFormat)
-        if shareOriginalFormat != original { shareOriginalFormat = original }
+        let qualityValue = defaults.string(forKey: Key.quality).flatMap(ShareQuality.init(rawValue:)) ?? .kbps320
+        if quality != qualityValue { quality = qualityValue }
 
         let expirationRaw = defaults.string(forKey: Key.expiration)
         let expirationValue = expirationRaw.flatMap(ShareExpiration.init(rawValue:)) ?? .oneYear
@@ -142,7 +155,7 @@ final class ShareSettings {
     static func registerDefaults() {
         let defaults: [String: Any] = [
             Key.allowDownloads: false,
-            Key.originalFormat: false,
+            Key.quality: ShareQuality.kbps320.rawValue,
             Key.expiration: ShareExpiration.oneYear.rawValue,
             Key.descriptionMode: ShareDescriptionMode.trackTitle.rawValue,
         ]
@@ -164,7 +177,7 @@ final class ShareSettings {
         return ShareOptions(
             description: description,
             allowDownloads: allowDownloads,
-            shareOriginal: shareOriginalFormat,
+            quality: quality,
             expires: expiration.date
         )
     }
@@ -183,7 +196,7 @@ final class ShareSettings {
         return ShareOptions(
             description: description,
             allowDownloads: allowDownloads,
-            shareOriginal: shareOriginalFormat,
+            quality: quality,
             expires: expiration.date
         )
     }

@@ -7,82 +7,90 @@ import Foundation
 import Security
 import OSLog
 
-/// Updates an existing item before adding a missing one, without deleting a good credential.
+/// Writes a Keychain item by trying an in-place update first and only inserting when nothing
+/// exists yet, so a failed write never removes a credential that was already stored.
 nonisolated enum KeychainUpsert {
     static func perform(update: () -> OSStatus, add: () -> OSStatus) -> OSStatus {
-        let updated = update()
-        if updated != errSecItemNotFound { return updated }
-        let added = add()
-        // A second writer may have inserted the item between the update and add.
-        return added == errSecDuplicateItem ? update() : added
+        let firstAttempt = update()
+        guard firstAttempt == errSecItemNotFound else { return firstAttempt }
+        let insertion = add()
+        guard insertion == errSecDuplicateItem else { return insertion }
+        // Someone else created the item after our update missed it; update that copy instead.
+        return update()
     }
 }
 
 actor KeychainService: KeychainServiceProtocol {
-    // kSecAttrService groups all Luma credentials for bulk queries and cleanup.
+    /// Shared `kSecAttrService` value: every Luma credential lives under it, which keeps
+    /// lookups and cleanup scoped to this app's items.
     private let service = "app.luma.server-credentials"
 
     func store<T: Codable & Sendable>(_ value: T, forKey key: String) async throws {
-        let data = try JSONEncoder().encode(value)
-
-        let itemQuery: [String: Any] = [
-            kSecClass as String:       kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: key
-        ]
-
-        let attributes: [String: Any] = [
-            kSecValueData as String:      data,
-            // AfterFirstUnlock allows Keychain reads while the screen is locked,
-            // required for auto-next playback transitions triggered on the lock screen.
-            // Updating this attribute also migrates existing WhenUnlocked items in place.
+        let payload = try JSONEncoder().encode(value)
+        let lookup = itemQuery(account: key)
+        let changes: [String: Any] = [
+            kSecValueData as String: payload,
+            // Readable after the first unlock so that track changes on the lock screen can
+            // still fetch credentials. Writing it on update also moves older items that were
+            // stored with the stricter WhenUnlocked class over to this one.
             kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         ]
-        let addQuery = itemQuery.merging(attributes) { _, new in new }
-        let status = KeychainUpsert.perform(
-            update: { SecItemUpdate(itemQuery as CFDictionary, attributes as CFDictionary) },
-            add: { SecItemAdd(addQuery as CFDictionary, nil) }
+        let insertion = lookup.merging(changes) { _, replacement in replacement }
+
+        let outcome = KeychainUpsert.perform(
+            update: { SecItemUpdate(lookup as CFDictionary, changes as CFDictionary) },
+            add: { SecItemAdd(insertion as CFDictionary, nil) }
         )
-        guard status == errSecSuccess else {
-            // Never log `data` — it may contain credentials.
-            Logger.keychain.error("Keychain write failed for key '\(key, privacy: .public)' — OSStatus \(status)")
-            throw LumaError.keychainWriteFailed(status)
+        if outcome != errSecSuccess {
+            // The encoded payload can hold secrets, so only the key and status are logged.
+            logFailure("write", key: key, status: outcome)
+            throw LumaError.keychainWriteFailed(outcome)
         }
     }
 
     func retrieve<T: Codable & Sendable>(_ type: T.Type, forKey key: String) async throws -> T? {
-        let query: [String: Any] = [
-            kSecClass as String:       kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: key,
-            kSecReturnData as String:  true,
-            kSecMatchLimit as String:  kSecMatchLimitOne
-        ]
+        var lookup = itemQuery(account: key)
+        lookup[kSecReturnData as String] = true
+        lookup[kSecMatchLimit as String] = kSecMatchLimitOne
 
-        var result: AnyObject?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        var found: AnyObject?
+        let outcome = SecItemCopyMatching(lookup as CFDictionary, &found)
 
-        guard status != errSecItemNotFound else { return nil }
-        guard status == errSecSuccess else {
-            Logger.keychain.error("Keychain read failed for key '\(key, privacy: .public)' — OSStatus \(status)")
-            throw LumaError.keychainReadFailed(status)
+        switch outcome {
+        case errSecSuccess:
+            guard let encoded = found as? Data else { return nil }
+            return try JSONDecoder().decode(type, from: encoded)
+        case errSecItemNotFound:
+            return nil
+        default:
+            logFailure("read", key: key, status: outcome)
+            throw LumaError.keychainReadFailed(outcome)
         }
-
-        guard let data = result as? Data else { return nil }
-        return try JSONDecoder().decode(type, from: data)
     }
 
     func delete(forKey key: String) async throws {
-        let query: [String: Any] = [
-            kSecClass as String:       kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: key
-        ]
-
-        let status = SecItemDelete(query as CFDictionary)
-        guard status == errSecSuccess || status == errSecItemNotFound else {
-            Logger.keychain.error("Keychain delete failed for key '\(key, privacy: .public)' — OSStatus \(status)")
-            throw LumaError.keychainDeleteFailed(status)
+        let outcome = SecItemDelete(itemQuery(account: key) as CFDictionary)
+        switch outcome {
+        case errSecSuccess, errSecItemNotFound:
+            return
+        default:
+            logFailure("delete", key: key, status: outcome)
+            throw LumaError.keychainDeleteFailed(outcome)
         }
+    }
+
+    // MARK: - Helpers
+
+    /// Identifies one generic-password item of this app by its account name.
+    private func itemQuery(account: String) -> [String: Any] {
+        [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account
+        ]
+    }
+
+    private func logFailure(_ operation: String, key: String, status: OSStatus) {
+        Logger.keychain.error("Keychain \(operation, privacy: .public) failed for key '\(key, privacy: .public)' — OSStatus \(status)")
     }
 }

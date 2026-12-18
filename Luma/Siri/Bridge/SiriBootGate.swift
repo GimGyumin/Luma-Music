@@ -14,43 +14,17 @@ import Foundation
 /// result, while the timeout guarantees a cold start never deadlocks.
 @MainActor
 enum SiriBootGate {
-    private struct Waiter {
-        let id: UUID
-        let continuation: CheckedContinuation<Void, Never>
-    }
-
-    private static var ready = false
-    private static var waiters: [Waiter] = []
+    private static let readiness = BootReadiness()
 
     static func markReady() {
-        ready = true
-        let pending = waiters
-        waiters.removeAll(keepingCapacity: false)
-        for waiter in pending {
-            waiter.continuation.resume()
-        }
+        readiness.markReady()
     }
 
     static func reset() {
-        ready = false
+        readiness.reset()
     }
 
     static func waitUntilReady(timeout: Duration = .seconds(10)) async {
-        if ready { return }
-
-        let id = UUID()
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            if ready {
-                continuation.resume()
-                return
-            }
-            waiters.append(Waiter(id: id, continuation: continuation))
-            Task { @MainActor in
-                try? await Task.sleep(for: timeout)
-                guard let index = waiters.firstIndex(where: { $0.id == id }) else { return }
-                let waiter = waiters.remove(at: index)
-                waiter.continuation.resume()
-            }
-        }
+        await readiness.wait(timeout: timeout)
     }
 }

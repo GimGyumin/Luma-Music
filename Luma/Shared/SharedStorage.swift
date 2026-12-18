@@ -7,8 +7,65 @@ import Foundation
 import OSLog
 
 nonisolated enum SharedStorage {
-    /// Must match App Groups in Luma.entitlements / widget entitlements.
-    static let appGroupID = "group.com.kyumin.Luma"
+    /// The App Group this process is actually entitled to.
+    ///
+    /// The app and widget Info.plists carry the build-time ID (same build setting as the
+    /// entitlements). A sideloaded IPA is re-signed on install, and the re-signer may
+    /// rename the group (AltStore/SideStore append the team ID, e.g.
+    /// `group.com.kyumin.Luma.ABCDE12345`) without touching our Info.plist key. With the
+    /// stale ID `containerURL` is nil, both processes silently fall back to their *own*
+    /// `.standard` defaults, and the widget never sees what the app writes. So the
+    /// configured ID is only the first candidate; the first one iOS grants a container
+    /// for wins. App and widget run the same deterministic search over the same
+    /// provisioned groups, so they always agree.
+    static let appGroupID: String = {
+        let configured: String = {
+            guard let identifier = Bundle.main.object(forInfoDictionaryKey: "LumaAppGroupIdentifier") as? String,
+                  identifier.hasPrefix("group.") else {
+                return "group.com.kyumin.Luma"
+            }
+            return identifier
+        }()
+        let provisioned = provisionedAppGroups()
+        // AltStore/SideStore also record the groups they registered under this key.
+        let altGroups = Bundle.main.object(forInfoDictionaryKey: "ALTAppGroups") as? [String] ?? []
+        let candidates = [configured]
+            + provisioned.filter { $0.hasPrefix(configured) }
+            + altGroups
+            + provisioned.filter { $0.localizedCaseInsensitiveContains("luma") }
+            + provisioned
+        var seen = Set<String>()
+        for identifier in candidates where identifier.hasPrefix("group.") && seen.insert(identifier).inserted {
+            if FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: identifier) != nil {
+                if identifier != configured {
+                    Logger(subsystem: "app.luma.shared", category: "SharedStorage").notice(
+                        "[SHARED-STORAGE] re-signed install: using App Group \(identifier, privacy: .public) instead of \(configured, privacy: .public)"
+                    )
+                }
+                return identifier
+            }
+        }
+        return configured
+    }()
+
+    /// App Groups granted by the provisioning profile embedded in this bundle (each
+    /// .appex has its own). Development and sideloaded installs have one; App Store
+    /// installs do not, and there the configured ID is already correct.
+    private static func provisionedAppGroups() -> [String] {
+        // The profile is a CMS envelope around an XML plist; read just the plist.
+        guard let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
+              let data = try? Data(contentsOf: url),
+              let start = data.range(of: Data("<?xml".utf8)),
+              let end = data.range(of: Data("</plist>".utf8), in: start.lowerBound..<data.endIndex),
+              let plist = try? PropertyListSerialization.propertyList(
+                  from: data.subdata(in: start.lowerBound..<end.upperBound), format: nil
+              ) as? [String: Any],
+              let entitlements = plist["Entitlements"] as? [String: Any],
+              let groups = entitlements["com.apple.security.application-groups"] as? [String] else {
+            return []
+        }
+        return groups.filter { !$0.contains("*") }
+    }
 
     /// Local logger — this file is shared with the widget target (no Luma Logger helpers).
     private static let log = Logger(subsystem: "app.luma.shared", category: "SharedStorage")
@@ -22,22 +79,13 @@ nonisolated enum SharedStorage {
         return queue
     }()
 
-    private static let suiteLock = NSLock()
-    private static var _sharedSuite: UserDefaults?
-    private static var suiteResolved = false
-
     /// Lazily open the App Group suite off the hot path.
-    private static func resolvedSuite() -> UserDefaults? {
-        suiteLock.lock()
-        defer { suiteLock.unlock() }
-        if suiteResolved { return _sharedSuite }
-        suiteResolved = true
-
+    // Swift initializes this once. UserDefaults synchronizes access across threads.
+    nonisolated(unsafe) private static let sharedSuite: UserDefaults? = {
         guard let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupID) else {
             log.error(
                 "App Group \(appGroupID, privacy: .public) container unavailable — widgets will not sync. Enable App Groups on the App ID and refresh provisioning."
             )
-            _sharedSuite = nil
             return nil
         }
         try? FileManager.default.createDirectory(at: container, withIntermediateDirectories: true)
@@ -45,23 +93,25 @@ nonisolated enum SharedStorage {
             log.error(
                 "App Group UserDefaults suite \(appGroupID, privacy: .public) failed to open — falling back to standard defaults."
             )
-            _sharedSuite = nil
             return nil
         }
         // One-shot cfprefsd "kCFPreferencesAnyUser" warnings when first touching the suite are
         // expected on Simulator; the suite still works when the container URL exists.
-        _sharedSuite = suite
         log.notice("[SHARED-STORAGE] container_available=true suite_available=true")
         return suite
-    }
+    }()
 
     /// UserDefaults shared between app and widget extension when App Group is provisioned.
     /// Prefer `write` / `read` so access stays off the main thread.
     static var defaults: UserDefaults {
-        resolvedSuite() ?? .standard
+        sharedSuite ?? .standard
     }
 
-    static var isAppGroupAvailable: Bool { resolvedSuite() != nil }
+    /// First cfprefsd touch can be slow. Warm the suite on the utility queue so a
+    /// launch/foreground read never pays that cost on the main actor.
+    nonisolated static func warm() {
+        ioQueue.async { _ = sharedSuite }
+    }
 
     /// Write App Group prefs and wait until the utility-queue write has completed.
     /// Use before `WidgetCenter.reloadTimelines`; otherwise the widget can read the
@@ -72,13 +122,6 @@ nonisolated enum SharedStorage {
             return
         }
         ioQueue.sync {
-            body(defaults)
-        }
-    }
-
-    /// Write App Group prefs on a utility queue (never blocks the main actor on cfprefsd).
-    static func write(_ body: @escaping (UserDefaults) -> Void) {
-        ioQueue.async {
             body(defaults)
         }
     }

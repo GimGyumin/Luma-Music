@@ -98,7 +98,7 @@ actor SpotifyCatalogService {
                    !isrc.isEmpty {
                     isrcCache[key] = isrc
                     Logger.library.debug(
-                        "Spotify ISRC ok isrc=\(isrc, privacy: .public) track=\(track.name, privacy: .public)"
+                        "Spotify ISRC ok isrc=\(isrc, privacy: .private) track=\(track.name, privacy: .private)"
                     )
                     return isrc
                 }
@@ -106,13 +106,13 @@ actor SpotifyCatalogService {
                 if let isrc = await fetchTrackISRC(id: track.id), !isrc.isEmpty {
                     isrcCache[key] = isrc
                     Logger.library.debug(
-                        "Spotify ISRC ok (detail) isrc=\(isrc, privacy: .public) track=\(track.name, privacy: .public)"
+                        "Spotify ISRC ok (detail) isrc=\(isrc, privacy: .private) track=\(track.name, privacy: .private)"
                     )
                     return isrc
                 }
             }
             Logger.library.debug(
-                "Spotify ISRC: no ISRC in \(tracks.count, privacy: .public) search hit(s) for \(title, privacy: .public)"
+                "Spotify ISRC: no ISRC in \(tracks.count, privacy: .public) search hit(s) for \(title, privacy: .private)"
             )
         } catch {
             if case SpotifyHTTPError.status(403, let body) = error,
@@ -126,7 +126,7 @@ actor SpotifyCatalogService {
                 }
             } else {
                 Logger.library.warning(
-                    "Spotify ISRC lookup failed: \(error.localizedDescription, privacy: .public)"
+                    "Spotify ISRC lookup failed: \(error.logSummary, privacy: .public)"
                 )
             }
         }
@@ -216,7 +216,7 @@ actor SpotifyCatalogService {
             return token.accessToken
         } catch {
             Logger.library.warning(
-                "Spotify token request failed: \(error.localizedDescription, privacy: .public)"
+                "Spotify token request failed: \(error.logSummary, privacy: .public)"
             )
             return nil
         }
@@ -303,7 +303,7 @@ actor SpotifyCatalogService {
             return track.externalIds?.isrc
         } catch {
             Logger.library.debug(
-                "Spotify track detail failed id=\(id, privacy: .public): \(error.localizedDescription, privacy: .public)"
+                "Spotify track detail failed id=\(id, privacy: .public): \(error.logSummary, privacy: .public)"
             )
             return nil
         }

@@ -6,81 +6,102 @@
 import Foundation
 import SwiftData
 
-/// Display projection unifying full `DownloadedAlbum` records with partial albums
-/// inferred from `DownloadedTrack` rows. Used for offline album lists and Settings.
+/// One row of the offline album list (and the Settings storage list). It represents either an album the user
+/// downloaded as a whole (`DownloadedAlbum`) or an album pieced together from loose `DownloadedTrack` rows.
 nonisolated struct DownloadedAlbumDisplay: Identifiable, Sendable, Hashable {
-    let id: String              // Server-scoped UI identity; albumId remains the API identifier.
+    let id: String              // Unique across servers for SwiftUI; `albumId` is what the API understands.
     let albumId: String
     let serverId: UUID
     let name: String
     let artist: String?
     let coverArtId: String?
-    /// Number of tracks currently downloaded (always equal to the count of `DownloadedTrack` rows for this albumId).
+    /// How many `DownloadedTrack` rows currently belong to this album on this server.
     let downloadedTracksCount: Int
-    /// Total tracks expected. `nil` for partial albums (no `DownloadedAlbum` record).
+    /// Track total recorded when the album was downloaded; `nil` when the album only exists through loose tracks.
     let totalTracksCount: Int?
-    /// `true` if a `DownloadedAlbum` record exists (the user explicitly downloaded the full album).
+    /// Whether a `DownloadedAlbum` record backs this row, i.e. the whole album was requested.
     let hasFullDownloadIntent: Bool
 }
 
 enum DownloadedAlbumMerger {
+    /// Album ids are only unique within one server, so the key pairs both.
     private struct AlbumKey: Hashable {
         let serverId: UUID
         let albumId: String
-        var displayID: String { "\(serverId.uuidString):\(albumId)" }
+
+        /// The `id` exposed to SwiftUI: "<server uuid>:<album id>".
+        var rowIdentity: String { "\(serverId.uuidString):\(albumId)" }
     }
 
-    /// Build a unified, deduplicated list of displayable albums from records + tracks.
-    /// `records` provides full-intent albums with their `totalTracksCount`.
-    /// `tracks` provides partial albums for any `albumId` not already in `records`.
-    /// Returns sorted by album name (case-insensitive).
+    /// Combines album records and loose tracks into one list with a single row per album and server.
+    /// A record wins over loose tracks for the same album and contributes its `totalTracksCount`; tracks
+    /// whose album has no record become partial rows. The result is ordered by name, ignoring case.
     static func merge(
         records: [DownloadedAlbum],
         tracks: [DownloadedTrack]
     ) -> [DownloadedAlbumDisplay] {
-        var byAlbumId: [AlbumKey: DownloadedAlbumDisplay] = [:]
-        // Group once, rather than filtering the entire track library for every album.
-        let groupedTracks: [AlbumKey: [DownloadedTrack]] = tracks.reduce(into: [:]) { groups, track in
-            guard let albumId = track.albumId else { return }
-            groups[AlbumKey(serverId: track.serverId, albumId: albumId), default: []].append(track)
+        // Bucket the tracks a single time so each album lookup is a dictionary hit.
+        var tracksByAlbum: [AlbumKey: [DownloadedTrack]] = [:]
+        for track in tracks {
+            guard let albumId = track.albumId else { continue }
+            tracksByAlbum[AlbumKey(serverId: track.serverId, albumId: albumId), default: []].append(track)
         }
 
-        // Full-intent albums first.
-        for record in records {
-            let key = AlbumKey(serverId: record.serverId, albumId: record.albumId)
-            let trackCount = groupedTracks[key]?.count ?? 0
-            byAlbumId[key] = DownloadedAlbumDisplay(
-                id: key.displayID,
-                albumId: record.albumId,
-                serverId: record.serverId,
-                name: record.name,
-                artist: record.artist,
-                coverArtId: record.coverArtId,
-                downloadedTracksCount: trackCount,
-                totalTracksCount: record.totalTracksCount,
-                hasFullDownloadIntent: true
+        var rows: [AlbumKey: DownloadedAlbumDisplay] = [:]
+        for album in records {
+            let key = AlbumKey(serverId: album.serverId, albumId: album.albumId)
+            rows[key] = makeRow(
+                key: key,
+                title: album.name,
+                artist: album.artist,
+                cover: album.coverArtId,
+                presentTracks: tracksByAlbum[key]?.count ?? 0,
+                expectedTracks: album.totalTracksCount
+            )
+        }
+        for (key, albumTracks) in tracksByAlbum where rows[key] == nil {
+            // Without a record, the album's details come from the first of its tracks.
+            guard let sample = albumTracks.first else { continue }
+            rows[key] = makeRow(
+                key: key,
+                title: sample.album ?? "Unknown Album",
+                artist: sample.artist,
+                cover: sample.coverArtId,
+                presentTracks: albumTracks.count,
+                expectedTracks: nil
             )
         }
 
-        // Partial albums: groups of tracks whose albumId has no matching record.
-        for (key, group) in groupedTracks where byAlbumId[key] == nil {
-            guard let first = group.first else { continue }
-            byAlbumId[key] = DownloadedAlbumDisplay(
-                id: key.displayID,
-                albumId: key.albumId,
-                serverId: first.serverId,
-                name: first.album ?? "Unknown Album",
-                artist: first.artist,
-                coverArtId: first.coverArtId,
-                downloadedTracksCount: group.count,
-                totalTracksCount: nil,
-                hasFullDownloadIntent: false
-            )
-        }
+        return rows.values.sorted(by: isOrderedBefore)
+    }
 
-        return byAlbumId.values.sorted { lhs, rhs in
-            let order = lhs.name.localizedCaseInsensitiveCompare(rhs.name)
-            return order == .orderedSame ? lhs.id < rhs.id : order == .orderedAscending
-        }
+    /// Builds one row. Only rows backed by a `DownloadedAlbum` know their expected track total, so a non-nil
+    /// `expectedTracks` is also what marks a whole-album download.
+    private static func makeRow(
+        key: AlbumKey,
+        title: String,
+        artist: String?,
+        cover: String?,
+        presentTracks: Int,
+        expectedTracks: Int?
+    ) -> DownloadedAlbumDisplay {
+        DownloadedAlbumDisplay(
+            id: key.rowIdentity,
+            albumId: key.albumId,
+            serverId: key.serverId,
+            name: title,
+            artist: artist,
+            coverArtId: cover,
+            downloadedTracksCount: presentTracks,
+            totalTracksCount: expectedTracks,
+            hasFullDownloadIntent: expectedTracks != nil
+        )
+    }
+
+    /// Case-insensitive name order; equal names are kept deterministic by comparing row ids.
+    nonisolated private static func isOrderedBefore(_ lhs: DownloadedAlbumDisplay, _ rhs: DownloadedAlbumDisplay) -> Bool {
+        let nameOrder = lhs.name.localizedCaseInsensitiveCompare(rhs.name)
+        guard nameOrder != .orderedSame else { return lhs.id < rhs.id }
+        return nameOrder == .orderedAscending
     }
 }

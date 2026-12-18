@@ -6,6 +6,7 @@
 import Foundation
 import SwiftData
 
+/// An album the user chose to download in full, with the details needed to show it offline.
 @Model
 final class DownloadedAlbum {
     var id: UUID
@@ -13,19 +14,19 @@ final class DownloadedAlbum {
     var serverId: UUID
     var name: String
     var artist: String?
-    /// Number of tracks successfully written to disk (may be less than totalTracksCount if some failed).
+    /// Tracks that actually reached disk; lower than `totalTracksCount` when some downloads failed.
     var tracksCount: Int
-    /// Total tracks in the album at the time of download request.
+    /// How many tracks the album had when the download was requested.
     var totalTracksCount: Int
     var downloadedAt: Date
     var coverArtId: String?
-    /// Relative path (from Documents/app.luma/) to the cached cover art file. Nil if not downloaded.
+    /// Cover image location inside Documents/app.luma/, or `nil` when no cover was saved.
     var localCoverArtPath: String?
-    /// Logical display membership can include an Atmos-only track from a separate server album.
+    /// Songs shown as part of this album; may list an Atmos-only track that the server files under another album.
     var songIds: [String]?
 
-    /// True when every track was successfully downloaded.
-    var isComplete: Bool { tracksCount == totalTracksCount }
+    /// Whether the number of saved tracks matches the album's track total.
+    var isComplete: Bool { totalTracksCount == tracksCount }
 
     init(
         id: UUID = UUID(),
@@ -35,7 +36,7 @@ final class DownloadedAlbum {
         artist: String? = nil,
         tracksCount: Int,
         totalTracksCount: Int,
-        downloadedAt: Date = Date(),
+        downloadedAt: Date = .now,
         coverArtId: String? = nil,
         localCoverArtPath: String? = nil,
         songIds: [String]? = nil

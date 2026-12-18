@@ -8,6 +8,7 @@ import OSLog
 
 // MARK: - HTTP client protocol (testable)
 
+/// Minimal transport used by the resolver, so tests can script responses.
 protocol ArtistImageHTTPClient: Sendable {
     func data(for request: URLRequest) async throws -> (Data, URLResponse)
 }
@@ -16,235 +17,321 @@ extension URLSession: ArtistImageHTTPClient {}
 
 // MARK: - Actor
 
-/// Resolves out-of-library artist photos via MusicBrainz → Wikidata → Wikimedia Commons.
-/// Supports both MBID-based lookup (LB-sourced recommendations) and name-based search
-/// (Subsonic provider, which does not supply MBIDs).
-/// Results are cached in-memory; concurrent requests for the same artist share a single Task.
+/// Finds a photo for an artist who is not in the library by following MusicBrainz to the
+/// artist's Wikidata item and from there to its image on Wikimedia Commons.
+///
+/// Recommendations that carry a MusicBrainz ID go straight to the lookup; the rest (for
+/// instance those from the Subsonic provider, which has no MBIDs) are first matched by name
+/// through a MusicBrainz search. Answers stay in memory, failures are remembered briefly, and
+/// simultaneous requests for one artist share a single lookup.
 actor ExternalArtistImageResolver {
     private let httpClient: any ArtistImageHTTPClient
-    /// Keys: "mbid:<mbid>" or "name:<normalized-name>"
-    private var cache: [String: URL] = [:]
-    private var inflight: [String: Task<URL?, Never>] = [:]
-    private var lastMBRequest: Date = .distantPast
+    /// MusicBrainz rate limiting. The default client shares the app-wide gate; an injected
+    /// client gets its own so that tests do not wait on each other.
+    private let musicBrainzGate: MusicBrainzRequestGate
+    /// Resolved image URLs, keyed by "mbid:<mbid>" or "name:<lower-cased name>". Bounded so a
+    /// long session of browsing recommendations cannot grow it without end.
+    private var resolved = CostBoundedCache<String, URL>(countLimit: 512, costLimit: 512)
+    /// Lookups that found nothing; retried only after their lifetime ends. Thirty seconds sent
+    /// the same artists back through the shared one-request-a-second MusicBrainz queue every
+    /// time a page was reopened.
+    private var recentMisses = ExpiringBoundedCache<String, Bool>(countLimit: 256, costLimit: 256, lifetime: 300)
+    private var pendingLookups: [String: PendingLookup] = [:]
 
-    init(httpClient: any ArtistImageHTTPClient = URLSession.shared) {
-        self.httpClient = httpClient
+    /// A running lookup and how many callers are still waiting for it. When the last one goes
+    /// away (its view disappeared), the lookup is cancelled so it stops holding MusicBrainz
+    /// request slots that other lookups are queued behind.
+    private struct PendingLookup {
+        let task: Task<URL?, Never>
+        var waiters: Int
+    }
+
+    init(httpClient: (any ArtistImageHTTPClient)? = nil) {
+        if let httpClient {
+            self.httpClient = httpClient
+            musicBrainzGate = MusicBrainzRequestGate()
+        } else {
+            self.httpClient = URLSession.shared
+            musicBrainzGate = .shared
+        }
     }
 
     // MARK: - Public API
 
-    /// Unified entry point: uses the MBID when available, otherwise searches MB by name.
+    /// Looks up by MBID when the recommendation has a non-blank one, otherwise by name.
     func resolveImageURL(for recommendation: SimilarArtistRecommendation) async -> URL? {
-        if let mbid = recommendation.mbid?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !mbid.isEmpty {
+        let mbid = recommendation.mbid?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard mbid.isEmpty else {
             return await resolveImageURL(forArtistMBID: mbid)
         }
         return await resolveImageURL(forArtistName: recommendation.name)
     }
 
-    /// Resolves via a known MusicBrainz ID → Wikidata → Wikimedia Commons.
+    /// MusicBrainz ID → Wikidata item → Commons image.
     func resolveImageURL(forArtistMBID mbid: String) async -> URL? {
-        let trimmed = mbid.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
+        let identifier = mbid.trimmingCharacters(in: .whitespacesAndNewlines)
+        if identifier.isEmpty {
             Logger.artistArtwork.debug("Skipped resolution: empty MBID")
             return nil
         }
-        return await resolve(key: "mbid:\(trimmed)") { await self.pipeline(mbid: trimmed) }
+        return await sharedLookup(key: "mbid:" + identifier) {
+            await self.commonsImageURL(forMBID: identifier)
+        }
     }
 
-    /// Searches MusicBrainz for the artist by name, then runs the MB→Wikidata→Commons pipeline.
+    /// Finds the artist's MBID with a MusicBrainz search, then continues as for an MBID.
     func resolveImageURL(forArtistName name: String) async -> URL? {
-        let normalized = name.lowercased().trimmingCharacters(in: .whitespaces)
-        return await resolve(key: "name:\(normalized)") {
-            guard let mbid = await self.searchMBID(forName: name) else { return nil }
-            return await self.pipeline(mbid: mbid)
+        let key = "name:" + name.lowercased().trimmingCharacters(in: .whitespaces)
+        return await sharedLookup(key: key) {
+            guard let mbid = await self.bestMatchingMBID(for: name) else { return nil }
+            return await self.commonsImageURL(forMBID: mbid)
         }
+    }
+
+    /// Evidence for linking an artist to Apple Music. Only an MBID that came from the user's
+    /// server may be used to establish that link.
+    func appleMusicEvidence(forArtistMBID id: UUID) async -> AppleArtistMatch.MusicBrainzEvidence? {
+        if Task.isCancelled { return nil }
+        guard let artist = try? await musicBrainzArtist(mbid: id.uuidString.lowercased(), includeAliases: true),
+              let returnedID = artist.id,
+              UUID(uuidString: returnedID) == id else { return nil }
+
+        let appleIDs = Set((artist.relations ?? []).compactMap { relation -> String? in
+            guard let resource = relation.url?.resource, let link = URL(string: resource) else { return nil }
+            return AppleArtistMatch.MusicBrainzEvidence.artistID(from: link)
+        })
+        var names: [String] = []
+        if let primaryName = artist.name { names.append(primaryName) }
+        names += (artist.aliases ?? []).map { $0.name }
+        return .init(names: names, appleArtistID: appleIDs.count == 1 ? appleIDs.first : nil)
     }
 
     // MARK: - Cache / dedup helper
 
-    private func resolve(key: String, work: @escaping @Sendable () async -> URL?) async -> URL? {
-        if let cached = cache[key] { return cached }
-        if let existing = inflight[key] { return await existing.value }
+    /// Answers from the cache when possible, joins an identical lookup already running, and
+    /// otherwise starts `work`, recording its result (or, unless cancelled, its miss).
+    private func sharedLookup(key: String, work: @escaping @Sendable () async -> URL?) async -> URL? {
+        if let known = resolved.value(forKey: key) { return known }
+        guard recentMisses.value(forKey: key) == nil else { return nil }
+        if Task.isCancelled { return nil }
 
-        let task = Task<URL?, Never> { await work() }
-        inflight[key] = task
-        let result = await task.value
-        inflight.removeValue(forKey: key)
-        if let result { cache[key] = result }
-        return result
+        let lookup: Task<URL?, Never>
+        if var running = pendingLookups[key] {
+            running.waiters += 1
+            pendingLookups[key] = running
+            lookup = running.task
+        } else {
+            lookup = Task<URL?, Never> { await work() }
+            pendingLookups[key] = PendingLookup(task: lookup, waiters: 1)
+        }
+        let outcome = await withTaskCancellationHandler {
+            await lookup.value
+        } onCancel: {
+            Task { await self.waiterLeft(key: key, lookup: lookup) }
+        }
+        finish(key: key, lookup: lookup, outcome: outcome)
+        return outcome
+    }
+
+    private func waiterLeft(key: String, lookup: Task<URL?, Never>) {
+        guard var running = pendingLookups[key], running.task == lookup else { return }
+        running.waiters -= 1
+        if running.waiters > 0 {
+            pendingLookups[key] = running
+        } else {
+            pendingLookups[key] = nil
+            lookup.cancel()
+        }
+    }
+
+    /// Records the answer once, whichever waiter sees it first. A cancelled lookup records
+    /// nothing, so the next request tries again.
+    private func finish(key: String, lookup: Task<URL?, Never>, outcome: URL?) {
+        guard pendingLookups[key]?.task == lookup else { return }
+        pendingLookups[key] = nil
+        if let outcome {
+            resolved.insert(outcome, forKey: key, cost: 1)
+        } else if !lookup.isCancelled {
+            recentMisses.insert(true, forKey: key, cost: 1)
+        }
     }
 
     // MARK: - Pipeline stages
 
-    private func pipeline(mbid: String) async -> URL? {
-        guard let wikidataID = await fetchWikidataID(mbid: mbid) else { return nil }
-        guard let filename = await fetchCommonsFilename(wikidataID: wikidataID) else { return nil }
-        guard let encoded = filename.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) else { return nil }
-        return URL(string: "https://commons.wikimedia.org/wiki/Special:FilePath/\(encoded)?width=500")
+    private func commonsImageURL(forMBID mbid: String) async -> URL? {
+        guard let itemID = await wikidataItemID(forMBID: mbid),
+              let fileName = await commonsFileName(forItem: itemID),
+              let escapedName = fileName.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed)
+        else { return nil }
+        return URL(string: "https://commons.wikimedia.org/wiki/Special:FilePath/\(escapedName)?width=500")
     }
 
-    private func searchMBID(forName name: String) async -> String? {
-        let normalized = name.lowercased().trimmingCharacters(in: .whitespaces)
-            .folding(options: .diacriticInsensitive, locale: .current)
+    /// Top MusicBrainz search hit that is trustworthy enough: a score of 90 or more, or a
+    /// score in the 80s together with an exact (case- and accent-insensitive) name match.
+    private func bestMatchingMBID(for name: String) async -> String? {
+        let wantedName = Self.comparableName(name)
 
-        await enforceMBRateLimit()
-
-        var components = URLComponents(string: "https://musicbrainz.org/ws/2/artist")!
-        components.queryItems = [
-            URLQueryItem(name: "query", value: "artist:\"\(name)\""),
-            URLQueryItem(name: "limit", value: "3"),
-            URLQueryItem(name: "fmt", value: "json"),
-        ]
-        guard let url = components.url else { return nil }
-
-        var req = URLRequest(url: url)
-        req.setValue("Luma/1.0", forHTTPHeaderField: "User-Agent")
-        req.timeoutInterval = 10
+        guard var components = URLComponents(string: "https://musicbrainz.org/ws/2/artist") else { return nil }
+        components.queryItems = [("query", "artist:\"\(name)\""), ("limit", "3"), ("fmt", "json")]
+            .map { URLQueryItem(name: $0.0, value: $0.1) }
+        guard let searchURL = components.url else { return nil }
 
         do {
-            let (data, _) = try await httpClient.data(for: req)
-            let decoded = try JSONDecoder().decode(MBsearchResponse.self, from: data)
-            let artists = decoded.artists ?? []
-
-            let match = artists.first { candidate in
-                let score = candidate.score ?? 0
-                if score >= 90 { return true }
-                if score >= 80 {
-                    let candidateNorm = candidate.name.lowercased().trimmingCharacters(in: .whitespaces)
-                        .folding(options: .diacriticInsensitive, locale: .current)
-                    return candidateNorm == normalized
-                }
-                return false
+            let payload = try await throttledData(for: Self.musicBrainzRequest(searchURL))
+            let hits = try JSONDecoder().decode(MusicBrainzSearchPage.self, from: payload).artists ?? []
+            guard let match = hits.first(where: { Self.isTrustworthy($0, forName: wantedName) }) else {
+                Logger.artistArtwork.debug("MB search no match for '\(name, privacy: .private)' (best score=\(hits.first?.score ?? 0, privacy: .public))")
+                return nil
             }
-
-            if let match {
-                Logger.artistArtwork.debug("MB search resolved '\(name, privacy: .public)' → MBID=\(match.id, privacy: .public) score=\(match.score ?? 0, privacy: .public)")
-                return match.id
-            }
-            Logger.artistArtwork.debug("MB search no match for '\(name, privacy: .public)' (best score=\(artists.first?.score ?? 0, privacy: .public))")
-            return nil
+            Logger.artistArtwork.debug("MB search resolved '\(name, privacy: .private)' → MBID=\(match.id, privacy: .public) score=\(match.score ?? 0, privacy: .public)")
+            return match.id
         } catch {
-            Logger.artistArtwork.warning("MB search failed for '\(name, privacy: .public)': \(error, privacy: .public)")
+            if Task.isCancelled || UserFacingError.isCancellation(error) { return nil }
+            Logger.artistArtwork.warning("MB search failed for '\(name, privacy: .private)': \(error.logSummary, privacy: .public)")
             return nil
         }
     }
 
-    private func fetchWikidataID(mbid: String) async -> String? {
-        await enforceMBRateLimit()
-
-        guard let reqURL = URL(string: "https://musicbrainz.org/ws/2/artist/\(mbid)?inc=url-rels&fmt=json") else {
-            Logger.artistArtwork.warning("fetchWikidataID: could not build URL for MBID=\(mbid, privacy: .public)")
-            return nil
+    private func musicBrainzArtist(mbid: String, includeAliases: Bool = false) async throws -> MusicBrainzArtistRecord {
+        let includes = includeAliases ? "url-rels+aliases" : "url-rels"
+        guard let lookupURL = URL(string: "https://musicbrainz.org/ws/2/artist/\(mbid)?inc=\(includes)&fmt=json") else {
+            throw URLError(.badURL)
         }
-        var req = URLRequest(url: reqURL)
-        req.setValue("Luma/1.0", forHTTPHeaderField: "User-Agent")
-        req.timeoutInterval = 10
+        let payload = try await throttledData(for: Self.musicBrainzRequest(lookupURL))
+        return try JSONDecoder().decode(MusicBrainzArtistRecord.self, from: payload)
+    }
 
+    private func wikidataItemID(forMBID mbid: String) async -> String? {
         do {
-            let (data, _) = try await httpClient.data(for: req)
-            let decoded = try JSONDecoder().decode(MBartistResponse.self, from: data)
-            let wikidataRel = decoded.relations?.first {
-                $0.type == "wikidata" && $0.url?.resource.contains("wikidata.org/wiki/Q") == true
+            let artist = try await musicBrainzArtist(mbid: mbid)
+            let wikidataLink = artist.relations?.first { relation in
+                relation.type == "wikidata" && relation.url?.resource.contains("wikidata.org/wiki/Q") == true
             }
-            guard let resource = wikidataRel?.url?.resource,
-                  let qid = resource.components(separatedBy: "/").last,
-                  qid.hasPrefix("Q") else {
+            guard let itemID = wikidataLink?.url?.resource.components(separatedBy: "/").last,
+                  itemID.hasPrefix("Q") else {
                 Logger.artistArtwork.debug("No Wikidata relation for MBID=\(mbid, privacy: .public)")
                 return nil
             }
-            Logger.artistArtwork.debug("MBID=\(mbid, privacy: .public) → Wikidata=\(qid, privacy: .public)")
-            return qid
+            Logger.artistArtwork.debug("MBID=\(mbid, privacy: .public) → Wikidata=\(itemID, privacy: .public)")
+            return itemID
         } catch {
-            Logger.artistArtwork.warning("MB fetch failed for MBID=\(mbid, privacy: .public): \(error, privacy: .public)")
+            if Task.isCancelled || UserFacingError.isCancellation(error) { return nil }
+            Logger.artistArtwork.warning("MB fetch failed for MBID=\(mbid, privacy: .public): \(error.logSummary, privacy: .public)")
             return nil
         }
     }
 
-    private func fetchCommonsFilename(wikidataID: String) async -> String? {
-        let urlString = "https://www.wikidata.org/w/api.php?action=wbgetentities&ids=\(wikidataID)&props=claims&format=json"
-        guard let reqURL = URL(string: urlString) else {
-            Logger.artistArtwork.warning("fetchCommonsFilename: could not build URL for Wikidata=\(wikidataID, privacy: .public)")
+    /// Commons file name from the item's P18 (image) claim.
+    private func commonsFileName(forItem itemID: String) async -> String? {
+        let address = "https://www.wikidata.org/w/api.php?action=wbgetentities&ids=\(itemID)&props=claims&format=json"
+        guard let entitiesURL = URL(string: address) else {
+            Logger.artistArtwork.warning("fetchCommonsFilename: could not build URL for Wikidata=\(itemID, privacy: .public)")
             return nil
         }
-        let req = URLRequest(url: reqURL, timeoutInterval: 10)
 
         do {
-            let (data, _) = try await httpClient.data(for: req)
-            let decoded = try JSONDecoder().decode(WDentitiesResponse.self, from: data)
-            guard let claims = decoded.entities[wikidataID]?.claims,
-                  let p18 = claims["P18"]?.first?.mainsnak.datavalue?.value else {
-                Logger.artistArtwork.debug("No P18 for Wikidata=\(wikidataID, privacy: .public)")
+            let (payload, _) = try await httpClient.data(for: URLRequest(url: entitiesURL, timeoutInterval: 10))
+            let items = try JSONDecoder().decode(WikidataEntities.self, from: payload).entities
+            guard let fileName = items[itemID]?.claims?["P18"]?.first?.mainsnak.datavalue?.value else {
+                Logger.artistArtwork.debug("No P18 for Wikidata=\(itemID, privacy: .public)")
                 return nil
             }
-            Logger.artistArtwork.debug("Wikidata=\(wikidataID, privacy: .public) P18=\(p18, privacy: .public)")
-            return p18
+            Logger.artistArtwork.debug("Wikidata=\(itemID, privacy: .public) P18=\(fileName, privacy: .private)")
+            return fileName
         } catch {
-            Logger.artistArtwork.warning("Wikidata fetch failed for \(wikidataID, privacy: .public): \(error, privacy: .public)")
+            Logger.artistArtwork.warning("Wikidata fetch failed for \(itemID, privacy: .public): \(error.logSummary, privacy: .public)")
             return nil
         }
     }
 
-    private func enforceMBRateLimit() async {
-        let elapsed = Date().timeIntervalSince(lastMBRequest)
-        if elapsed < 1.0 {
-            try? await Task.sleep(nanoseconds: UInt64((1.0 - elapsed) * 1_000_000_000))
+    // MARK: - Request helpers
+
+    /// Sends a MusicBrainz request through the shared rate-limit gate.
+    private func throttledData(for request: URLRequest) async throws -> Data {
+        try await musicBrainzGate.data(for: request) { [httpClient] outgoing in
+            try await httpClient.data(for: outgoing)
         }
-        lastMBRequest = Date()
+    }
+
+    /// MusicBrainz asks clients to identify themselves; requests give up after 10 seconds.
+    nonisolated private static func musicBrainzRequest(_ url: URL) -> URLRequest {
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 10
+        request.setValue(LumaURLs.metadataUserAgent, forHTTPHeaderField: "User-Agent")
+        return request
+    }
+
+    nonisolated private static func isTrustworthy(_ hit: MusicBrainzSearchHit, forName wantedName: String) -> Bool {
+        let score = hit.score ?? 0
+        if score >= 90 { return true }
+        guard score >= 80 else { return false }
+        return comparableName(hit.name) == wantedName
+    }
+
+    /// Lower-cased, trimmed and accent-folded form used to compare artist names.
+    nonisolated private static func comparableName(_ name: String) -> String {
+        name.lowercased()
+            .trimmingCharacters(in: .whitespaces)
+            .folding(options: .diacriticInsensitive, locale: .current)
     }
 }
 
 // MARK: - MusicBrainz response models
 
-nonisolated private struct MBsearchResponse: Decodable {
-    let artists: [MBartistCandidate]?
+nonisolated private struct MusicBrainzSearchPage: Decodable {
+    let artists: [MusicBrainzSearchHit]?
 }
 
-nonisolated private struct MBartistCandidate: Decodable {
+nonisolated private struct MusicBrainzSearchHit: Decodable {
     let id: String
     let name: String
     let score: Int?
 }
 
-nonisolated private struct MBartistResponse: Decodable {
-    let relations: [MBrelation]?
+nonisolated private struct MusicBrainzArtistRecord: Decodable {
+    struct Alias: Decodable { let name: String }
+
+    let id: String?
+    let name: String?
+    let aliases: [Alias]?
+    let relations: [MusicBrainzRelation]?
 }
 
-nonisolated private struct MBrelation: Decodable {
+nonisolated private struct MusicBrainzRelation: Decodable {
     let type: String
-    let url: MBurl?
+    let url: MusicBrainzLink?
 }
 
-nonisolated private struct MBurl: Decodable {
+nonisolated private struct MusicBrainzLink: Decodable {
     let resource: String
 }
 
 // MARK: - Wikidata response models
 
-nonisolated private struct WDentitiesResponse: Decodable {
-    let entities: [String: WDentity]
+nonisolated private struct WikidataEntities: Decodable {
+    let entities: [String: WikidataItem]
 }
 
-nonisolated private struct WDentity: Decodable {
-    let claims: [String: [WDclaim]]?
+nonisolated private struct WikidataItem: Decodable {
+    let claims: [String: [WikidataClaim]]?
 }
 
-nonisolated private struct WDclaim: Decodable {
-    let mainsnak: WDmainsnak
+nonisolated private struct WikidataClaim: Decodable {
+    let mainsnak: WikidataSnak
 }
 
-nonisolated private struct WDmainsnak: Decodable {
-    let datavalue: WDdatavalue?
+nonisolated private struct WikidataSnak: Decodable {
+    let datavalue: WikidataValue?
 }
 
-nonisolated private struct WDdatavalue: Decodable {
-    /// P18 values are plain strings (Commons filenames). Other property types use nested
-    /// objects — we decode only the string case and return nil for everything else.
+nonisolated private struct WikidataValue: Decodable {
+    /// Image claims (P18) hold a plain string, the Commons file name. Other properties store
+    /// structured objects here; those decode to `nil` instead of failing the whole response.
     let value: String?
 
     init(from decoder: any Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        value = try? container.decode(String.self, forKey: .value)
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        value = try? fields.decode(String.self, forKey: .value)
     }
 
     private enum CodingKeys: String, CodingKey { case value }

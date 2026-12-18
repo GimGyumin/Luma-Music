@@ -13,19 +13,75 @@ nonisolated enum LyricTimingMode: String, Equatable, Sendable {
     case none
 }
 
+/// The document-wide timing parameters a TTML time expression is read against.
+///
+/// TTML2 defines frames and ticks as `ttp:frameRate` / `ttp:subFrameRate` / `ttp:tickRate`
+/// divisions of a second (§7.2.5, §7.2.9, §7.2.10), with defaults of 30, 1 and frameRate ×
+/// subFrameRate. Apple's lyric documents use plain seconds, but a document from a server-side
+/// generator or another tool may use the frame form; without these parameters those time
+/// expressions parse as `nil` and the lines carrying them are dropped.
+nonisolated struct LyricTimingParameters: Equatable, Sendable {
+    var frameRate: Double = 30
+    var subFrameRate: Double = 1
+    var tickRate: Double = 30
+
+    init() {}
+
+    /// `parameter` returns the value of a `ttp:` attribute on `<tt>` (`frameRate`, …).
+    init(parameter: (String) -> String?) {
+        var frameRate: Double = 30
+        if let raw = parameter("frameRate"), let value = Double(raw), value > 0 { frameRate = value }
+        if let raw = parameter("frameRateMultiplier") {
+            // `numerator denominator`, used for 29.97 and other non-integral rates.
+            let parts = raw.split(whereSeparator: { $0.isWhitespace }).compactMap { Double($0) }
+            if parts.count == 2, parts[0] > 0, parts[1] > 0 { frameRate *= parts[0] / parts[1] }
+        }
+        var subFrameRate = 1.0
+        if let raw = parameter("subFrameRate"), let value = Double(raw), value > 0 { subFrameRate = value }
+        var tickRate = frameRate * subFrameRate
+        if let raw = parameter("tickRate"), let value = Double(raw), value > 0 { tickRate = value }
+        self.frameRate = frameRate
+        self.subFrameRate = subFrameRate
+        self.tickRate = tickRate
+    }
+}
+
 nonisolated enum LyricTime {
-    /// Parses Apple TTML times: `44.554`, `1:11.512`, `01:11.512`.
-    static func parse(_ string: String) -> TimeInterval? {
+    /// Parses a TTML time expression: `44.554`, `1:11.512`, `01:11.512`, `00:01:02:15` (frames),
+    /// `2.5s`, `40t` (ticks) — the clock-time and offset-time forms of TTML2 §12.3.1.
+    static func parse(_ string: String, timing: LyricTimingParameters = LyricTimingParameters()) -> TimeInterval? {
         let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
         for (suffix, multiplier) in [("ms", 0.001), ("h", 3600.0), ("m", 60.0), ("s", 1.0)] {
             if trimmed.hasSuffix(suffix) {
                 guard let value = Double(trimmed.dropLast(suffix.count)), value.isFinite, value >= 0 else { return nil }
-                let seconds = value * multiplier
-                return seconds.isFinite && seconds < Double(Int.max) / 2000 ? seconds : nil
+                return checked(value * multiplier)
             }
         }
+        // Frames and ticks are offset-time metrics whose length comes from the document.
+        for (suffix, rate) in [("f", timing.frameRate), ("t", timing.tickRate)] where trimmed.hasSuffix(suffix) {
+            guard rate.isFinite, rate > 0,
+                  let value = Double(trimmed.dropLast(suffix.count)), value.isFinite, value >= 0 else { return nil }
+            return checked(value / rate)
+        }
         let parts = trimmed.split(separator: ":", omittingEmptySubsequences: false)
+        // clock-time: hours ":" minutes ":" seconds ( fraction | ":" frames ( "." sub-frames )? )?
+        if parts.count == 4 {
+            guard timing.frameRate.isFinite, timing.frameRate > 0, timing.subFrameRate > 0,
+                  let hours = Double(parts[0]), let minutes = Double(parts[1]),
+                  let seconds = Double(parts[2]), hours >= 0, minutes >= 0, seconds >= 0 else { return nil }
+            let frameParts = parts[3].split(separator: ".", omittingEmptySubsequences: false)
+            guard frameParts.count <= 2, let frames = Double(frameParts[0]), frames >= 0 else { return nil }
+            var subFrames = 0.0
+            if frameParts.count == 2 {
+                guard let parsed = Double(frameParts[1]), parsed >= 0 else { return nil }
+                subFrames = parsed
+            }
+            let value = hours * 3600 + minutes * 60 + seconds
+                + frames / timing.frameRate
+                + subFrames / (timing.subFrameRate * timing.frameRate)
+            return checked(value)
+        }
         guard parts.allSatisfy({ Double($0).map { $0.isFinite && $0 >= 0 } == true }) else { return nil }
         let value: Double
         switch parts.count {
@@ -43,7 +99,14 @@ nonisolated enum LyricTime {
         default:
             return nil
         }
-        return value.isFinite && value < Double(Int.max) / 2000 ? value : nil
+        return checked(value)
+    }
+
+    /// Rejects values a time expression cannot mean: negative, non-finite, or so large that
+    /// millisecond conversion would overflow.
+    private static func checked(_ seconds: Double) -> TimeInterval? {
+        guard seconds.isFinite, seconds >= 0, seconds < Double(Int.max) / 2000 else { return nil }
+        return seconds
     }
 
     static func seconds(fromMilliseconds ms: Int) -> TimeInterval {
@@ -90,12 +153,19 @@ nonisolated struct LyricAgent: Equatable, Sendable, Hashable {
 }
 
 nonisolated struct LyricWord: Equatable, Sendable, Hashable {
+    struct RubySegment: Equatable, Sendable, Hashable {
+        let text: String
+        let begin: TimeInterval
+        let end: TimeInterval
+    }
+
     let text: String
     let begin: TimeInterval
     let end: TimeInterval
     let role: LyricRole
     var agentId: String? = nil
     var ruby: String? = nil
+    var rubySegments: [RubySegment] = []
 }
 
 nonisolated struct LyricLine: Equatable, Sendable, Hashable {
@@ -224,11 +294,20 @@ nonisolated struct LyricDocument: Equatable, Sendable {
     var translationsByLanguage: [String: [String: LyricTranslation]] = [:]
     var transliterationsByLanguage: [String: [String: LyricTransliteration]] = [:]
     var preferredPronunciationLanguages: [String] = []
+    /// The listener's explicit reading language (normalized tag), if any.
+    var selectedPronunciationLanguage: String?
+    /// Set when the chosen language exists only as a separate server track.
+    var ignoresEmbeddedPronunciation = false
 
     func pronunciation(for key: String) -> LyricTransliteration? {
+        guard !ignoresEmbeddedPronunciation else { return nil }
         // A preferred Latin layer may cover only some lines. Choose among the
         // languages that actually contain this line's key, not the whole song.
         let languages = transliterationsByLanguage.keys.filter { transliterationsByLanguage[$0]?[key] != nil }.sorted()
+        if let selected = selectedPronunciationLanguage,
+           let matched = languages.first(where: { LyricsLayerAligner.normalize($0) == selected }) {
+            return transliterationsByLanguage[matched]?[key]
+        }
         for preference in preferredPronunciationLanguages {
             let base = preference.lowercased().split(whereSeparator: { $0 == "-" || $0 == "_" }).first.map(String.init) ?? ""
             let scripts: Set<String> = base == "ko" ? ["hang", "kore"] : base == "ja" ? ["hira", "kana", "jpan"] : []
@@ -244,25 +323,56 @@ nonisolated struct LyricDocument: Equatable, Sendable {
     func pronunciation(for line: LyricLine) -> LyricTransliteration? {
         if let key = line.key, let supplied = pronunciation(for: key), !supplied.words.isEmpty { return supplied }
         guard line.words.contains(where: { !($0.ruby ?? "").isEmpty }) else { return nil }
-        // Ruby is attached to an actual source word. Retain that word's interval
-        // and role; never pair reading syllables by counting spaces.
-        return LyricTransliteration(words: line.words.map { word in
-            LyricWord(text: word.ruby.flatMap { $0.isEmpty ? nil : $0 } ?? word.text,
-                begin: word.begin, end: word.end, role: word.role, agentId: word.agentId)
+        // Keep timed reading segments and the associated source role. Untimed words
+        // use the source interval so surrounding lyric timing is preserved.
+        return LyricTransliteration(words: line.words.flatMap { word in
+            if !word.rubySegments.isEmpty {
+                let leadingSpace = word.text.prefix(while: \.isWhitespace)
+                let trailingSpace = word.text.reversed().prefix(while: \.isWhitespace).reversed()
+                return word.rubySegments.enumerated().map { index, segment in
+                    var text = segment.text
+                    if index == 0, text.first?.isWhitespace == false { text = String(leadingSpace) + text }
+                    if index == word.rubySegments.count - 1, text.last?.isWhitespace == false {
+                        text += String(trailingSpace)
+                    }
+                    return LyricWord(text: text, begin: segment.begin, end: segment.end,
+                        role: word.role, agentId: word.agentId)
+                }
+            }
+            return [LyricWord(text: word.ruby.flatMap { $0.isEmpty ? nil : $0 } ?? word.text,
+                begin: word.begin, end: word.end, role: word.role, agentId: word.agentId)]
         }, automaticallyCreated: false)
     }
 
     mutating func selectTranslation(preferredLanguages: [String]) {
-        let available = translationsByLanguage.keys.sorted()
-        for language in preferredLanguages {
-            let normalized = language.replacingOccurrences(of: "_", with: "-").lowercased()
-            let match = available.first { $0.lowercased() == normalized }
-                ?? available.first { $0.lowercased().split(separator: "-").first == normalized.split(separator: "-").first }
-            if let match {
-                translationLanguage = match
-                translations = translationsByLanguage[match] ?? [:]
-                return
+        func normalized(_ identifier: String) -> String {
+            identifier.replacingOccurrences(of: "_", with: "-").lowercased()
+        }
+        func matchingLanguage() -> String? {
+            let available = translationsByLanguage.keys.sorted().map { key in
+                let identifier = normalized(key)
+                let language = Locale.Language(identifier: identifier)
+                return (key, identifier, Locale.Language(identifier: language.maximalIdentifier))
             }
+            var fallback: String?
+            for language in preferredLanguages {
+                let identifier = normalized(language)
+                if let exact = available.first(where: { $0.1 == identifier }) { return exact.0 }
+                let requested = Locale.Language(identifier: identifier)
+                let expanded = Locale.Language(identifier: requested.maximalIdentifier)
+                guard let code = requested.languageCode else { continue }
+                let languageMatches = available.filter { $0.2.languageCode == code }
+                if let equivalent = languageMatches.first(where: { $0.2 == expanded }) { return equivalent.0 }
+                if let script = expanded.script, let scriptMatch = languageMatches.first(where: { $0.2.script == script }) {
+                    return scriptMatch.0
+                }
+                if fallback == nil { fallback = languageMatches.first?.0 }
+            }
+            return fallback
+        }
+        if let match = matchingLanguage() {
+            translationLanguage = match
+            translations = translationsByLanguage[match] ?? [:]
         }
     }
 
@@ -281,21 +391,6 @@ nonisolated struct LyricDocument: Equatable, Sendable {
         }
     }
 
-    /// Keys of body lines whose words contain at least one x-bg role span.
-    /// Used downstream to suppress phantom translation x-bg when the
-    /// original English lyric has no backing vocal (Apple data error).
-    var bodyLineKeysWithBackground: Set<String> {
-        var keys: Set<String> = []
-        for section in sections {
-            for line in section.lines {
-                if let key = line.key, line.words.contains(where: { $0.role.isBackground }) {
-                    keys.insert(key)
-                }
-            }
-        }
-        return keys
-    }
-
     /// Background / chorus translation strings aligned with `allLines`.
     var backgroundTranslatedLines: [String] {
         guard !translations.isEmpty else { return [] }
@@ -303,38 +398,6 @@ nonisolated struct LyricDocument: Equatable, Sendable {
             guard let key = line.key, let translated = translations[key] else { return "" }
             return translated.background.trimmingCharacters(in: .whitespacesAndNewlines)
         }
-    }
-
-    /// Legacy fallback splitter used only for raw strings that still contain tags
-    /// (e.g. tests / non-SAX call sites). The parser now separates x-bg structurally.
-    nonisolated static func splitTranslation(_ text: String) -> (main: String, background: String) {
-        var main = text
-        var bgParts: [String] = []
-
-        // Extract all x-bg span contents using NSRegularExpression (handles multiple spans).
-        let pattern = "<span[^>]*ttm:role=\"x-bg\"[^>]*>(.*?)</span>"
-        if let regex = try? NSRegularExpression(pattern: pattern, options: [.dotMatchesLineSeparators]) {
-            let nsString = text as NSString
-            let matches = regex.matches(in: text, range: NSRange(location: 0, length: nsString.length))
-
-            // Process in reverse order so removal indices stay valid.
-            for match in matches.reversed() {
-                if match.numberOfRanges >= 2 {
-                    let bgRange = match.range(at: 1)
-                    let bgText = nsString.substring(with: bgRange)
-                    bgParts.insert(bgText, at: 0)
-                }
-                main = (main as NSString).replacingCharacters(in: match.range, with: "")
-            }
-        }
-
-        let bg = bgParts.joined(separator: " ")
-
-        // Strip remaining span tags from main.
-        main = main
-            .replacingOccurrences(of: "<span[^>]*>", with: "", options: .regularExpression)
-            .replacingOccurrences(of: "</span>", with: "")
-        return (main, bg)
     }
 
     var primaryAgentId: String? {
@@ -387,17 +450,5 @@ nonisolated enum LyricTimelineQuery {
         guard time <= word.end else { return 1 }
         let span = max(word.end - word.begin, 0.001)
         return min(1, max(0, (time - word.begin) / span))
-    }
-
-    static func currentWordIndex(in words: [LyricWord], at time: TimeInterval) -> Int? {
-        var found: Int?
-        for (index, word) in words.enumerated() {
-            if word.begin <= time {
-                found = index
-            } else {
-                break
-            }
-        }
-        return found
     }
 }

@@ -1,9 +1,14 @@
+// Luma — Music client for Subsonic/OpenSubsonic servers
+// Copyright holders: see COPYRIGHT and NOTICE in the project root.
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 import SwiftUI
 
 struct GuideView: View {
     let guide: GuideID
-    @State private var content: GuideContent?
-    @State private var isLoading = true
 
     private var definition: GuideDefinition { GuideDefinition(id: guide) }
 
@@ -15,18 +20,7 @@ struct GuideView: View {
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
 
-                if let content {
-                    GuideMarkdownView(text: content.text)
-                    GuideSourceFooter(content: content)
-                } else if isLoading {
-                    HStack(spacing: 10) {
-                        ProgressView()
-                        Text("가이드를 불러오는 중…")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
-                    .padding(.vertical, 24)
-                }
+                GuideMarkdownView(text: GuideCatalog.document(guide) ?? "")
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 16)
@@ -35,53 +29,11 @@ struct GuideView: View {
         }
         .navigationTitle(definition.title)
         .navigationBarTitleDisplayModeInline()
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button {
-                    ExternalLinkOpener.openTrusted(
-                        LumaURLs.guideHTML(language: GuideCatalog.languageCode, id: guide.rawValue)
-                    )
-                } label: {
-                    Label("GitHub에서 보기", systemImage: "safari")
-                }
-            }
-        }
-        .task(id: guide) {
-            isLoading = true
-            content = await GuideStore.shared.content(for: guide, language: GuideCatalog.languageCode)
-            isLoading = false
-        }
-    }
-}
-
-private struct GuideSourceFooter: View {
-    let content: GuideContent
-
-    private var label: String {
-        switch content.source {
-        case .remote: return "GitHub 최신 가이드"
-        case .cache: return "저장된 가이드"
-        case .fallback: return "내장 도움말"
-        }
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Divider().padding(.top, 8)
-            HStack(spacing: 6) {
-                Image(systemName: content.source == .remote ? "checkmark.icloud" : "internaldrive")
-                Text(label)
-                if let fetchedAt = content.fetchedAt {
-                    Text("·")
-                    Text(fetchedAt, style: .relative)
-                }
-            }
-            .font(.caption)
-            .foregroundStyle(.tertiary)
-            Text("문서 내용은 Luma Music GitHub 저장소에서 관리됩니다.")
-                .font(.caption)
-                .foregroundStyle(.tertiary)
-        }
+        .environment(\.openURL, OpenURLAction { url in
+            guard url.scheme?.lowercased() == "https" else { return .discarded }
+            ExternalLinkOpener.open(url)
+            return .handled
+        })
     }
 }
 
@@ -153,15 +105,10 @@ private struct GuideMarkdownView: View {
     }
 
     private func inline(_ text: String) -> AttributedString {
-        guard var attributed = try? AttributedString(
+        (try? AttributedString(
             markdown: text,
             options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        ) else { return AttributedString(text) }
-        // Remote Markdown links are not navigable from the document body. The trusted
-        // GitHub action in the toolbar is the only external destination.
-        let linkedRanges = attributed.runs.compactMap { $0.link == nil ? nil : $0.range }
-        for range in linkedRanges { attributed[range].link = nil }
-        return attributed
+        )) ?? AttributedString(text)
     }
 }
 

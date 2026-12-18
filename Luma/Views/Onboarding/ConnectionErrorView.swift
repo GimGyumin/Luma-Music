@@ -1,66 +1,78 @@
-// Luma
-// Copyright (C) 2026 Mathieu Dubart
-//
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
+// Luma — Music client for Subsonic/OpenSubsonic servers
+// Copyright (C) 2026 Kyumin
+// Licensed under the Mozilla Public License 2.0.
+// See LICENSE file in the project root for full license information.
 
-import SwiftUI
 import SwiftSonic
+import SwiftUI
 
-/// Displays a structured connection error: icon, title, description, and a
-/// tappable technical code the user can copy for support purposes.
-/// Padding is the call-site's responsibility; this view has none internally.
+/// Explains a failed connection test: a symbol, the headline, what to check, and a
+/// copyable diagnostic code. The surrounding form decides the outer padding.
 struct ConnectionErrorView: View {
     let error: ConnectionTestError
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Image(systemName: iconName)
+            Image(systemName: symbolName)
                 .font(.title2)
                 .foregroundStyle(LumaColors.accent)
+                .accessibilityHidden(true)
                 .padding(.bottom, LumaSpacing.s)
 
-            Text(error.presentation.title)
+            Text(verbatim: presentation.title)
                 .font(.headline)
                 .foregroundStyle(LumaColors.SemanticLabel.primary)
                 .padding(.bottom, LumaSpacing.xs)
 
-            Text(error.presentation.description)
+            Text(verbatim: presentation.description)
                 .font(.subheadline)
                 .foregroundStyle(LumaColors.SemanticLabel.secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.bottom, LumaSpacing.m)
 
-            CopyableCodeLabel(code: error.presentation.technicalCode)
+            CopyableCodeLabel(code: presentation.technicalCode)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private var iconName: String {
-        if case .unauthorized = error { return "lock.fill" }
-        return "exclamationmark.triangle.fill"
+    private var presentation: ConnectionErrorPresentation {
+        error.presentation
+    }
+
+    private var symbolName: String {
+        error == .unauthorized ? "lock.fill" : "exclamationmark.triangle.fill"
     }
 }
 
-// MARK: - Previews
-
 #Preview("DNS failure") {
-    ConnectionErrorView(error: .dnsFailure)
-        .padding()
+    Form {
+        Section {
+            ConnectionErrorView(error: .dnsFailure)
+        }
+    }
 }
 
 #Preview("Unauthorized") {
-    ConnectionErrorView(error: .unauthorized)
-        .padding()
+    Form {
+        Section {
+            ConnectionErrorView(error: .unauthorized)
+        }
+    }
 }
 
-#Preview("Subsonic error — not found") {
-    ConnectionErrorView(error: .subsonicError(code: .notFound, message: nil))
-        .padding()
+#Preview("Subsonic error") {
+    Form {
+        Section {
+            ConnectionErrorView(error: .subsonicError(code: .notFound, message: "Not found"))
+        }
+    }
 }
 
 #Preview("Unknown error") {
-    ConnectionErrorView(error: .unknown(domain: "NSURLErrorDomain", code: -999))
-        .padding()
+    Form {
+        Section {
+            ConnectionErrorView(error: .unknown(domain: "NSURLErrorDomain", code: -1200))
+        }
+    }
+    .preferredColorScheme(.dark)
 }

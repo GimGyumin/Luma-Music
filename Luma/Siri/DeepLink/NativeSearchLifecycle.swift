@@ -1,3 +1,10 @@
+// Luma — Music client for Subsonic/OpenSubsonic servers
+// Copyright holders: see COPYRIGHT and NOTICE in the project root.
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 import CoreSpotlight
 import SwiftUI
 
@@ -109,11 +116,16 @@ struct NativeSearchLifecycle: ViewModifier {
                 container.libraryIndexService.refreshPlaylistMetadata(using: container.playlistService)
             }
             .onReceive(NotificationCenter.default.publisher(for: .lumaFavoritesChanged)) { _ in refreshFlags() }
+            .onReceive(NotificationCenter.default.publisher(for: .lumaLocalizedTitlesChanged)) { _ in refreshFlags() }
             .onReceive(NotificationCenter.default.publisher(for: .lumaDownloadCompleted)) { _ in refreshFlags() }
             .onReceive(NotificationCenter.default.publisher(for: .lumaOfflineMetadataChanged)) { _ in refreshFlags() }
     }
 
     private func enqueue(_ url: URL) {
+        if url.scheme?.lowercased() == "luma", url.host?.lowercased() == "quick-connect" {
+            container?.quickConnectCoordinator.requestPresentation()
+            return
+        }
         guard LumaDeepLink.parse(url) != nil, pendingURL != url else { return }
         pendingURL = url
     }

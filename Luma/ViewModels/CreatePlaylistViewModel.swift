@@ -7,55 +7,62 @@ import Foundation
 import SwiftSonic
 import OSLog
 
+/// Backs the new-playlist sheet: creates the playlist, then applies visibility and any songs
+/// the AI draft picked, and reports the outcome with a toast.
 @MainActor
 @Observable
 final class CreatePlaylistViewModel {
     var name: String = ""
     var description: String = ""
     var isPublic: Bool = false
-    /// Songs resolved by AI draft — added after create when non-empty.
+    /// Songs chosen by the AI draft; they are added right after creation when there are any.
     var pendingSongs: [Song] = []
     private(set) var isCreating: Bool = false
 
     private let playlistService: any PlaylistServiceProtocol
     private let toastService: ToastService
 
-    init(playlistService: any PlaylistServiceProtocol, toastService: ToastService) {
-        self.playlistService = playlistService
-        self.toastService = toastService
+    init(playlistService service: any PlaylistServiceProtocol, toastService toasts: ToastService) {
+        playlistService = service
+        toastService = toasts
     }
 
-    var canCreate: Bool {
-        !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !isCreating
-    }
-
+    /// Returns the finished playlist, or `nil` when the name is blank or the server failed.
     func create() async -> PlaylistWithSongs? {
-        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let trimmedDesc = description.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmedName.isEmpty else { return nil }
+        let playlistName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !playlistName.isEmpty else { return nil }
+        let summary = description.trimmingCharacters(in: .whitespacesAndNewlines)
 
         isCreating = true
         defer { isCreating = false }
 
         do {
-            var playlist = try await playlistService.createPlaylist(
-                name: trimmedName,
-                description: trimmedDesc.isEmpty ? nil : trimmedDesc
+            let created = try await playlistService.createPlaylist(
+                name: playlistName,
+                description: summary.isEmpty ? nil : summary
             )
-            if isPublic {
-                try await playlistService.updateVisibility(id: playlist.id, isPublic: true)
-                playlist = try await playlistService.getPlaylist(id: playlist.id)
-            }
-            if !pendingSongs.isEmpty {
-                try await playlistService.addTracks(playlistId: playlist.id, songs: pendingSongs)
-                playlist = try await playlistService.getPlaylist(id: playlist.id)
-            }
-            toastService.showSuccess("Playlist created")
-            return playlist
+            let finished = try await applyRequestedExtras(to: created)
+            toastService.showSuccess("Playlist Created")
+            return finished
         } catch {
             Logger.playlist.error("Failed to create playlist: \(error)")
-            toastService.showError("Failed to create playlist. Try again.")
+            toastService.showError("Couldn’t create the playlist. Try again.")
             return nil
         }
+    }
+
+    /// Publishes the playlist and adds the drafted songs when asked to, reloading it from the
+    /// server after each change so the returned value reflects what was stored.
+    private func applyRequestedExtras(to playlist: PlaylistWithSongs) async throws -> PlaylistWithSongs {
+        var latest = playlist
+        if isPublic {
+            try await playlistService.updateVisibility(id: latest.id, isPublic: true)
+            latest = try await playlistService.getPlaylist(id: latest.id)
+        }
+        if !pendingSongs.isEmpty {
+            try await playlistService.addTracks(playlistId: latest.id, songs: pendingSongs)
+            latest = try await playlistService.getPlaylist(id: latest.id)
+        }
+        return latest
     }
 }

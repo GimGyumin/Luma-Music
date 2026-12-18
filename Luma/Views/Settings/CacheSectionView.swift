@@ -9,136 +9,38 @@ import SwiftUI
 
 struct CacheSectionView: View {
     @Environment(\.appContainer) private var container
-    @State private var usedBytes: Int64 = 0
-    @State private var trackCount: Int = 0
-    @State private var isClearing: Bool = false
+    @State private var reclaimableByteCount: Int64 = 0
+    @State private var cachedTrackTotal = 0
+    @State private var clearInProgress = false
     @State private var isMaintaining = false
     @State private var lastCleanupDate: Date?
 
-    private var cacheSettings: CacheSettings? { container?.cacheSettings }
+    /// Shown as the limit until the container's settings are available (2 GiB).
+    private static let placeholderLimitBytes = Int64(2 * 1_024 * 1_024 * 1_024)
+
+    private var settings: CacheSettings? { container?.cacheSettings }
+
+    /// Both maintenance buttons stay disabled while nothing is stored.
+    private var storageIsEmpty: Bool { reclaimableByteCount == 0 && cachedTrackTotal == 0 }
 
     var body: some View {
-        let maxBytes = cacheSettings?.maxCacheBytes ?? Int64(2 * 1_024 * 1_024 * 1_024)
+        Section {
+            usageRow
 
-        return Section {
-            LabeledContent {
-                Text(usageDescription(maxBytes: maxBytes))
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
-            } label: {
-                Label {
-                    Text("Used")
-                } icon: {
-                    SettingsIcon(systemImage: "externaldrive.fill", color: .green)
-                }
+            if let settings {
+                limitPicker(for: settings)
             }
 
-            if let cacheSettings {
-                Picker(selection: Binding(
-                    get: { cacheSettings.maxCacheMegabytes },
-                    set: { cacheSettings.maxCacheMegabytes = $0 }
-                )) {
-                    ForEach(CacheSettings.storageOptionsMB, id: \.self) { megabytes in
-                        Text(capacityLabel(megabytes)).tag(megabytes)
-                    }
-                } label: {
-                    HStack {
-                        Label {
-                            Text("Storage Limit")
-                        } icon: {
-                            SettingsIcon(systemImage: "tray.full.fill", color: Color.lumaAccent)
-                        }
-                        Spacer()
-                        Text(capacityLabel(cacheSettings.maxCacheMegabytes))
-                            .foregroundStyle(.secondary)
-                            .monospacedDigit()
-                            .font(.body.weight(.medium))
-                    }
-                }
-                .pickerStyle(.menu)
+            if let settings {
+                formatPicker(for: settings)
             }
 
-            if let cacheSettings {
-                Picker(selection: Binding<CacheFormat>(
-                    get: { cacheSettings.cacheFormat },
-                    set: { newValue in cacheSettings.cacheFormat = newValue }
-                )) {
-                    ForEach(CacheFormat.selectableCases) { format in
-                        Text(format.title).tag(format)
-                    }
-                } label: {
-                    Label {
-                        Text("Format")
-                    } icon: {
-                        SettingsIcon(systemImage: "waveform", color: LumaColors.accent)
-                    }
-                }
-                .pickerStyle(.menu)
+            if let settings {
+                cleanupPreferenceRows(for: settings)
             }
 
-            if let cacheSettings {
-                Toggle(isOn: Binding(
-                    get: { cacheSettings.cacheOverCellular },
-                    set: { cacheSettings.cacheOverCellular = $0 }
-                )) {
-                    Label {
-                        Text("Use cellular data")
-                    } icon: {
-                        SettingsIcon(systemImage: "antenna.radiowaves.left.and.right", color: .blue)
-                    }
-                }
-
-                Toggle(isOn: Binding(
-                    get: { cacheSettings.autoCleanupEnabled },
-                    set: { cacheSettings.autoCleanupEnabled = $0 }
-                )) {
-                    Label {
-                        Text("Clean up old streaming cache")
-                    } icon: {
-                        SettingsIcon(systemImage: "clock.arrow.circlepath", color: .orange)
-                    }
-                }
-
-                LabeledContent {
-                    Text(lastCleanupLabel)
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
-                } label: {
-                    Label {
-                        Text("Last cleanup")
-                    } icon: {
-                        SettingsIcon(systemImage: "checkmark.circle", color: .green)
-                    }
-                }
-            }
-
-            Button {
-                Task { await cleanUpNow() }
-            } label: {
-                if isMaintaining {
-                    HStack(spacing: LumaSpacing.s) {
-                        ProgressView().scaleEffect(0.8)
-                        Text("Cleaning…")
-                    }
-                } else {
-                    SettingsRowLabel(title: "Clean up now", systemImage: "sparkles", color: .orange)
-                }
-            }
-            .disabled(isMaintaining || (usedBytes == 0 && trackCount == 0))
-
-            Button(role: .destructive) {
-                Task { await clearCache() }
-            } label: {
-                if isClearing {
-                    HStack(spacing: LumaSpacing.s) {
-                        ProgressView().scaleEffect(0.8)
-                        Text("Clearing…")
-                    }
-                } else {
-                    SettingsRowLabel(title: "Clear automatic music storage", systemImage: "trash.fill", color: .red)
-                }
-            }
-            .disabled(isClearing || (usedBytes == 0 && trackCount == 0))
+            cleanUpNowButton
+            clearStorageButton
 
         } header: {
             SettingsSectionHeader("Automatic music storage")
@@ -152,37 +54,127 @@ struct CacheSectionView: View {
             }
         }
         .task {
-            await refreshUsage()
+            await reloadStorageFigures()
             lastCleanupDate = await container?.cacheService.lastMaintenanceDate
         }
-        .onChange(of: cacheSettings?.maxCacheMegabytes) { _, newValue in
-            guard let newValue else { return }
+        .onChange(of: settings?.maxCacheMegabytes) { _, selectedMegabytes in
+            guard let megabytes = selectedMegabytes else { return }
             Task {
-                await container?.cacheService.setMaxBytes(Int64(newValue) * 1_024 * 1_024)
-                await refreshUsage()
+                await container?.cacheService.setMaxBytes(Int64(megabytes) * 1_024 * 1_024)
+                await reloadStorageFigures()
             }
         }
     }
 
-    private func usageDescription(maxBytes: Int64) -> String {
-        let bytesString = ByteCountFormatter.string(fromByteCount: usedBytes, countStyle: .file)
-        let limit = ByteCountFormatter.string(fromByteCount: maxBytes, countStyle: .file)
-        return "\(bytesString) / \(limit)"
+    // MARK: - Rows
+
+    private var usageRow: some View {
+        LabeledContent {
+            Text(usageSummary(limitBytes: settings?.maxCacheBytes ?? Self.placeholderLimitBytes))
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+        } label: {
+            SettingsRowLabel(title: "Used", systemImage: "externaldrive.fill", color: .green)
+        }
+    }
+
+    private func limitPicker(for settings: CacheSettings) -> some View {
+        let model = Bindable(settings)
+        return Picker(selection: model.maxCacheMegabytes) {
+            ForEach(CacheSettings.storageOptionsMB, id: \.self) { megabytes in
+                Text(capacityLabel(megabytes)).tag(megabytes)
+            }
+        } label: {
+            HStack {
+                SettingsRowLabel(title: "Storage Limit", systemImage: "tray.full.fill", color: Color.lumaAccent)
+                Spacer()
+                Text(capacityLabel(settings.maxCacheMegabytes))
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+                    .font(.body.weight(.medium))
+            }
+        }
+        .pickerStyle(.menu)
+    }
+
+    private func formatPicker(for settings: CacheSettings) -> some View {
+        let model = Bindable(settings)
+        return Picker(selection: model.cacheFormat) {
+            ForEach(CacheFormat.selectableCases) { format in
+                Text(format.title).tag(format)
+            }
+        } label: {
+            SettingsRowLabel(title: "Format", systemImage: "waveform", color: LumaColors.accent)
+        }
+        .pickerStyle(.menu)
+    }
+
+    @ViewBuilder
+    private func cleanupPreferenceRows(for settings: CacheSettings) -> some View {
+        let model = Bindable(settings)
+        Toggle(isOn: model.cacheOverCellular) {
+            SettingsRowLabel(title: "Use cellular data", systemImage: "antenna.radiowaves.left.and.right", color: .blue)
+        }
+
+        Toggle(isOn: model.autoCleanupEnabled) {
+            SettingsRowLabel(title: "Clean up old streaming cache", systemImage: "clock.arrow.circlepath", color: .orange)
+        }
+
+        LabeledContent {
+            Text(lastCleanupLabel)
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+        } label: {
+            SettingsRowLabel(title: "Last cleanup", systemImage: "checkmark.circle", color: .green)
+        }
+    }
+
+    private var cleanUpNowButton: some View {
+        Button {
+            Task { await cleanUpNow() }
+        } label: {
+            if isMaintaining {
+                busyLabel("Cleaning…")
+            } else {
+                SettingsRowLabel(title: "Clean up now", systemImage: "sparkles", color: .orange)
+            }
+        }
+        .disabled(isMaintaining || storageIsEmpty)
+    }
+
+    private var clearStorageButton: some View {
+        Button(role: .destructive) {
+            Task { await clearStoredTracks() }
+        } label: {
+            if clearInProgress {
+                busyLabel("Clearing…")
+            } else {
+                SettingsRowLabel(title: "Clear automatic music storage", systemImage: "trash.fill", color: .red)
+            }
+        }
+        .disabled(clearInProgress || storageIsEmpty)
+    }
+
+    /// A small spinner followed by the given progress text.
+    private func busyLabel(_ title: LocalizedStringKey) -> some View {
+        HStack(spacing: LumaSpacing.s) {
+            ProgressView()
+                .scaleEffect(0.8)
+            Text(title)
+        }
+    }
+
+    // MARK: - Formatting
+
+    private func usageSummary(limitBytes: Int64) -> String {
+        let used = ByteCountFormatter.string(fromByteCount: reclaimableByteCount, countStyle: .file)
+        let limit = ByteCountFormatter.string(fromByteCount: limitBytes, countStyle: .file)
+        return "\(used) / \(limit)"
     }
 
     private func capacityLabel(_ megabytes: Int) -> String {
-        if megabytes < 1_024 {
-            return "\(megabytes) MB"
-        }
+        guard megabytes >= 1_024 else { return "\(megabytes) MB" }
         return "\(megabytes / 1_024) GB"
-    }
-
-    private func refreshUsage() async {
-        guard let container else { return }
-        let bytes = await container.cacheService.reclaimableBytes
-        let count = await container.cacheService.trackCount
-        usedBytes = bytes
-        trackCount = count
     }
 
     private var lastCleanupLabel: String {
@@ -190,6 +182,16 @@ struct CacheSectionView: View {
             return String(localized: "Never", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
         }
         return date.formatted(date: .abbreviated, time: .shortened)
+    }
+
+    // MARK: - Actions
+
+    private func reloadStorageFigures() async {
+        guard let service = container?.cacheService else { return }
+        let reclaimable = await service.reclaimableBytes
+        let tracks = await service.trackCount
+        reclaimableByteCount = reclaimable
+        cachedTrackTotal = tracks
     }
 
     private func cleanUpNow() async {
@@ -202,7 +204,7 @@ struct CacheSectionView: View {
         )
         lastCleanupDate = result.finishedAt
         let size = ByteCountFormatter.string(fromByteCount: result.freedBytes, countStyle: .file)
-        await refreshUsage()
+        await reloadStorageFigures()
         if result.removedCount > 0 {
             container.toastService.showConfirmation(
                 String(localized: "Cleaned up \(size) of streaming cache.",
@@ -211,11 +213,11 @@ struct CacheSectionView: View {
         }
     }
 
-    private func clearCache() async {
-        guard let container else { return }
-        isClearing = true
-        defer { isClearing = false }
-        await container.cacheService.clearAudioTracksOnly()
-        await refreshUsage()
+    private func clearStoredTracks() async {
+        guard let service = container?.cacheService else { return }
+        clearInProgress = true
+        defer { clearInProgress = false }
+        await service.clearAudioTracksOnly()
+        await reloadStorageFigures()
     }
 }

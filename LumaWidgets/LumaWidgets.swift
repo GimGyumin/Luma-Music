@@ -6,34 +6,20 @@
 import WidgetKit
 import SwiftUI
 
+/// Same card as Recently Played; both read one snapshot.
 struct NowPlayingWidget: Widget {
     let kind = WidgetKind.nowPlaying
 
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: kind, provider: NowPlayingProvider()) { entry in
-            NowPlayingWidgetView(entry: entry)
+        StaticConfiguration(kind: kind, provider: RecentProvider()) { entry in
+            PlaybackWidgetView(entry: entry)
         }
         .configurationDisplayName(Text(WidgetChrome.nowPlaying))
         .description(Text(WidgetChrome.text(
             korean: "지금 재생 중인 음악을 확인하고 재생을 제어합니다.",
             english: "See what's playing in Luma and control playback."
         )))
-        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
-    }
-}
-
-struct NowPlayingWidgetView: View {
-    let entry: NowPlayingEntry
-    @Environment(\.widgetFamily) private var family
-
-    var body: some View {
-        switch family {
-        case .systemLarge:
-            NowPlayingLargeView(entry: entry)
-        case .systemMedium:
-            NowPlayingMediumView(entry: entry)
-        default:
-            NowPlayingSmallView(entry: entry)
-        }
+        .supportedFamilies(PlaybackWidgetView.families)
+        .contentMarginsDisabled()
     }
 }

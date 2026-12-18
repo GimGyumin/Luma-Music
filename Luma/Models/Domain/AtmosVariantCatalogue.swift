@@ -1,11 +1,24 @@
+// Luma — Music client for Subsonic/OpenSubsonic servers
+// Copyright holders: see COPYRIGHT and NOTICE in the project root.
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 import Foundation
 import SwiftSonic
 
 /// Display grouping only. Server IDs and server-owned album contents remain intact.
 nonisolated enum AtmosAlbumPolicy {
+    /// Delivery-edition labels: "(Dolby Atmos)", "[Dolby Atmos Edition]",
+    /// "- Spatial Audio", "(Atmos Mix)", "(2023 Dolby Atmos Mix)". Recording labels
+    /// such as Live, Remix, Deluxe or Remaster are never removed.
+    static let deliveryLabel = #"(?:\d{4}\s+)?(?:dolby\s+atmos|atmos|spatial\s+audio)(?:\s+(?:mix|version|edition|master))?"#
+
     static func baseName(_ name: String) -> String {
-        name.replacingOccurrences(of: #"(?i)\s*\(Dolby Atmos\)\s*$"#,
-                                  with: "", options: .regularExpression)
+        name.replacingOccurrences(
+            of: #"(?i)\s*(?:[\[(]\s*"# + deliveryLabel + #"\s*[\])]|[-–—:]\s*"# + deliveryLabel + #")\s*$"#,
+            with: "", options: .regularExpression)
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
@@ -13,7 +26,7 @@ nonisolated enum AtmosAlbumPolicy {
         guard let name else { return false }
         // Dedicated collections (e.g. "Michael Jackson's The Dolby Atmos") need
         // not be an album's parenthesized edition. Only baseName controls merging.
-        return name.range(of: #"\bdolby\s+atmos\b"#,
+        return name.range(of: #"\b(?:dolby\s+atmos|spatial\s+audio)\b"#,
                           options: [.regularExpression, .caseInsensitive]) != nil
     }
 
@@ -27,6 +40,15 @@ nonisolated enum AtmosAlbumPolicy {
         // Do not strip diacritics or punctuation: similar names are not identity evidence.
         value.precomposedStringWithCanonicalMapping.lowercased()
             .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+
+    /// The lead artist only: "A feat. B", "A ft. B", "A & B", "A, B", "A x B",
+    /// "A with B" all reduce to "a". Used to find candidates, never alone as proof.
+    static func primaryArtist(_ value: String) -> String {
+        let base = normalized(value)
+        let separators = #"\s+(?:feat\.?|ft\.?|featuring|with|x|&|and)\s+|\s*[,;/]\s*"#
+        guard let range = base.range(of: separators, options: .regularExpression) else { return base }
+        return String(base[..<range.lowerBound]).trimmingCharacters(in: .whitespaces)
     }
 
     static func artistKey(_ album: AlbumID3) -> String? {
@@ -104,7 +126,9 @@ nonisolated struct AtmosVariantCatalogue: Sendable {
     private let buckets: [String: [DisplayableSong]]
     private let albumBuckets: [String: [DisplayableSong]]
     let matches: [String: String]
-    static let matchingVersion = 6
+    static let matchingVersion = 9
+    /// A spatial master can differ by a fade or a count-in. Anything further
+    /// apart is another edit. An unknown length cannot be compared.
     static let durationTolerance: TimeInterval = 5
 
     func coverArtID(forAlbumID id: String?) -> String? {
@@ -147,58 +171,95 @@ nonisolated struct AtmosVariantCatalogue: Sendable {
         AudioQualityClassifier.classify(song) == .dolbyAtmos
     }
 
-    private static func trackTitle(_ title: String) -> String {
-        // Delivery labels can live on the track rather than its album. Preserve
-        // recording labels such as Live, Remix and Radio Edit.
-        title.replacingOccurrences(
-            of: #"(?i)\s*(?:[\[(]\s*(?:dolby\s+)?atmos(?:\s+(?:mix|version))?\s*[\])]|[-–—]\s*(?:dolby\s+)?atmos(?:\s+(?:mix|version))?)\s*$"#,
-            with: "", options: .regularExpression)
+    static func trackTitle(_ title: String) -> String {
+        // Delivery labels can live on the track rather than its album, and can be
+        // followed by other labels ("Song (Dolby Atmos Mix) [Remastered]").
+        // Recording labels such as Live, Remix, Remaster and Radio Edit are kept.
+        let label = AtmosAlbumPolicy.deliveryLabel
+        return title
+            .replacingOccurrences(of: #"(?i)\s*[\[(]\s*"# + label + #"\s*[\])]"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: #"(?i)\s*[-–—]\s*"# + label + #"\s*$"#, with: "", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    /// Candidate bucket: lead artist + title without delivery labels.
     static func key(_ song: DisplayableSong) -> String {
-        AtmosAlbumPolicy.normalized(song.artist ?? "") + "\u{1e}" + AtmosAlbumPolicy.normalized(trackTitle(song.title))
+        AtmosAlbumPolicy.primaryArtist(song.artist ?? "") + "\u{1e}" + AtmosAlbumPolicy.normalized(trackTitle(song.title))
+    }
+
+    private static func fullArtist(_ song: DisplayableSong) -> String {
+        AtmosAlbumPolicy.normalized(song.artist ?? "")
+    }
+
+    private static func normalizedISRC(_ song: DisplayableSong) -> String {
+        (song.isrc ?? "").uppercased().filter { $0.isLetter || $0.isNumber }
+    }
+
+    /// Graded identity of a stereo track and a spatial candidate.
+    enum VariantMatchConfidence: Int, Comparable, Sendable {
+        case differentSong = 0, differentVersion, uncertain, high, certain
+        static func < (a: Self, b: Self) -> Bool { a.rawValue < b.rawValue }
     }
 
     private static func albumTrackKey(_ song: DisplayableSong) -> String {
         (song.albumId ?? "") + "\u{1e}" + AtmosAlbumPolicy.normalized(trackTitle(song.title))
     }
 
+    /// Only `.high` and `.certain` merge. When unsure, the songs stay separate.
     static func compatible(_ original: DisplayableSong, _ candidate: DisplayableSong, alternateReleaseIDs: Set<String> = []) -> Bool {
+        confidence(original, candidate, alternateReleaseIDs: alternateReleaseIDs) >= .high
+    }
+
+    static func confidence(_ original: DisplayableSong, _ candidate: DisplayableSong,
+                           alternateReleaseIDs: Set<String> = []) -> VariantMatchConfidence {
         let originalAlbumName = AtmosAlbumPolicy.normalized(AtmosAlbumPolicy.baseName(original.albumName ?? ""))
         let candidateAlbumName = AtmosAlbumPolicy.normalized(AtmosAlbumPolicy.baseName(candidate.albumName ?? ""))
         let sameAlbum = original.albumId?.isEmpty == false && original.albumId == candidate.albumId
             && !originalAlbumName.isEmpty && originalAlbumName == candidateAlbumName
         if sameAlbum {
             // An intentional repeated occurrence on another disc/track keeps its row.
-            if let a = original.trackNumber, let b = candidate.trackNumber, a > 0, b > 0, a != b { return false }
-            if let a = original.discNumber, let b = candidate.discNumber, a > 0, b > 0, a != b { return false }
+            if let a = original.trackNumber, let b = candidate.trackNumber, a > 0, b > 0, a != b { return .differentSong }
+            if let a = original.discNumber, let b = candidate.discNumber, a > 0, b > 0, a != b { return .differentSong }
         }
-        let sameArtistTitle = key(original) == key(candidate)
+        let leadArtistTitle = key(original) == key(candidate)
             && !AtmosAlbumPolicy.normalized(original.artist ?? "").isEmpty
+        // The full credit must agree too, unless identity is corroborated below
+        // ("A feat. B" vs "A" is the same recording only with evidence).
+        let sameArtistTitle = leadArtistTitle && fullArtist(original) == fullArtist(candidate)
         let sameSlot = original.trackNumber.map { $0 > 0 && $0 == candidate.trackNumber } == true
             && (original.discNumber ?? 1) == (candidate.discNumber ?? 1)
         let recording = normalizedRecordingID(original)
         let sameRecording = !recording.isEmpty && recording == normalizedRecordingID(candidate)
+        let isrc = normalizedISRC(original)
+        let sameISRC = isrc.count == 12 && isrc == normalizedISRC(candidate)
         let sameAlbumTitle = sameAlbum && albumTrackKey(original) == albumTrackKey(candidate)
-            && (sameArtistTitle || sameSlot || sameRecording)
+            && (leadArtistTitle || sameSlot || sameRecording)
         guard original.id != candidate.id, isAtmos(candidate),
-              sameAlbumTitle || sameArtistTitle,
-              !AtmosAlbumPolicy.normalized(trackTitle(original.title)).isEmpty else { return false }
+              !AtmosAlbumPolicy.normalized(trackTitle(original.title)).isEmpty else { return .differentSong }
+        let corroborated = sameISRC || sameRecording || (sameAlbumTitle && sameSlot)
+        guard sameAlbumTitle || sameArtistTitle || (leadArtistTitle && corroborated) else {
+            return leadArtistTitle ? .uncertain : .differentSong
+        }
+        // Length applies to every match, including a shared ISRC or recording ID:
+        // servers reuse those IDs across edits.
+        guard hasCloseDuration(original, candidate) else { return .differentVersion }
         // Stereo and Atmos releases often have separate server artist/recording IDs.
-        // Names and duration establish compatibility; recording IDs rank compatible files.
-        guard original.duration.isFinite, candidate.duration.isFinite,
-              original.duration > 0, candidate.duration > 0,
-              abs(original.duration - candidate.duration) <= durationTolerance else { return false }
-        if !originalAlbumName.isEmpty && originalAlbumName == candidateAlbumName { return true }
-        // Separate performances can share both title and duration. For live or
+        if sameISRC || sameRecording { return .certain }
+        if !originalAlbumName.isEmpty && originalAlbumName == candidateAlbumName { return .high }
+        // Separate performances can share a title. For live or
         // alternate releases, require a paired album name or the same recording.
         if isAlternateRelease(originalAlbumName) || isAlternateRelease(candidateAlbumName)
             || original.albumId.map(alternateReleaseIDs.contains) == true
             || candidate.albumId.map(alternateReleaseIDs.contains) == true {
-            let id = normalizedRecordingID(original)
-            return !id.isEmpty && id == normalizedRecordingID(candidate)
+            return .differentVersion
         }
-        return true
+        return .high
+    }
+
+    private static func hasCloseDuration(_ original: DisplayableSong, _ candidate: DisplayableSong) -> Bool {
+        original.duration.isFinite && candidate.duration.isFinite
+            && original.duration > 0 && candidate.duration > 0
+            && abs(original.duration - candidate.duration) <= durationTolerance
     }
 
     private static func isAlternateRelease(_ album: String) -> Bool {
@@ -255,20 +316,10 @@ nonisolated struct AtmosVariantCatalogue: Sendable {
     /// Collapse format alternatives while preserving the order and IDs of the base tracks.
     static func presentedSongs(_ songs: [DisplayableSong]) -> [DisplayableSong] {
         let originals = songs.filter { !isAtmos($0) }
+        var seen = Set<String>()
         return songs.filter { candidate in
-            !isAtmos(candidate) || !originals.contains { compatible($0, candidate) }
-        }
-    }
-
-    func manualCandidates(for song: DisplayableSong) -> [DisplayableSong] {
-        let artist = AtmosAlbumPolicy.normalized(song.artist ?? "")
-        guard !artist.isEmpty else { return [] }
-        return songsByID.values.filter {
-            Self.isAtmos($0) && $0.id != song.id && AtmosAlbumPolicy.normalized($0.artist ?? "") == artist
-        }.sorted {
-            if $0.title != $1.title { return $0.title.localizedStandardCompare($1.title) == .orderedAscending }
-            if $0.albumName != $1.albumName { return ($0.albumName ?? "") < ($1.albumName ?? "") }
-            return $0.id < $1.id
+            seen.insert(candidate.id).inserted
+                && (!isAtmos(candidate) || !originals.contains { compatible($0, candidate) })
         }
     }
 }

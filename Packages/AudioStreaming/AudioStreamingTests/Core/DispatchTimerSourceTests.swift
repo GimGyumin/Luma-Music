@@ -41,7 +41,7 @@ class DispatchTimerSourceTests: XCTestCase {
 
     func test_DispatchTimerSource_Can_Add_A_Handler_ToBe_Called() {
         let expectaction = expectation(description: "fired")
-
+        timerSource?.schedule(interval: .milliseconds(100), repeats: false)
         timerSource?.add {
             expectaction.fulfill()
         }
@@ -54,7 +54,7 @@ class DispatchTimerSourceTests: XCTestCase {
 
     func test_DispatchTimerSource_Can_Remove_Handler() {
         let expectaction = expectation(description: "fired")
-
+        timerSource?.schedule(interval: .milliseconds(100), repeats: false)
         timerSource?.add {
             expectaction.fulfill()
         }
@@ -96,7 +96,7 @@ class DispatchTimerSourceTests: XCTestCase {
 
     func test_HandlerIsExecuted_On_The_Specified_Queue() {
         let expectaction = expectation(description: "fired")
-
+        timerSource?.schedule(interval: .milliseconds(100), repeats: false)
         timerSource?.add {
             XCTAssertEqual(DispatchQueue.getSpecific(key: self.dispatchKey), 1)
             expectaction.fulfill()

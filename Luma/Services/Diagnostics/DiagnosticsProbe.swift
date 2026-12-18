@@ -1,3 +1,10 @@
+// Luma — Music client for Subsonic/OpenSubsonic servers
+// Copyright holders: see COPYRIGHT and NOTICE in the project root.
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 import Foundation
 
 nonisolated enum DiagnosticsProbeOutcome: String, Codable, Sendable, Equatable {
@@ -11,8 +18,6 @@ nonisolated enum DiagnosticsProbeOutcome: String, Codable, Sendable, Equatable {
     case traceUnavailable
     case localChecksFailed
     case cancelled
-
-    var isSuccess: Bool { self == .recorded }
 }
 
 nonisolated enum DiagnosticsServerReceipt: String, Codable, Sendable, Equatable {
@@ -260,4 +265,3 @@ final class DiagnosticsProbeController {
         return Double(components.seconds) * 1_000 + Double(components.attoseconds) / 1e15
     }
 }
-

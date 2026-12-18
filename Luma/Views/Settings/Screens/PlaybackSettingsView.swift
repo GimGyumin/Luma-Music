@@ -5,83 +5,100 @@
 
 import SwiftUI
 
+extension TrackTransitionMode: SettingsChoiceItem {
+    var choiceTitle: String {
+        switch self {
+        case .off: String(localized: "Off", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
+        case .gapless: String(localized: "Gapless", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
+        case .crossfade: String(localized: "Crossfade", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
+        case .autoMix: String(localized: "AutoMix", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
+        }
+    }
+
+    var choiceSubtitle: String? {
+        switch self {
+        case .off:
+            String(localized: "Play tracks with standard transitions.", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
+        case .gapless:
+            String(localized: "Play consecutive tracks seamlessly.", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
+        case .crossfade:
+            String(localized: "Blend two tracks over a set duration.", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
+        case .autoMix:
+            String(localized: "Analyze tempo, rhythm, key, loudness, and structure to choose when and how to blend.", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
+        }
+    }
+}
+
 /// Song transitions and optional playback feedback.
 struct PlaybackSettingsView: View {
     @Environment(\.appContainer) private var container
     @ObservedObject private var appleMusic = AppleMusicSettings.shared
 
-    #if os(iOS)
     @ObservedObject private var musicHaptics = MusicHapticsController.shared
     @State private var showHapticsInstructions = false
-    #endif
 
-    private var crossfade: CrossfadeSettings? { container?.crossfadeSettings }
-    private var gapless: GaplessSettings? { container?.gaplessSettings }
+    private var transitions: TrackTransitionSettings? { container?.crossfadeSettings }
 
     var body: some View {
         Form {
             playbackSection
+            if transitions?.mode == .crossfade {
+                CrossfadeSettingsSection()
+            }
             LegacyPlaybackSessionSection()
-            #if os(iOS)
             hapticsSection
-            #endif
         }
         .formStyle(.grouped)
         .modifier(SettingsSubpageStyle())
         .navigationTitle(Text("Song Transitions"))
-        #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
-        #endif
-        #if os(iOS)
         .alert("Music Haptics", isPresented: $showHapticsInstructions) {
-            Button("OK", role: .cancel) {}
+            Button("OK") {}
         } message: {
             Text("Open the Settings app, then choose Accessibility > Music Haptics to turn it on.")
         }
         .onChange(of: appleMusic.musicHapticsEnabled, initial: true) { _, _ in
             musicHaptics.refresh()
         }
-        #endif
     }
 
     // MARK: - 재생
 
     private var playbackSection: some View {
         Section {
-            Toggle(isOn: Binding(
-                get: { gapless?.isEnabled ?? GaplessSettings.defaultEnabled },
-                set: { newValue in
-                    gapless?.isEnabled = newValue
-                    Task { await container?.playerService.gaplessSettingsDidChange() }
-                }
-            )) {
-                SettingsRowTitle("Gapless Playback")
-            }
-
-            SettingsNavigationRow("Crossfade", value: crossfadeValue) {
-                CrossfadeSettingsView()
-            }
+            SettingsChoiceRows(
+                items: TrackTransitionMode.allCases,
+                selection: Binding(
+                    get: { transitions?.mode ?? TrackTransitionSettings.defaultMode },
+                    set: { mode in
+                        guard let transitions, transitions.mode != mode else { return }
+                        transitions.mode = mode
+                        Task { await container?.playerService.crossfadeSettingsDidChange() }
+                    }
+                )
+            )
+            .disabled(transitions == nil)
         } header: {
             SettingsSectionHeader("Song Transitions")
         } footer: {
-            ContextualGuideNote(
-                guide: .gapless,
-                message: String(localized: "Gapless removes silence between consecutive tracks. Crossfade overlaps the end of one track with the next; the two are not used together.", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
-            )
+            if container?.streamingSettings.blocksTrackBlending == true, transitions?.mode.overlapsTracks == true {
+                SettingsSectionFooter("AutoMix and Crossfade aren’t available while Hi-Res Lossless is on. To use them, change Audio Quality from Hi-Res Lossless.")
+            } else if transitions?.mode == .gapless {
+                ContextualGuideNote(
+                    guide: .gapless,
+                    message: String(localized: "Gapless preserves the original flow of continuous and live albums.", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
+                )
+            } else if transitions?.mode.overlapsTracks == true {
+                ContextualGuideNote(
+                    guide: .crossfade,
+                    message: String(localized: "Playback continues without an overlap when the audio route cannot blend tracks.", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
+                )
+            }
         }
-    }
-
-    private var crossfadeValue: String {
-        let duration = crossfade?.duration ?? 0
-        guard duration > 0 else {
-            return String(localized: "Off", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
-        }
-        return String(format: String(localized: "%.1f s", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale), duration)
     }
 
     // MARK: - 햅틱
 
-    #if os(iOS)
     private var hapticsSection: some View {
         Section {
             Toggle(isOn: $appleMusic.musicHapticsEnabled) {
@@ -104,5 +121,4 @@ struct PlaybackSettingsView: View {
             SettingsSectionFooter("Music Haptics needs to be enabled in Accessibility Settings as well.")
         }
     }
-    #endif
 }

@@ -14,8 +14,8 @@
           "displayTitle": "Hurt",
           "offset": 0,
           "line": [
-            { "value": "I hurt myself today", "start": 0 },
-            { "value": "To see if I still feel", "start": 3500 },
+            { "value": "I hurt myself today", "start": 0, "end": 3200 },
+            { "value": "To see if I still feel", "start": 3500, "end": 6900 },
             { "value": "I focus on the pain", "start": 7200 },
             { "value": "The only thing that's real", "start": 10800 }
           ]

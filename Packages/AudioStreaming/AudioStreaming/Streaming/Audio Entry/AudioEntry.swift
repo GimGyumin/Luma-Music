@@ -6,7 +6,7 @@
 import AudioToolbox
 import AVFoundation
 
-public struct AudioEntryId: Equatable {
+public struct AudioEntryId: Equatable, Sendable {
     var unique = UUID()
     public var id: String
 }
@@ -20,6 +20,32 @@ class AudioEntry {
     weak var delegate: AudioStreamSourceDelegate?
 
     let id: AudioEntryId
+    private var transition: PCMTransition?
+    var currentTransition: PCMTransition? { lock.withLock { transition } }
+    private let analysisState = Atomic<PCMTransitionAnalysisCapture?>(nil)
+    var analysisCapture: PCMTransitionAnalysisCapture? { analysisState.value }
+    let playbackGain = Atomic<Float>(1)
+    let cancelled = Atomic<Bool>(false)
+
+    func setTransition(_ transition: PCMTransition?) {
+        lock.withLock { self.transition = transition }
+    }
+
+    func setTransitionAnalysisEnabled(_ enabled: Bool) {
+        analysisState.write { capture in
+            if !enabled { capture = nil }
+            else if capture == nil { capture = PCMTransitionAnalysisCapture() }
+        }
+    }
+
+    /// Frames decoded after a seek count from the seek point (`seekTime`), so
+    /// the capture starts again there. Disabling it instead left every track
+    /// the listener had scrubbed without a mix.
+    func restartTransitionAnalysisAfterSeek() {
+        analysisState.write { capture in
+            if capture != nil { capture = PCMTransitionAnalysisCapture() }
+        }
+    }
 
     /// The sample rate from the `audioStreamFormat`
     var sampleRate: Float
@@ -61,6 +87,8 @@ class AudioEntry {
     }
 
     private let source: CoreAudioStreamSource
+    var isLocalFile: Bool { source is FileAudioSource }
+    var localFileURL: URL? { (source as? FileAudioSource)?.fileURL }
     private let outputAudioFormat: AVAudioFormat
 
     init(source: CoreAudioStreamSource, entryId: AudioEntryId, outputAudioFormat: AVAudioFormat) {
@@ -96,7 +124,9 @@ class AudioEntry {
     }
 
     func reset() {
+        analysisCapture?.reset()
         lock.lock(); defer { lock.unlock() }
+        framesState.overlappedHead = 0
         framesState.played = 0
         framesState.queued = 0
         framesState.lastFrameQueued = -1

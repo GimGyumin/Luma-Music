@@ -17,7 +17,8 @@ struct SongInfoSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.appContainer) private var container
 
-    @State private var credits: [CreditRow] = []
+    @State private var credits = SongCredits()
+    @State private var isLoadingExternalCredits = false
     @State private var aiInsight: String?
     @State private var resolvedLyrics: [String] = []
     @State private var isLoadingCredits = true
@@ -30,31 +31,30 @@ struct SongInfoSheet: View {
         resolvedLyrics.isEmpty ? lyricsLines : resolvedLyrics
     }
 
-    private struct CreditRow: Identifiable, Equatable {
-        let id: String
-        let role: String
-        let name: String
-    }
-
     var body: some View {
         NavigationStack {
             List {
                 Section {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(song.title)
-                            .font(.title3.weight(.semibold))
-                        if let artist = song.artist {
-                            Text(artist)
-                                .foregroundStyle(.secondary)
-                        }
-                        if let album = song.albumName {
-                            Text(album)
-                                .font(.subheadline)
-                                .foregroundStyle(.tertiary)
-                        }
+                    VStack(spacing: LumaSpacing.s) {
+                        CoverArtView(id: song.effectiveCoverArtId, size: 600)
+                            .frame(width: 200, height: 200)
+                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            .accessibilityHidden(true)
+                        Text(song.shownTitle)
+                            .font(.title2.weight(.semibold))
+                            .multilineTextAlignment(.center)
+                        Text(subtitleLine)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
                     }
-                    .padding(.vertical, 4)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, LumaSpacing.s)
+                    .listRowBackground(Color.clear)
+                    .accessibilityElement(children: .combine)
                 }
+
+                creditSections
 
                 Section {
                     if isGeneratingAI {
@@ -98,22 +98,6 @@ struct SongInfoSheet: View {
                     }
                 }
 
-                if !credits.isEmpty || isLoadingCredits {
-                    Section(String(localized: "Credits", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)) {
-                        if isLoadingCredits && credits.isEmpty {
-                            ProgressView()
-                                .accessibilityLabel(String(localized: "Loading credits", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
-                        } else {
-                            ForEach(credits) { row in
-                                LabeledContent(row.role) {
-                                    Text(row.name)
-                                        .multilineTextAlignment(.trailing)
-                                }
-                            }
-                        }
-                    }
-                }
-
                 Section(String(localized: "Audio", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)) {
                     ForEach(audioSpecRows, id: \.label) { row in
                         LabeledContent(row.label) {
@@ -126,8 +110,8 @@ struct SongInfoSheet: View {
             .navigationTitle(String(localized: "Song Info", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
             .navigationBarTitleDisplayModeInline()
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(String(localized: "Done", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)) { dismiss() }
+                ToolbarItem(placement: .cancellationAction) {
+                    LumaToolbarCloseButton { dismiss() }
                 }
             }
             .task {
@@ -137,7 +121,6 @@ struct SongInfoSheet: View {
                 }
             }
         }
-        .tint(Color.lumaAccent)
     }
 
     private var audioSpecRows: [(label: String, value: String)] {
@@ -183,79 +166,88 @@ struct SongInfoSheet: View {
         return String(format: "%d:%02d", m, s)
     }
 
-    private func loadCredits() async {
-        isLoadingCredits = true
-        defer { isLoadingCredits = false }
+    private var subtitleLine: String {
+        [song.shownArtist, song.shownAlbumName, song.year.map(String.init)].compactMap { $0 }
+            .filter { !$0.isEmpty }.joined(separator: " · ")
+    }
 
-        var rows: [CreditRow] = []
-        if let work = song.workName, !work.isEmpty {
-            rows.append(CreditRow(id: "work-display", role: String(localized: "Work", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale), name: work))
-        }
-        if let movement = song.movementLabel, !movement.isEmpty {
-            rows.append(CreditRow(id: "movement-display", role: String(localized: "Movement", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale), name: movement))
-        }
-        if let composer = song.displayComposer, !composer.isEmpty {
-            rows.append(CreditRow(id: "composer-display", role: String(localized: "Composer", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale), name: composer))
-        }
+    private func text(_ key: String) -> String {
+        String(localized: String.LocalizationValue(key), bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
+    }
 
-        if let albumId = song.albumId,
-           let album = try? await container?.libraryService.album(id: albumId),
-           let full = album.song?.first(where: { $0.id == song.id }) {
-            if let work = full.works?.first?.name, !work.isEmpty,
-               !rows.contains(where: { $0.role == String(localized: "Work", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale) }) {
-                rows.append(CreditRow(id: "work", role: String(localized: "Work", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale), name: work))
+    private func roleLabel(_ raw: String) -> String {
+        CreditRoleCatalog.roleKey(raw).map(text) ?? raw.replacingOccurrences(of: "_", with: " ").localizedCapitalized
+    }
+
+    @ViewBuilder
+    private var creditSections: some View {
+        if (song.workName?.isEmpty == false) || (song.movementLabel?.isEmpty == false) {
+            Section(text("Work")) {
+                if let work = song.workName, !work.isEmpty { LabeledContent(text("Work"), value: work) }
+                if let movement = song.movementLabel, !movement.isEmpty { LabeledContent(text("Movement"), value: movement) }
             }
-            if let movement = full.movements?.first?.displayLabel, !movement.isEmpty,
-               !rows.contains(where: { $0.role == String(localized: "Movement", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale) }) {
-                rows.append(CreditRow(id: "movement", role: String(localized: "Movement", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale), name: movement))
-            }
-            if let composer = full.displayComposer, !composer.isEmpty,
-               !rows.contains(where: { $0.role == String(localized: "Composer", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale) && $0.name == composer }) {
-                rows.append(CreditRow(id: "composer", role: String(localized: "Composer", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale), name: composer))
-            }
-            for contributor in full.contributors ?? [] {
-                let role = Self.prettyRole(contributor.role, subRole: contributor.subRole)
-                rows.append(CreditRow(
-                    id: "\(contributor.role)-\(contributor.artist.id)-\(contributor.artist.name)",
-                    role: role,
-                    name: contributor.artist.name
-                ))
-            }
-            if let artists = full.artists {
-                for artist in artists where !rows.contains(where: { $0.name == artist.name }) {
-                    rows.append(CreditRow(id: "artist-\(artist.id)", role: String(localized: "Artist", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale), name: artist.name))
+        }
+        let visible = CreditSection.allCases.filter { !credits.people(in: $0).isEmpty }
+        if visible.isEmpty {
+            Section(text("Credits")) {
+                if isLoadingCredits || isLoadingExternalCredits {
+                    ProgressView().frame(maxWidth: .infinity)
+                        .accessibilityLabel(text("Loading credits"))
+                } else {
+                    Text(text("No credits are available for this song."))
+                        .foregroundStyle(.secondary)
                 }
             }
         }
-
-        if rows.isEmpty, let artist = song.artist {
-            rows.append(CreditRow(id: "artist-fallback", role: String(localized: "Artist", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale), name: artist))
-        }
-
-        var seen = Set<String>()
-        credits = rows.filter { row in
-            let key = "\(row.role)|\(row.name)".lowercased()
-            return seen.insert(key).inserted
+        ForEach(visible, id: \.self) { section in
+            Section {
+                ForEach(credits.people(in: section)) { person in
+                    CreditPersonRow(name: person.name, roles: person.roles.map(roleLabel).joined(separator: ", "))
+                }
+                if section == visible.last, isLoadingExternalCredits {
+                    ProgressView().frame(maxWidth: .infinity)
+                        .accessibilityLabel(text("Loading credits"))
+                }
+            } header: {
+                Text(text(section.titleKey))
+            } footer: {
+                if section == visible.last, credits.sources.contains(.musicBrainz) {
+                    Text(text("Some credits are from MusicBrainz."))
+                }
+            }
         }
     }
 
-    private static func prettyRole(_ role: String, subRole: String?) -> String {
-        let base: String
-        switch role.lowercased() {
-        case "composer": base = String(localized: "Composer", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
-        case "producer": base = String(localized: "Producer", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
-        case "lyricist": base = String(localized: "Lyricist", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
-        case "mixer", "mix engineer": base = String(localized: "Mixer", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
-        case "engineer": base = String(localized: "Engineer", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
-        case "arranger": base = String(localized: "Arranger", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
-        case "featuring", "featured artist": base = String(localized: "Featured", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
-        default:
-            base = role.replacingOccurrences(of: "_", with: " ").capitalized
+    /// Server credits first (instant); MusicBrainz adds what the server lacks.
+    private func loadCredits() async {
+        isLoadingCredits = true
+        var merged = SongCredits()
+        if let albumId = song.albumId,
+           let album = try? await container?.libraryService.album(id: albumId),
+           let full = album.song?.first(where: { $0.id == song.id }) {
+            merged = MusicCreditsService.serverCredits(full.contributors ?? [], composer: full.displayComposer)
+        } else if let composer = song.displayComposer {
+            merged = MusicCreditsService.serverCredits([], composer: composer)
         }
-        if let subRole, !subRole.isEmpty {
-            return "\(base) (\(subRole))"
+        credits = merged
+        isLoadingCredits = false
+        if container?.serverState.isOnline != false {
+            isLoadingExternalCredits = true
+            if let external = await MusicCreditsService.shared.musicBrainzCredits(
+                recordingID: song.musicBrainzRecordingID, isrc: song.isrc,
+                title: song.title, artist: song.artist, album: song.albumName) {
+                for person in external.people {
+                    for role in person.roles {
+                        merged.add(name: person.name, role: role, section: person.section, source: .musicBrainz)
+                    }
+                }
+                withAnimation(.easeOut(duration: 0.2)) { credits = merged }
+            }
+            isLoadingExternalCredits = false
         }
-        return base
+        if credits.isEmpty, let artist = song.artist {
+            credits.add(name: artist, role: "performer", section: .performers, source: .server)
+        }
     }
 
     private func setAIProgress(_ value: Double, status: String) {
@@ -318,5 +310,33 @@ struct SongInfoSheet: View {
                 .joined(separator: "\n\n")
         }
         return text
+    }
+}
+
+/// Initials avatar, name and roles, like Music's credits list.
+private struct CreditPersonRow: View {
+    let name: String
+    let roles: String
+
+    private var initials: String {
+        let words = name.split(whereSeparator: { $0.isWhitespace || $0 == "\"" }).prefix(2)
+        return words.compactMap(\.first).map(String.init).joined().uppercased()
+    }
+
+    var body: some View {
+        HStack(spacing: LumaSpacing.m) {
+            Text(initials)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.white)
+                .frame(width: 36, height: 36)
+                .background(Circle().fill(Color.secondary.opacity(0.6)))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name).font(.body)
+                Text(roles).font(.subheadline).foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 2)
+        .accessibilityElement(children: .combine)
     }
 }

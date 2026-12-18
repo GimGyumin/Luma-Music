@@ -1,3 +1,10 @@
+// Luma — Music client for Subsonic/OpenSubsonic servers
+// Copyright holders: see COPYRIGHT and NOTICE in the project root.
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 import Foundation
 
 /// Owns the traces belonging to one playback request. The player is an actor, so this
@@ -5,6 +12,8 @@ import Foundation
 nonisolated struct PlaybackTelemetry {
     private var request: PerformanceTrace?
     private var prepare: PerformanceTrace?
+    /// Request → playable URL (`MediaResolver`), the first stage inside `prepare`.
+    private var resolve: PerformanceTrace?
     private var firstAudio: PerformanceTrace?
     private var session: PerformanceTrace?
     private var seek: PerformanceTrace?
@@ -17,12 +26,21 @@ nonisolated struct PlaybackTelemetry {
         session = nil
         request = center.begin(.playRequestToAudio)
         prepare = center.begin(.audioPrepare)
+        resolve = center.begin(.sourceResolve)
         firstAudio = nil
+    }
+
+    /// The source is resolved (or reused from preparation); the engine hand-off follows.
+    mutating func markSourceResolved() {
+        resolve?.finish(.success)
+        resolve = nil
     }
 
     /// URL resolution and the engine hand-off are done; the engine has not produced
     /// a sample yet, so `luma_first_audio` stays open until confirmation.
     mutating func markEngineStarted(center: DiagnosticsCenter = .shared) {
+        // A prepared native item starts without a resolve step.
+        markSourceResolved()
         prepare?.finish(.success)
         prepare = nil
         guard request != nil, firstAudio == nil else { return }
@@ -45,12 +63,14 @@ nonisolated struct PlaybackTelemetry {
     mutating func markFailed() {
         request?.finish(.failure)
         prepare?.finish(.failure)
+        resolve?.finish(.failure)
         firstAudio?.finish(.failure)
         seek?.finish(.failure)
         gapless?.finish(.failure)
         session?.finish(.failure)
         request = nil
         prepare = nil
+        resolve = nil
         firstAudio = nil
         seek = nil
         gapless = nil
@@ -66,11 +86,13 @@ nonisolated struct PlaybackTelemetry {
     mutating func cancelPending() {
         request?.finish(.cancelled)
         prepare?.finish(.cancelled)
+        resolve?.finish(.cancelled)
         firstAudio?.finish(.cancelled)
         seek?.finish(.cancelled)
         gapless?.finish(.cancelled)
         request = nil
         prepare = nil
+        resolve = nil
         firstAudio = nil
         seek = nil
         gapless = nil
@@ -104,11 +126,6 @@ nonisolated struct PlaybackTelemetry {
         trace.increment(.retries)
         reconnect = trace
         return trace
-    }
-
-    mutating func finishReconnect(_ result: DiagnosticsResult) {
-        reconnect?.finish(result)
-        reconnect = nil
     }
 
     /// A sustained buffer underrun is a session-level counter, not a new trace.

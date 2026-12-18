@@ -5,9 +5,9 @@
 
 import SwiftUI
 
-/// Uniform empty-state placeholder for list and search screens.
+/// The app's standard empty / unavailable state for lists and search, built on `ContentUnavailableView`:
+/// a symbol and title, an optional explanation, and an optional accent button.
 ///
-/// Usage examples:
 /// ```swift
 /// EmptyStateView(systemImage: "music.mic", title: "No Artists")
 /// EmptyStateView(systemImage: "wifi.slash", title: "You're Offline",
@@ -15,6 +15,7 @@ import SwiftUI
 ///                action: .init(label: "Retry") { Task { await vm.load() } })
 /// ```
 struct EmptyStateView: View {
+    /// A button shown under the description.
     struct Action {
         let label: String
         let handler: () -> Void
@@ -29,14 +30,26 @@ struct EmptyStateView: View {
         ContentUnavailableView {
             Label(title, systemImage: systemImage)
         } description: {
-            if let subtitle { Text(subtitle) }
+            descriptionText
         } actions: {
-            if let action {
-                Button(action.label, action: action.handler)
-                    .lumaAccentGlassButton()
-            }
+            actionButton
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    @ViewBuilder
+    private var descriptionText: some View {
+        if let subtitle {
+            Text(subtitle)
+        }
+    }
+
+    @ViewBuilder
+    private var actionButton: some View {
+        if let action {
+            Button(action.label, action: action.handler)
+                .lumaGlassAction(prominent: true)
+        }
     }
 }
 
@@ -45,7 +58,7 @@ struct EmptyStateView: View {
         systemImage: "magnifyingglass",
         title: "No Results",
         subtitle: "Try a different search term.",
-        action: .init(label: "Clear") {}
+        action: EmptyStateView.Action(label: "Clear", handler: {})
     )
 }
 

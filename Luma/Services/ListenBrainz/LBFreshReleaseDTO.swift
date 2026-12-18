@@ -5,44 +5,48 @@
 
 import Foundation
 
-/// Response DTO for GET /1/user/{username}/listen-count.
-/// Used by `ListenBrainzClient.validateUsername(_:)` to confirm a user exists via a real JSON API
-/// endpoint. The previous `/1/user/{name}` route was an HTML web route that returned a 308 redirect.
+/// Answer of `GET /1/user/{username}/listen-count`.
+///
+/// `ListenBrainzClient.validateUsername(_:)` decodes it only to prove that the account exists
+/// and that the server answered with JSON (the older `/1/user/{name}` route serves HTML).
 nonisolated struct LBListenCountResponse: Decodable, Sendable {
-    nonisolated struct Payload: Decodable, Sendable {
+    nonisolated struct Tally: Decodable, Sendable {
         let count: Int64
     }
-    let payload: Payload
+
+    let payload: Tally
 }
 
+/// Answer of `GET /1/user/{username}/fresh_releases`.
 nonisolated struct LBFreshReleasesResponse: Decodable, Sendable {
-    let payload: LBFreshReleasesPayload
+    nonisolated struct Listing: Decodable, Sendable {
+        let releases: [LBFreshReleaseDTO]
+    }
+
+    let payload: Listing
 }
 
-nonisolated struct LBFreshReleasesPayload: Decodable, Sendable {
-    let releases: [LBFreshReleaseDTO]
-}
-
-/// Internal DTO for a single release from the ListenBrainz fresh_releases endpoint.
-/// Date parsing is intentionally deferred to the mapping layer (ListenBrainzRecommendationProvider)
-/// so a malformed release_date string on one entry does not fail the entire response.
+/// One entry of the fresh releases listing.
+///
+/// The release date stays a raw string here; `ListenBrainzRecommendationProvider` parses it,
+/// so one badly formatted date cannot make the whole listing fail to decode.
 nonisolated struct LBFreshReleaseDTO: Decodable, Sendable {
     let artistCreditName: String
     let releaseName: String
-    /// Raw "YYYY-MM-DD" string. `nil` when absent in the response.
+    /// Date as sent by the server ("YYYY-MM-DD"), or `nil` when missing.
     let releaseDate: String?
     let releaseGroupMbid: String?
-    /// Cover Art Archive image ID (64-bit; can exceed Int32 range).
+    /// Cover Art Archive image identifier. Stored as 64-bit because values exceed the Int32 range.
     let caaId: Int64?
-    /// The release MBID that hosts the CAA image referenced by `caaId`.
+    /// MBID of the release that holds the Cover Art Archive image named by `caaId`.
     let caaReleaseMbid: String?
 
     enum CodingKeys: String, CodingKey {
         case artistCreditName = "artist_credit_name"
-        case releaseName      = "release_name"
-        case releaseDate      = "release_date"
+        case releaseName = "release_name"
+        case releaseDate = "release_date"
         case releaseGroupMbid = "release_group_mbid"
-        case caaId            = "caa_id"
-        case caaReleaseMbid   = "caa_release_mbid"
+        case caaId = "caa_id"
+        case caaReleaseMbid = "caa_release_mbid"
     }
 }

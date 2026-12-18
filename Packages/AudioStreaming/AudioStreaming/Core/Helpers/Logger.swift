@@ -13,8 +13,11 @@ extension Logger {
     public static let networking = Logger(subsystem: loggingSubsystem, category: "audio.networking")
     public static let generic = Logger(subsystem: loggingSubsystem, category: "audio.streaming.generic")
 
-    /// Defines is the the logger displays any logs
-    static var isEnabled = true
+    private static let loggingEnabled = Atomic(true)
+    static var isEnabled: Bool {
+        get { loggingEnabled.value }
+        set { loggingEnabled.write { $0 = newValue } }
+    }
 
     enum Category: CaseIterable {
         case audioRendering

@@ -3,7 +3,6 @@
 // Licensed under the Mozilla Public License 2.0.
 // See LICENSE file in the project root for full license information.
 
-#if os(iOS)
 import SwiftUI
 import UIKit
 
@@ -31,6 +30,10 @@ struct SearchTabReselectObserver: UIViewControllerRepresentable {
         Coordinator()
     }
 
+    static func dismantleUIViewController(_ controller: UIViewController, coordinator: Coordinator) {
+        coordinator.detach()
+    }
+
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var isSearchSelected = false
         private var beganOnSelectedSearch = false
@@ -38,6 +41,7 @@ struct SearchTabReselectObserver: UIViewControllerRepresentable {
         private weak var tabBar: UITabBar?
         private weak var tabController: UITabBarController?
         private var tapRecognizer: UITapGestureRecognizer?
+        private var isDismantled = false
 
         override init() {
             super.init()
@@ -45,7 +49,7 @@ struct SearchTabReselectObserver: UIViewControllerRepresentable {
 
         func attachIfNeeded(from host: UIViewController) {
             Task { @MainActor [weak self, weak host] in
-                guard let self, let host else { return }
+                guard let self, !self.isDismantled, let host else { return }
                 guard let tab = Self.findTabBarController(from: host) else { return }
                 let bar = tab.tabBar
                 guard self.tabBar !== bar else { return }
@@ -63,6 +67,14 @@ struct SearchTabReselectObserver: UIViewControllerRepresentable {
                 self.tabBar = bar
                 self.tapRecognizer = recognizer
             }
+        }
+
+        func detach() {
+            isDismantled = true
+            if let tapRecognizer { tabBar?.removeGestureRecognizer(tapRecognizer) }
+            tapRecognizer = nil
+            tabController = nil
+            tabBar = nil
         }
 
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
@@ -149,4 +161,3 @@ struct SearchTabReselectObserver: UIViewControllerRepresentable {
         }
     }
 }
-#endif

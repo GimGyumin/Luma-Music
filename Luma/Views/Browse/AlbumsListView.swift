@@ -12,63 +12,58 @@ struct AlbumsListView: View {
     @Namespace private var albumNamespace
     @Environment(\.appContainer) private var container
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @State private var viewModel: AlbumListViewModel?
-    @State private var searchText = ""
+    @State private var listModel: LibraryPageModel<[AlbumID3]>?
+    @State private var searchQuery = ""
     @State private var albumFilter: AlbumLibraryFilter
     @AppStorage("luma.albumSort") private var albumSort: AlbumSort = .name
     @AppStorage("luma.albumLayout") private var albumLayout: AlbumLayout = .grid
-    @Query private var favorites: [FavoriteRecord]
-    @Query private var downloadedAlbums: [DownloadedAlbum]
-    @Query private var downloadedTracks: [DownloadedTrack]
+    /// Album IDs for the Favorites / Downloads filters, read by `AlbumFilterSourceReader` only
+    /// while one of those filters is active. Unscoped `@Query`s here used to load every
+    /// favorite and downloaded track of every server and re-render the list on each save.
+    @State private var filterSourceIds: Set<String> = []
+    /// Memo for `displayedAlbums`. The default filter classifies every album with
+    /// regular expressions and the name sort is locale-aware; both ran again on
+    /// every body pass, including each `@Query` save during downloads and every
+    /// grid width change. Not observed: it is only a cache of a pure function.
+    @State private var displayMemo = AlbumDisplayMemo()
 
     init(initialFilter: AlbumLibraryFilter = .albums) {
         _albumFilter = State(initialValue: initialFilter)
     }
 
     private var libraryGridInset: CGFloat {
-        #if os(macOS)
-        MacDesign.Metrics.libraryGridInset
-        #else
         24
-        #endif
     }
 
     private var libraryGridRowGap: CGFloat {
-        #if os(macOS)
-        MacDesign.Metrics.albumGridRowGap
-        #else
         24
-        #endif
     }
 
     private var usesAlbumGrid: Bool {
-        #if os(macOS)
-        true
-        #else
-        horizontalSizeClass == .regular || albumLayout == .grid
-        #endif
+        albumLayout == .grid
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            #if os(macOS)
-            macHeader
-            #endif
+            if albumFilter == .favorites || albumFilter == .downloads,
+               let serverId = container?.serverState.activeServer?.id {
+                AlbumFilterSourceReader(filter: albumFilter, serverId: serverId, ids: $filterSourceIds)
+                    .id("\(albumFilter.rawValue):\(serverId)")
+            }
 
             Group {
-                if let vm = viewModel {
-                    content(vm)
+                if let model = listModel {
+                    content(model)
                         .transition(.opacity)
                 } else {
                     LoadingStateView()
                 }
             }
-            .lumaContentReveal(isReady: viewModel.map { !($0.isLoading && $0.albums.isEmpty) } ?? false)
-            #if os(iOS)
+            .lumaContentReveal(isReady: listModel.map { !($0.isLoading && $0.content.isEmpty) } ?? false)
             .navigationTitle(String(localized: "Albums", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
             .navigationBarTitleDisplayModeLarge()
             .lumaLibrarySearch(
-                text: $searchText,
+                text: $searchQuery,
                 prompt: String(localized: "Search Albums", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
             )
             .toolbar {
@@ -80,224 +75,169 @@ struct AlbumsListView: View {
                         }
                         Divider()
                         Picker("Sort By", selection: $albumSort) {
-                            ForEach(AlbumSort.allCases, id: \.self) { option in
-                                Label(option.label, systemImage: option.systemImage).tag(option)
+                            ForEach(AlbumSort.allCases, id: \.self) { sortChoice in
+                                Label(sortChoice.label, systemImage: sortChoice.systemImage).tag(sortChoice)
                             }
                         }
                     } label: {
                         Image(systemName: usesAlbumGrid ? "square.grid.2x2" : "list.bullet")
-                            .renderingMode(.original)
-                            .foregroundStyle(.primary)
                     }
-                    .tint(.primary)
-                    .foregroundStyle(.primary)
                     .accessibilityLabel("Album view and sorting")
                 }
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
                         Picker("Albums", selection: $albumFilter) {
-                            ForEach(AlbumLibraryFilter.allCases, id: \.self) { filter in
-                                Label(filter.label, systemImage: filter.systemImage).tag(filter)
+                            ForEach(AlbumLibraryFilter.allCases, id: \.self) { filterChoice in
+                                Label(filterChoice.label, systemImage: filterChoice.systemImage).tag(filterChoice)
                             }
                         }
                     } label: {
                         Image(systemName: "ellipsis")
-                            .renderingMode(.original)
-                            .foregroundStyle(.primary)
                     }
-                    .tint(.primary)
-                    .foregroundStyle(.primary)
                     .accessibilityLabel("Filter albums")
                 }
             }
-            #endif
         }
         .lumaContentWidth()
-        .tint(.primary)
-        .task(id: container?.serverState.isOnline) {
-            Logger.boot.notice("🟢 AlbumsListView task fired — activeServer=\(String(describing: container?.serverState.activeServer?.baseURL), privacy: .public) isOnline=\(String(describing: container?.serverState.isOnline), privacy: .public)")
-            guard let svc = container?.libraryService else {
-                Logger.boot.error("🔴 AlbumsListView: container?.libraryService is nil — skipping")
-                return
-            }
-            if viewModel == nil { viewModel = AlbumListViewModel(libraryService: svc) }
-            guard container?.serverState.isOnline == true else {
-                Logger.boot.notice("🟡 AlbumsListView: isOnline=false — skipping load")
-                return
-            }
-            let renderTrace = DiagnosticsCenter.shared.begin(.libraryRender)
-            await viewModel?.load()
-            renderTrace.finish(Task.isCancelled ? .cancelled : viewModel?.error == nil ? .success : .failure)
-            // Detect changed album covers since last launch when the Albums page is opened.
-            container?.albumCoverPreloadService.reconcileChangedCovers()
-        }
+        .task(id: container?.serverState.isOnline) { await prepareAndLoad() }
     }
 
-    #if os(macOS)
-    private var macHeader: some View {
-        let albums = viewModel.map { displayedAlbums($0.albums) } ?? []
-        return MacLibraryHeader(
-            title: String(localized: "Albums", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
-            searchText: $searchText,
-            searchPrompt: String(localized: "Search Albums", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
-        ) {
-            MacLibraryHeaderButton(
-                systemImage: "play.fill",
-                help: String(localized: "Play", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
-                action: { playFirstAlbum(in: albums) }
-            )
-            .disabled(albums.isEmpty)
-
-            MacLibraryHeaderButton(
-                systemImage: "shuffle",
-                help: String(localized: "Shuffle", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
-                action: { shuffleLibrary() }
-            )
-            .disabled(albums.isEmpty)
-
-            Menu {
-                Picker("Sort By", selection: $albumSort) {
-                    ForEach(AlbumSort.allCases, id: \.self) { option in
-                        Label(option.label, systemImage: option.systemImage).tag(option)
-                    }
-                }
-            } label: {
-                Image(systemName: "arrow.up.arrow.down")
-                    .font(.system(size: 13, weight: .medium))
-                    .frame(width: 28, height: 28)
-            }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .accessibilityLabel(Text("Sort albums"))
-
-            Menu {
-                Picker("Albums", selection: $albumFilter) {
-                    ForEach(AlbumLibraryFilter.allCases, id: \.self) { filter in
-                        Label(filter.label, systemImage: filter.systemImage).tag(filter)
-                    }
-                }
-            } label: {
-                Image(systemName: "line.3.horizontal.decrease")
-                    .font(.system(size: 13, weight: .medium))
-                    .frame(width: 28, height: 28)
-            }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .accessibilityLabel(Text("Filter albums"))
+    /// Creates the list model once, then loads while the server is reachable. Each
+    /// load is traced; afterwards the page checks for album covers that changed
+    /// since the last launch.
+    private func prepareAndLoad() async {
+        Logger.boot.notice("🟢 AlbumsListView task fired — activeServer=\(String(describing: container?.serverState.activeServer?.baseURL), privacy: .private) isOnline=\(String(describing: container?.serverState.isOnline), privacy: .public)")
+        guard let library = container?.libraryService else {
+            Logger.boot.error("🔴 AlbumsListView: container?.libraryService is nil — skipping")
+            return
         }
+        let model = listModel ?? LibraryPageModel.albums(from: library)
+        if listModel == nil { listModel = model }
+        let reachable = container?.serverState.isOnline == true
+        if !reachable {
+            Logger.boot.notice("🟡 AlbumsListView: isOnline=false — skipping load")
+            return
+        }
+        let renderTrace = DiagnosticsCenter.shared.begin(.libraryRender)
+        await model.load()
+        let outcome: DiagnosticsResult = Task.isCancelled ? .cancelled : (model.error == nil ? .success : .failure)
+        renderTrace.finish(outcome)
+        container?.albumCoverPreloadService.reconcileChangedCovers()
     }
-    #endif
 
     @ViewBuilder
-    private func content(_ vm: AlbumListViewModel) -> some View {
-        if vm.isLoading && vm.albums.isEmpty {
+    private func content(_ model: LibraryPageModel<[AlbumID3]>) -> some View {
+        if !model.content.isEmpty {
+            populatedLibrary(model)
+        } else if model.isLoading {
             LoadingStateView()
-        } else if container?.serverState.isOnline == false && vm.albums.isEmpty {
-            if let serverId = container?.serverState.activeServer?.id {
-                OfflineAlbumsContent(serverId: serverId)
-            } else {
-                EmptyStateView(
-                    systemImage: "wifi.slash",
-                    title: "You're Offline",
-                    subtitle: "Connect to your server to browse albums."
-                )
-            }
-        } else if let error = vm.error, vm.albums.isEmpty {
-            EmptyStateView(
-                systemImage: "exclamationmark.triangle",
-                title: "Unable to Load Albums",
-                subtitle: error.displayMessage,
-                action: .init(label: "Retry") { Task { await vm.load() } }
-            )
-        } else if vm.albums.isEmpty {
+        } else if container?.serverState.isOnline == false {
+            offlineLibrary
+        } else if let loadError = model.error {
+            LoadFailureView(
+                title: String(localized: "Unable to Load Albums", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
+                error: loadError) { await model.load() }
+        } else {
             EmptyStateView(
                 systemImage: "square.stack",
                 title: "No Albums",
                 subtitle: "Your library appears to be empty."
             )
-        } else if usesAlbumGrid {
-            albumsGrid(vm)
-                .transition(.opacity)
-        } else {
-            albumsList(vm)
-                .transition(.opacity)
         }
     }
 
     @ViewBuilder
-    private func albumsGrid(_ vm: AlbumListViewModel) -> some View {
-        GeometryReader { geo in
-            #if os(macOS)
-            let columns = MacDesign.Grid.columns(for: geo.size.width)
-            #else
-            let count = Self.gridColumnCount(for: geo.size.width)
-            let columns = Array(repeating: GridItem(.flexible(), spacing: 16), count: count)
-            #endif
-            let albums = displayedAlbums(vm.albums)
-            ScrollView {
-                VStack(spacing: LumaSpacing.m) {
-                    #if !os(macOS)
-                    playShuffleHeader(albums: albums)
-                    #endif
-                    if albums.isEmpty {
-                        emptyFilteredAlbums
-                            .padding(.top, LumaSpacing.xl)
-                    } else {
-                        LazyVGrid(columns: columns, spacing: libraryGridRowGap) {
-                            ForEach(albums) { album in
-                                AlbumNavigationLink(album: album, namespace: albumNamespace) { sourceID, namespace in
-                                    AlbumGridCell(album: album, zoomSourceId: sourceID, zoomNamespace: namespace)
-                                }
-                                .buttonStyle(.plain)
+    private func populatedLibrary(_ model: LibraryPageModel<[AlbumID3]>) -> some View {
+        if usesAlbumGrid {
+            albumsGrid(model)
+                .transition(.opacity)
+        } else {
+            albumsList(model)
+                .transition(.opacity)
+        }
+    }
+
+    /// Without a connection the downloads stand in; with no server at all there is
+    /// nothing to fall back to.
+    @ViewBuilder
+    private var offlineLibrary: some View {
+        if let activeServerID = container?.serverState.activeServer?.id {
+            OfflineDownloadedAlbumsList(server: activeServerID)
+        } else {
+            LoadFailureView(
+                title: String(localized: "No Internet Connection", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
+                message: String(localized: "Connect to your server to browse albums.", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
+        }
+    }
+
+    /// Adaptive columns fill the column at any window width (Stage Manager,
+    /// Split View, rotation) instead of width breakpoints read from a
+    /// GeometryReader. Regular width keeps larger covers.
+    private var albumGridColumns: [GridItem] {
+        [GridItem(.adaptive(minimum: horizontalSizeClass == .regular ? 200 : 150), spacing: 16)]
+    }
+
+    @ViewBuilder
+    private func albumsGrid(_ model: LibraryPageModel<[AlbumID3]>) -> some View {
+        let shown = displayedAlbums(model.content)
+        ScrollView {
+            VStack(spacing: LumaSpacing.m) {
+                playShuffleHeader(for: shown)
+                if shown.isEmpty {
+                    emptyFilteredAlbums
+                        .padding(.top, LumaSpacing.xl)
+                } else {
+                    LazyVGrid(columns: albumGridColumns, spacing: libraryGridRowGap) {
+                        ForEach(shown) { album in
+                            AlbumNavigationLink(album: album, namespace: albumNamespace) { sourceID, namespace in
+                                AlbumGridCell(album: album, zoomSourceId: sourceID, zoomNamespace: namespace)
                             }
+                            .buttonStyle(.plain)
                         }
                     }
                 }
-                .padding(.horizontal, libraryGridInset)
-                .padding(.top, LumaSpacing.s)
             }
-            .refreshable { await vm.load() }
-            .miniPlayerBottomMargin()
-            .lumaSoftTopScrollEdge()
+            .padding(.horizontal, libraryGridInset)
+            .padding(.top, LumaSpacing.s)
         }
+        .refreshable { await model.load() }
+        .miniPlayerBottomMargin()
+        .lumaSoftTopScrollEdge()
     }
 
     @ViewBuilder
-    private func albumsList(_ vm: AlbumListViewModel) -> some View {
-        let albums = displayedAlbums(vm.albums)
-        ScrollViewReader { proxy in
+    private func albumsList(_ model: LibraryPageModel<[AlbumID3]>) -> some View {
+        let shown = displayedAlbums(model.content)
+        ScrollViewReader { scroller in
             List {
                 Section {
-                    playShuffleHeader(albums: albums)
+                    playShuffleHeader(for: shown)
                 }
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
 
-                if albums.isEmpty {
+                if shown.isEmpty {
                     emptyFilteredAlbums
                         .listRowSeparator(.hidden)
                 }
 
                 if albumSort == .name {
-                    ForEach(indexedAlbums(albums)) { section in
+                    ForEach(indexedAlbums(shown)) { section in
                         Section { albumRows(section.albums) }
                             .lumaSectionIndexLabel(section.letter)
                     }
                 } else {
-                    albumRows(albums)
+                    albumRows(shown)
                 }
             }
             .listStyle(.plain)
-            .refreshable { await vm.load() }
+            .refreshable { await model.load() }
             .miniPlayerBottomMargin()
             .lumaSoftTopScrollEdge()
-            .lumaListIndex(letters: albums.availableAlphabetLetters(keyPath: \.name),
-                isVisible: albums.count >= 20 && albumSort == .name) { letter in
-                if let id = firstAlphabetItemID(forLetter: letter, in: albums, keyPath: \.name) {
-                    proxy.scrollTo(id, anchor: .top)
-                }
+            .lumaListIndex(letters: shown.availableAlphabetLetters(keyPath: \.localizedName),
+                isVisible: shown.count >= 20 && albumSort == .name) { letter in
+                guard let targetID = firstAlphabetItemID(forLetter: letter, in: shown, keyPath: \.localizedName) else { return }
+                scroller.scrollTo(targetID, anchor: .top)
             }
         }
     }
@@ -311,7 +251,7 @@ struct AlbumsListView: View {
     private func indexedAlbums(_ albums: [AlbumID3]) -> [AlbumIndexSection] {
         // Preserve the selected locale's existing sort order, including non-Latin names.
         albums.reduce(into: []) { sections, album in
-            let letter = alphabetFirstLetter(of: album.name)
+            let letter = alphabetFirstLetter(of: album.localizedName)
             if sections.last?.letter == letter {
                 sections[sections.count - 1].albums.append(album)
             } else {
@@ -320,10 +260,10 @@ struct AlbumsListView: View {
         }
     }
 
-    private func albumRows(_ albums: [AlbumID3]) -> some View {
-        ForEach(albums) { album in
+    private func albumRows(_ rows: [AlbumID3]) -> some View {
+        ForEach(rows) { album in
             AlbumNavigationLink(album: album, namespace: albumNamespace) { sourceID, namespace in
-                AlbumRow(albumId: album.id, name: album.name, artist: album.artist,
+                AlbumRow(albumId: album.id, name: album.shownName, artist: album.shownArtist,
                     year: album.year, coverArtId: album.coverArt, zoomSourceId: sourceID, zoomNamespace: namespace)
             }
             .id(album.id)
@@ -331,33 +271,34 @@ struct AlbumsListView: View {
     }
 
     private func displayedAlbums(_ albums: [AlbumID3]) -> [AlbumID3] {
-        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         let sourceIds: Set<String>? = {
-            guard let serverId = container?.serverState.activeServer?.id else { return nil }
+            guard container?.serverState.activeServer?.id != nil else { return nil }
             switch albumFilter {
-            case .albums, .compilations, .all:
-                return nil
-            case .favorites:
-                return FavoriteRecord.itemIDSet(from: favorites, itemType: .album, serverId: serverId)
-            case .downloads:
-                let recordIds = downloadedAlbums.lazy.filter { $0.serverId == serverId }.map(\.albumId)
-                let trackIds = downloadedTracks.lazy.filter { $0.serverId == serverId }.compactMap(\.albumId)
-                return Set(recordIds).union(trackIds)
+            case .albums, .compilations, .all: return nil
+            case .favorites, .downloads: return filterSourceIds
             }
         }()
+        let key = AlbumDisplayMemo.Key(revision: listModel?.revision ?? 0, count: albums.count,
+                                       filter: albumFilter, sort: albumSort, query: query, sourceIds: sourceIds)
+        if let cached = displayMemo.value(for: key) { return cached }
         let scoped = sourceIds.map { ids in albums.filter { ids.contains($0.id) } } ?? albums
         let categorized = scoped.filter(albumFilter.includes)
         let filtered = query.isEmpty ? categorized : categorized.filter {
             $0.name.localizedCaseInsensitiveContains(query)
                 || ($0.artist?.localizedCaseInsensitiveContains(query) == true)
+                || LocalizedTitleIndex.matches(query, album: $0.id, $0.name)
+                || LocalizedTitleIndex.matches(query, artist: $0.artist)
         }
-        return albumSort.sorted(filtered)
+        let result = albumSort.sorted(filtered)
+        displayMemo.store(result, for: key)
+        return result
     }
 
     @ViewBuilder
     private var emptyFilteredAlbums: some View {
-        if !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            ContentUnavailableView.search(text: searchText)
+        if !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            ContentUnavailableView.search(text: searchQuery)
         } else if albumFilter == .compilations {
             ContentUnavailableView {
                 Label("Compilations", systemImage: "square.stack.3d.up")
@@ -370,11 +311,11 @@ struct AlbumsListView: View {
     }
 
     @ViewBuilder
-    private func playShuffleHeader(albums: [AlbumID3]) -> some View {
-        if !albums.isEmpty {
+    private func playShuffleHeader(for shown: [AlbumID3]) -> some View {
+        if let leadAlbum = shown.first {
             HStack(spacing: LumaSpacing.m) {
                 libraryAction(title: "Play", systemImage: "play.fill") {
-                    playFirstAlbum(in: albums)
+                    play(leadAlbum)
                 }
                 libraryAction(title: "Shuffle", systemImage: "shuffle") {
                     shuffleLibrary()
@@ -383,80 +324,154 @@ struct AlbumsListView: View {
         }
     }
 
-    private func libraryAction(title: LocalizedStringKey, systemImage: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+    private func libraryAction(
+        title: LocalizedStringKey,
+        systemImage: String,
+        prominent: Bool = false,
+        perform tapHandler: @escaping () -> Void
+    ) -> some View {
+        Button(action: tapHandler) {
             Label(title, systemImage: systemImage)
                 .font(.headline)
-                .foregroundStyle(.primary)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 12)
-                .lumaGlassCapsule()
         }
-        .buttonStyle(.plain)
+        .lumaGlassAction(prominent: prominent)
     }
 
-    private func playFirstAlbum(in albums: [AlbumID3]) {
-        guard let first = albums.first else { return }
+    /// Starts the first album in the current order from its opening track.
+    private func play(_ album: AlbumID3) {
+        let services = container
         Task {
-            guard let detail = try? await container?.libraryService.album(id: first.id),
-                  let songs = detail.song, !songs.isEmpty else { return }
-            try? await container?.playerService.play(tracks: songs.map { DisplayableSong(from: $0) }, startIndex: 0)
+            guard let services,
+                  let detail = try? await services.libraryService.album(id: album.id),
+                  let albumTracks = detail.song, !albumTracks.isEmpty else { return }
+            let queue = albumTracks.map { DisplayableSong(from: $0) }
+            try? await services.playerService.play(tracks: queue, startIndex: 0)
         }
     }
 
+    /// Plays 100 random library tracks and turns shuffle on if it is off.
     private func shuffleLibrary() {
+        let services = container
         Task {
-            guard let songs = try? await container?.libraryService.randomSongs(size: 100), !songs.isEmpty else { return }
-            try? await container?.playerService.play(tracks: songs.map { DisplayableSong(from: $0) }, startIndex: 0)
-            if container?.playerState.isShuffled != true {
-                await container?.playerService.toggleShuffle()
-            }
-        }
-    }
-
-    private static func gridColumnCount(for width: CGFloat) -> Int {
-        switch width {
-        case ..<600:  return 2
-        case ..<900:  return 3
-        case ..<1200: return 4
-        case ..<1600: return 5
-        default:      return 6
+            guard let services,
+                  let randomPick = try? await services.libraryService.randomSongs(size: 100),
+                  !randomPick.isEmpty else { return }
+            let queue = randomPick.map { DisplayableSong(from: $0) }
+            try? await services.playerService.play(tracks: queue, startIndex: 0)
+            guard !services.playerState.isShuffled else { return }
+            await services.playerService.toggleShuffle()
         }
     }
 }
 
+/// Server-scoped source IDs for the album list's Favorites / Downloads filters. Mounted only
+/// while such a filter is active, so the default list observes no SwiftData query at all.
+private struct AlbumFilterSourceReader: View {
+    let filter: AlbumLibraryFilter
+    let serverId: UUID
+    @Binding var ids: Set<String>
+
+    var body: some View {
+        switch filter {
+        case .favorites: AlbumFavoriteIDsReader(serverId: serverId, ids: $ids)
+        case .downloads: AlbumDownloadIDsReader(serverId: serverId, ids: $ids)
+        case .albums, .compilations, .all: EmptyView()
+        }
+    }
+}
+
+private struct AlbumFavoriteIDsReader: View {
+    @Binding var ids: Set<String>
+    @Query private var favorites: [FavoriteRecord]
+
+    init(serverId: UUID, ids: Binding<Set<String>>) {
+        _ids = ids
+        let albumKind = FavoriteType.album.rawValue
+        _favorites = Query(filter: #Predicate<FavoriteRecord> { record in
+            record.serverId == serverId && record.itemType == albumKind
+        })
+    }
+
+    var body: some View {
+        Color.clear.frame(width: 0, height: 0).accessibilityHidden(true)
+            .onChange(of: Set(favorites.map(\.itemId)), initial: true) { _, value in ids = value }
+    }
+}
+
+private struct AlbumDownloadIDsReader: View {
+    @Binding var ids: Set<String>
+    @Query private var downloadedAlbums: [DownloadedAlbum]
+    @Query private var downloadedTracks: [DownloadedTrack]
+
+    init(serverId: UUID, ids: Binding<Set<String>>) {
+        _ids = ids
+        _downloadedAlbums = Query(filter: #Predicate<DownloadedAlbum> { record in record.serverId == serverId })
+        _downloadedTracks = Query(filter: #Predicate<DownloadedTrack> { track in track.serverId == serverId })
+    }
+
+    var body: some View {
+        Color.clear.frame(width: 0, height: 0).accessibilityHidden(true)
+            .onChange(of: Set(downloadedAlbums.map(\.albumId)).union(downloadedTracks.compactMap(\.albumId)),
+                      initial: true) { _, value in ids = value }
+    }
+}
+
+/// One-entry memo for the album list's filtered and sorted view.
+final class AlbumDisplayMemo {
+    struct Key: Equatable {
+        let revision: UInt64
+        let count: Int
+        let filter: AlbumLibraryFilter
+        let sort: AlbumSort
+        let query: String
+        let sourceIds: Set<String>?
+    }
+    private var storedKey: Key?
+    private var storedAlbums: [AlbumID3] = []
+
+    /// The remembered result, only when it was computed for exactly this key.
+    func value(for key: Key) -> [AlbumID3]? {
+        guard storedKey == key else { return nil }
+        return storedAlbums
+    }
+
+    func store(_ value: [AlbumID3], for key: Key) {
+        storedAlbums = value
+        storedKey = key
+    }
+}
+
 enum AlbumLibraryFilter: String, CaseIterable {
-    case albums
-    case compilations
-    case all
-    case favorites
-    case downloads
+    // Declaration order is the order of the filter menu.
+    case albums, compilations, all, favorites, downloads
 
     func includes(_ album: AlbumID3) -> Bool {
+        let isCompilation = { ArtistAlbumCategorizer.classify(album) == .compilations }
         switch self {
-        case .albums: return ArtistAlbumCategorizer.classify(album) != .compilations
-        case .compilations: return ArtistAlbumCategorizer.classify(album) == .compilations
+        case .albums: return !isCompilation()
+        case .compilations: return isCompilation()
         case .all, .favorites, .downloads: return true
         }
     }
 
     var label: String {
         switch self {
-        case .albums: return "Albums"
-        case .compilations: return "Compilations"
-        case .all: return "All Albums"
-        case .favorites: return "Favorites"
-        case .downloads: return "Downloaded"
+        case .albums: "Albums"
+        case .compilations: "Compilations"
+        case .all: "All Albums"
+        case .favorites: "Favorites"
+        case .downloads: "Downloaded"
         }
     }
 
     var systemImage: String {
         switch self {
-        case .albums: return "square.stack"
-        case .compilations: return "square.stack.3d.up"
-        case .all: return "square.stack"
-        case .favorites: return "star"
-        case .downloads: return "arrow.down.circle"
+        case .albums, .all: "square.stack"
+        case .compilations: "square.stack.3d.up"
+        case .favorites: "star"
+        case .downloads: "arrow.down.circle"
         }
     }
 }
@@ -468,43 +483,43 @@ private enum AlbumLayout: String {
 
 // MARK: - Offline Albums
 
-private struct OfflineAlbumsContent: View {
+/// The albums saved for one server, shown when the library can't be reached.
+private struct OfflineDownloadedAlbumsList: View {
     let serverId: UUID
-    @Query private var albums: [DownloadedAlbum]
-    @Query private var tracks: [DownloadedTrack]
+    @Query private var savedAlbumRecords: [DownloadedAlbum]
+    @Query private var savedTrackRecords: [DownloadedTrack]
 
-    init(serverId: UUID) {
-        self.serverId = serverId
-        let sid = serverId
-        _albums = Query(
-            filter: #Predicate<DownloadedAlbum> { album in album.serverId == sid },
+    init(server: UUID) {
+        serverId = server
+        _savedAlbumRecords = Query(
+            filter: #Predicate<DownloadedAlbum> { record in record.serverId == server },
             sort: [SortDescriptor(\DownloadedAlbum.name)]
         )
-        _tracks = Query(filter: #Predicate<DownloadedTrack> { track in track.serverId == sid })
+        _savedTrackRecords = Query(filter: #Predicate<DownloadedTrack> { record in record.serverId == server })
     }
 
-    private var displayAlbums: [DownloadedAlbumDisplay] {
-        DownloadedAlbumMerger.merge(records: albums, tracks: tracks)
+    /// Album records and loose tracks merged into one entry per album.
+    private var mergedAlbums: [DownloadedAlbumDisplay] {
+        DownloadedAlbumMerger.merge(records: savedAlbumRecords, tracks: savedTrackRecords)
     }
 
     var body: some View {
-        if displayAlbums.isEmpty {
-            EmptyStateView(
-                systemImage: "wifi.slash",
-                title: "You're Offline",
-                subtitle: "No downloaded albums available. Download albums while online to listen offline."
-            )
+        let entries = mergedAlbums
+        if entries.isEmpty {
+            LoadFailureView(
+                title: String(localized: "No Internet Connection", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
+                message: String(localized: "No downloaded albums available. Download albums while online to listen offline.", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
         } else {
             List {
                 Section("Downloaded Albums") {
-                    ForEach(displayAlbums) { display in
-                        NavigationLink(value: HomeDestination.downloadedAlbum(display)) {
+                    ForEach(entries) { entry in
+                        NavigationLink(value: HomeDestination.downloadedAlbum(entry)) {
                             AlbumRow(
-                                albumId: display.albumId,
-                                name: display.name,
-                                artist: display.artist,
+                                albumId: entry.albumId,
+                                name: entry.name,
+                                artist: entry.artist.map(LocalizedTitles.shared.artist),
                                 year: nil,
-                                coverArtId: display.coverArtId
+                                coverArtId: entry.coverArtId
                             )
                         }
                     }

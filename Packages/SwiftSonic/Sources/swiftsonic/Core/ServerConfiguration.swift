@@ -38,6 +38,16 @@ public enum AuthMethod: Sendable {
     /// Requires a token issued for the Subsonic audience. Jellyfin Quick Connect
     /// tokens must only be used with Jellyfin endpoints, never with this method.
     case navidromeJWT(username: String, token: String)
+
+    /// Salted-token authentication with the token computed elsewhere, so the client that
+    /// sends requests never holds the password. The token still grants API access.
+    case saltedToken(username: String, token: String, salt: String)
+
+    /// A ``saltedToken(username:token:salt:)`` for `password`, with a fresh random salt.
+    public static func saltedToken(username: String, password: String) -> AuthMethod {
+        let salt = randomSalt()
+        return .saltedToken(username: username, token: subsonicToken(password: password, salt: salt), salt: salt)
+    }
 }
 
 // MARK: - AuthMethod safe string representations
@@ -56,6 +66,8 @@ extension AuthMethod: CustomStringConvertible, CustomDebugStringConvertible {
             return "apiKey(\"***\")"
         case .navidromeJWT(let username, _):
             return "navidromeJWT(username: \"\(username)\", token: \"***\")"
+        case .saltedToken(let username, _, _):
+            return "saltedToken(username: \"\(username)\", token: \"***\")"
         }
     }
 

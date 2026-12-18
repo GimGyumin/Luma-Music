@@ -12,8 +12,8 @@ nonisolated enum ReplayGainMode: String, CaseIterable, Sendable, Codable {
     case album
 }
 
-/// Snapshot of ReplayGain settings that can be passed across actor boundaries.
-/// Captured from ReplayGainSettings on the MainActor before crossing into another actor.
+/// An immutable copy of the ReplayGain preferences. Taken on the main actor from
+/// `ReplayGainSettings` so the values can travel into the player's actor.
 nonisolated struct ReplayGainConfig: Sendable, Equatable {
     let enabled: Bool
     let mode: ReplayGainMode
@@ -21,77 +21,56 @@ nonisolated struct ReplayGainConfig: Sendable, Equatable {
     let preventClipping: Bool
 }
 
-/// User-configurable ReplayGain preferences persisted in UserDefaults.
-/// @Observable so SettingsView updates live when the user changes settings.
-/// Injected into AppContainer; services capture a ReplayGainConfig snapshot via MainActor.run.
+/// The user's ReplayGain preferences, stored in UserDefaults.
+/// Observable so Settings reflects edits immediately; AppContainer owns the instance, and services
+/// read a `ReplayGainConfig` copy through `MainActor.run`.
 @Observable
 @MainActor
 final class ReplayGainSettings {
     // MARK: - Storage (observation ignored)
 
-    @ObservationIgnored private var _enabled: Bool
-    @ObservationIgnored private var _mode: ReplayGainMode
-    @ObservationIgnored private var _preAmp: Double
-    @ObservationIgnored private var _preventClipping: Bool
+    @ObservationIgnored private var storedEnabled: Bool
+    @ObservationIgnored private var storedMode: ReplayGainMode
+    @ObservationIgnored private var storedPreAmp: Double
+    @ObservationIgnored private var storedPreventClipping: Bool
 
     // MARK: - Visible properties (manual observation hooks)
 
     var enabled: Bool {
-        get {
-            access(keyPath: \.enabled)
-            return _enabled
-        }
+        get { access(keyPath: \.enabled); return storedEnabled }
         set {
-            withMutation(keyPath: \.enabled) {
-                _enabled = newValue
-            }
+            withMutation(keyPath: \.enabled) { storedEnabled = newValue }
             UserDefaults.standard.set(newValue, forKey: Self.enabledKey)
         }
     }
 
     var mode: ReplayGainMode {
-        get {
-            access(keyPath: \.mode)
-            return _mode
-        }
+        get { access(keyPath: \.mode); return storedMode }
         set {
-            withMutation(keyPath: \.mode) {
-                _mode = newValue
-            }
+            withMutation(keyPath: \.mode) { storedMode = newValue }
             UserDefaults.standard.set(newValue.rawValue, forKey: Self.modeKey)
         }
     }
 
     var preAmp: Double {
-        get {
-            access(keyPath: \.preAmp)
-            return _preAmp
-        }
+        get { access(keyPath: \.preAmp); return storedPreAmp }
         set {
-            let clamped = max(Self.minPreAmp, min(Self.maxPreAmp, newValue))
-            withMutation(keyPath: \.preAmp) {
-                _preAmp = clamped
-            }
-            UserDefaults.standard.set(clamped, forKey: Self.preAmpKey)
+            let bounded = Self.boundedPreAmp(newValue)
+            withMutation(keyPath: \.preAmp) { storedPreAmp = bounded }
+            UserDefaults.standard.set(bounded, forKey: Self.preAmpKey)
         }
     }
 
     var preventClipping: Bool {
-        get {
-            access(keyPath: \.preventClipping)
-            return _preventClipping
-        }
+        get { access(keyPath: \.preventClipping); return storedPreventClipping }
         set {
-            withMutation(keyPath: \.preventClipping) {
-                _preventClipping = newValue
-            }
+            withMutation(keyPath: \.preventClipping) { storedPreventClipping = newValue }
             UserDefaults.standard.set(newValue, forKey: Self.preventClippingKey)
         }
     }
 
     // MARK: - Defaults, bounds & keys
 
-    nonisolated static let defaultEnabled: Bool = false
     nonisolated static let defaultMode: ReplayGainMode = .track
     nonisolated static let defaultPreAmp: Double = 0
     nonisolated static let defaultPreventClipping: Bool = true
@@ -105,81 +84,82 @@ final class ReplayGainSettings {
 
     // MARK: - Derived
 
-    /// Captures a sendable snapshot for crossing into actor-isolated code.
+    /// A sendable copy of the current values, for handing to actor-isolated code.
     var config: ReplayGainConfig {
-        ReplayGainConfig(enabled: _enabled, mode: _mode, preAmp: _preAmp, preventClipping: _preventClipping)
+        ReplayGainConfig(enabled: storedEnabled, mode: storedMode,
+                         preAmp: storedPreAmp, preventClipping: storedPreventClipping)
     }
 
     // MARK: - Init
 
     init() {
         Self.registerDefaults()
-        _enabled = UserDefaults.standard.bool(forKey: Self.enabledKey)
-        let modeRaw = UserDefaults.standard.string(forKey: Self.modeKey)
-        _mode = ReplayGainMode(rawValue: modeRaw ?? "") ?? Self.defaultMode
-        if let stored = Self.double(forKey: Self.preAmpKey) {
-            _preAmp = max(Self.minPreAmp, min(Self.maxPreAmp, stored))
-        } else {
-            _preAmp = Self.defaultPreAmp
-        }
-        if UserDefaults.standard.object(forKey: Self.preventClippingKey) != nil {
-            _preventClipping = UserDefaults.standard.bool(forKey: Self.preventClippingKey)
-        } else {
-            _preventClipping = Self.defaultPreventClipping
-        }
+        let persisted = Self.persistedConfig()
+        storedEnabled = persisted.enabled
+        storedMode = persisted.mode
+        storedPreAmp = persisted.preAmp
+        storedPreventClipping = persisted.preventClipping
     }
 
     nonisolated static func registerDefaults() {
-        UserDefaults.standard.register(defaults: [
-            "luma.replayGain.enabled": false,
-            "luma.replayGain.mode": ReplayGainMode.track.rawValue,
-            "luma.replayGain.preAmp": 0.0,
-            "luma.replayGain.preventClipping": true,
-        ])
+        let fallbacks: [String: Any] = [
+            enabledKey: false,
+            modeKey: ReplayGainMode.track.rawValue,
+            preAmpKey: 0.0,
+            preventClippingKey: true,
+        ]
+        UserDefaults.standard.register(defaults: fallbacks)
     }
 
-    /// Re-read UserDefaults after the in-app Settings screen wrote new values.
+    /// Picks up values that the in-app Settings screen wrote straight to UserDefaults.
     func reloadFromDefaults() {
         withMutation(keyPath: \.enabled) {
             withMutation(keyPath: \.mode) {
                 withMutation(keyPath: \.preAmp) {
                     withMutation(keyPath: \.preventClipping) {
-                        applyFromDefaults()
+                        adoptPersistedValues()
                     }
                 }
             }
         }
     }
 
-    private func applyFromDefaults() {
-        _enabled = UserDefaults.standard.bool(forKey: Self.enabledKey)
-
-        let modeRaw = UserDefaults.standard.string(forKey: Self.modeKey)
-        _mode = ReplayGainMode(rawValue: modeRaw ?? "") ?? Self.defaultMode
-
-        if UserDefaults.standard.object(forKey: Self.preAmpKey) != nil {
-            let stored = Self.double(forKey: Self.preAmpKey) ?? Self.defaultPreAmp
-            _preAmp = max(Self.minPreAmp, min(Self.maxPreAmp, stored))
-        } else {
-            _preAmp = Self.defaultPreAmp
-        }
-
-        if UserDefaults.standard.object(forKey: Self.preventClippingKey) != nil {
-            _preventClipping = UserDefaults.standard.bool(forKey: Self.preventClippingKey)
-        } else {
-            _preventClipping = Self.defaultPreventClipping
-        }
+    private func adoptPersistedValues() {
+        let persisted = Self.persistedConfig()
+        storedEnabled = persisted.enabled
+        storedMode = persisted.mode
+        storedPreAmp = persisted.preAmp
+        storedPreventClipping = persisted.preventClipping
     }
 
-    /// Stored doubles may persist as String or NSNumber depending on the writer.
-    private nonisolated static func double(forKey key: String) -> Double? {
-        let object = UserDefaults.standard.object(forKey: key)
-        if let number = object as? NSNumber {
-            return number.doubleValue
+    /// Reads all four preferences, substituting the defaults for anything missing or unreadable
+    /// and keeping the pre-amp inside its bounds.
+    private nonisolated static func persistedConfig() -> ReplayGainConfig {
+        let store = UserDefaults.standard
+        let modeName = store.string(forKey: modeKey) ?? ""
+        let clippingFlag: Bool
+        if store.object(forKey: preventClippingKey) == nil {
+            clippingFlag = defaultPreventClipping
+        } else {
+            clippingFlag = store.bool(forKey: preventClippingKey)
         }
-        if let string = object as? String, let value = Double(string) {
-            return value
-        }
-        return nil
+        return ReplayGainConfig(
+            enabled: store.bool(forKey: enabledKey),
+            mode: ReplayGainMode(rawValue: modeName) ?? defaultMode,
+            preAmp: boundedPreAmp(storedDouble(forKey: preAmpKey) ?? defaultPreAmp),
+            preventClipping: clippingFlag
+        )
+    }
+
+    private nonisolated static func boundedPreAmp(_ value: Double) -> Double {
+        max(minPreAmp, min(maxPreAmp, value))
+    }
+
+    /// Doubles can come back as an NSNumber or as a String, depending on who wrote them.
+    private nonisolated static func storedDouble(forKey key: String) -> Double? {
+        let raw = UserDefaults.standard.object(forKey: key)
+        if let number = raw as? NSNumber { return number.doubleValue }
+        guard let text = raw as? String else { return nil }
+        return Double(text)
     }
 }

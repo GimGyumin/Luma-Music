@@ -50,10 +50,17 @@ nonisolated enum StructuredLyricsAdapter {
         var lines: [LyricLine] = []
         var order = 0
 
+        // Index once: scanning `cueLine` for every line was O(lines × cueLines) and
+        // allocated a throwaway array per line. `Dictionary(grouping:)` keeps source order
+        // inside each group, so the adaptation result is unchanged.
+        let allCuesByLine = Dictionary(grouping: structured.cueLine, by: \.index)
+        let cuesByLine = allCuesByLine.mapValues { $0.filter { !$0.cue.isEmpty } }
+
         for (index, line) in structured.line.enumerated() {
-            let cueLines = structured.cueLine.filter { $0.index == index && !$0.cue.isEmpty }
+            let cueLines = cuesByLine[index] ?? []
             if cueLines.isEmpty {
                 let begin = line.start.map(LyricTime.seconds(fromMilliseconds:))
+                let end = lineEnd(line, begin: begin)
                 let text = line.value
                 let words: [LyricWord]
                 if let begin {
@@ -61,7 +68,7 @@ nonisolated enum StructuredLyricsAdapter {
                         LyricWord(
                             text: text,
                             begin: begin,
-                            end: begin,
+                            end: end ?? begin,
                             role: .main
                         ),
                     ]
@@ -71,7 +78,7 @@ nonisolated enum StructuredLyricsAdapter {
                 lines.append(
                     LyricLine(
                         begin: begin,
-                        end: begin,
+                        end: end ?? begin,
                         key: nil,
                         agentId: nil,
                         words: words.isEmpty
@@ -95,6 +102,8 @@ nonisolated enum StructuredLyricsAdapter {
                 for bg in (mainCues.isEmpty ? Array(bgCues.dropFirst()) : bgCues) {
                     cueWords.append(contentsOf: makeWords(from: bg, role: .background))
                 }
+                // Swift's `sort` is stable (SE-0372, Swift 5.8), so cues that begin on the
+                // same millisecond keep their source order without an explicit tie-break.
                 cueWords.sort { $0.begin < $1.begin }
                 let begin = lead.start.map(LyricTime.seconds(fromMilliseconds:))
                     ?? cueWords.first?.begin
@@ -114,25 +123,6 @@ nonisolated enum StructuredLyricsAdapter {
                     )
                 )
                 order += 1
-
-                // Extra main agents on the same index (rare) → separate duet lines.
-                for extra in mainCues.dropFirst() {
-                    let extraWords = makeWords(from: extra, role: .main)
-                    lines.append(
-                        LyricLine(
-                            begin: extra.start.map(LyricTime.seconds(fromMilliseconds:))
-                                ?? extraWords.first?.begin,
-                            end: extra.end.map(LyricTime.seconds(fromMilliseconds:))
-                                ?? extraWords.map(\.end).max(),
-                            key: nil,
-                            agentId: extra.agentId,
-                            words: extraWords,
-                            documentOrder: order,
-                            sourceLineIndex: index
-                        )
-                    )
-                    order += 1
-                }
             } else {
                 // Multiple lead agents (duet overlap on one parent line): keep separate.
                 for cue in cueLines {
@@ -156,22 +146,14 @@ nonisolated enum StructuredLyricsAdapter {
             }
         }
 
-        // Background-only cueLines whose parent index had no main still appear via merge above.
-        // Orphan bg cueLines with unique indices are already handled when mainCues.isEmpty —
-        // then lead = first cueLine (may be bg). Ensure role stays background.
-        lines = lines.map { line in
-            guard line.words.allSatisfy(\.role.isBackground) == false,
-                  let agentId = line.agentId,
-                  isBackgroundAgent(agentId, agents: agentsById),
-                  line.mainWords.isEmpty else { return line }
-            return line
-        }
+        // Background-only cueLines are merged above with `roleForAgent`, which keeps a
+        // sole backing agent's words on the background role.
 
         lines = lines.map { line in
             guard let index = line.sourceLineIndex else { return line }
             // Each vocal part has its own full text. The parent can contain several
             // singers or parenthesized backing, so it is not always a match for the lead.
-            for cue in structured.cueLine where cue.index == index && cue.agentId == line.agentId {
+            for cue in allCuesByLine[index] ?? [] where cue.agentId == line.agentId {
                 let restored = restoringSpacing(in: line, source: cue.value)
                 if restored.preservesSourceSpacing { return restored }
             }
@@ -193,6 +175,14 @@ nonisolated enum StructuredLyricsAdapter {
             translationLanguage: nil,
             translations: [:]
         )
+    }
+
+    /// The line's own end when the server sends one (songLyrics v2 `line.end`), provided it is
+    /// after the start; a malformed end must not collapse the line to zero length.
+    static func lineEnd(_ line: Line, begin: TimeInterval?) -> TimeInterval? {
+        guard let begin, let raw = line.end, raw >= 0 else { return nil }
+        let end = LyricTime.seconds(fromMilliseconds: raw)
+        return end > begin ? end : nil
     }
 
     private static func makeWords(from cueLine: CueLine, role: LyricRole) -> [LyricWord] {
@@ -289,11 +279,14 @@ nonisolated enum LineSyncedAdapter {
             return result
         }
 
-        // Fill line ends from next line start.
+        // Fill line ends from the server's own end, else the next line's start.
         let filled: [LyricLine] = lines.enumerated().map { index, line in
             guard let begin = line.begin else { return line }
+            let source: Line? = structured.line.indices.contains(index) ? structured.line[index] : nil
             let end: TimeInterval
-            if let next = lines.dropFirst(index + 1).lazy.compactMap(\.begin).first(where: { $0 > begin }) {
+            if let source, let declared = StructuredLyricsAdapter.lineEnd(source, begin: begin) {
+                end = declared
+            } else if let next = lines.dropFirst(index + 1).lazy.compactMap(\.begin).first(where: { $0 > begin }) {
                 end = next
             } else {
                 end = begin + 4

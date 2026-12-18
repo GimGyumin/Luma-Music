@@ -5,32 +5,35 @@
 
 import Foundation
 
-/// Transport abstraction for ListenBrainz HTTP calls.
+/// Sends one HTTP request to ListenBrainz and returns the body with its HTTP response.
 ///
-/// Separate from SwiftSonic's HTTPTransport — ListenBrainz uses native URLSession
-/// without any Subsonic-specific wrapping.
+/// This is independent of SwiftSonic's transport: ListenBrainz traffic goes straight through
+/// URLSession, with none of the Subsonic request handling.
 protocol ListenBrainzTransport: Sendable {
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse)
 }
 
-/// Default implementation backed by a dedicated URLSession with 30-second timeouts.
-/// Uses a private session rather than `.shared` so timeout configuration is isolated
-/// from other in-process networking.
+/// Production transport. It owns its own URLSession (instead of `.shared`) so the 30-second
+/// request and resource timeouts apply to ListenBrainz calls only.
 nonisolated struct URLSessionListenBrainzTransport: ListenBrainzTransport {
-    private let session: URLSession
+    private let urlSession: URLSession
 
     init() {
-        let config = URLSessionConfiguration.default
-        config.timeoutIntervalForRequest = 30
-        config.timeoutIntervalForResource = 30
-        session = URLSession(configuration: config)
+        urlSession = URLSession(configuration: Self.timeoutConfiguration())
     }
 
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
-        let (data, response) = try await session.data(for: request)
-        guard let http = response as? HTTPURLResponse else {
-            throw URLError(.badServerResponse)
+        let (payload, metadata) = try await urlSession.data(for: request)
+        if let httpMetadata = metadata as? HTTPURLResponse {
+            return (payload, httpMetadata)
         }
-        return (data, http)
+        throw URLError(.badServerResponse)
+    }
+
+    private static func timeoutConfiguration() -> URLSessionConfiguration {
+        let configuration = URLSessionConfiguration.default
+        configuration.timeoutIntervalForRequest = 30
+        configuration.timeoutIntervalForResource = 30
+        return configuration
     }
 }

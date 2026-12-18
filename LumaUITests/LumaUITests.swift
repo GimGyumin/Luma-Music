@@ -24,11 +24,6 @@ final class LumaUITests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
 
-        #if os(macOS)
-        throw XCTSkip(
-            "Luma's UI flows are exercised on iOS; the macOS host cannot boot this UI-test app."
-        )
-        #endif
     }
 
     // MARK: App Launch
@@ -49,6 +44,118 @@ final class LumaUITests: XCTestCase {
     // MARK: First Run Onboarding
 
     @MainActor
+    func testSignedOutTabShellPresentsAndDismissesServerSignIn() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--luma-ui-testing", "-onboardingComplete", "YES",
+                               "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+
+        let signIn = app.buttons["luma.account.sign-in"]
+        XCTAssertTrue(signIn.waitForExistence(timeout: 20))
+        XCTAssertTrue(app.descendants(matching: .any)["luma.mini-player"].exists)
+        XCTAssertFalse(app.buttons["onboarding.language.continue"].exists)
+        XCTAssertFalse(app.textFields["onboarding.server.url"].exists)
+        XCTAssertFalse(app.descendants(matching: .any)["luma.library.loading"].firstMatch.exists)
+        XCTAssertFalse(app.descendants(matching: .any)["ipad.sidebar.library-progress"].firstMatch.exists)
+
+        let profile = app.buttons["luma.account.profile"]
+        let sidebarProfile = app.buttons["ipad.sidebar.account"]
+        if sidebarProfile.isHittable { sidebarProfile.tap() } else { profile.tap() }
+        XCTAssertTrue(app.textFields["onboarding.server.url"].waitForExistence(timeout: 5))
+        app.buttons["onboarding.server.options"].tap()
+        XCTAssertTrue(app.buttons["onboarding.server.nearby"].waitForExistence(timeout: 5))
+        app.swipeUp()
+        XCTAssertFalse(app.buttons["onboarding.server.skip"].exists)
+        app.buttons["onboarding.server.options.close"].tap()
+        app.buttons["luma.account.close-sign-in"].tap()
+        XCTAssertTrue(signIn.waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testEmptyMiniPlayerOpensFullPlayerAndQueue() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--luma-ui-testing", "-onboardingComplete", "YES",
+                               "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+
+        let miniPlayer = app.descendants(matching: .any)["luma.mini-player"].firstMatch
+        XCTAssertTrue(miniPlayer.waitForExistence(timeout: 20))
+        miniPlayer.tap()
+        let queue = app.buttons["Queue"].firstMatch
+        XCTAssertTrue(queue.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Not Playing"].exists)
+        queue.tap()
+        XCTAssertTrue(app.staticTexts["luma.player.queue.empty"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testFirstRunSkipShowsWelcomeThenSignedOutHome() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--luma-ui-testing", "--luma-reset-onboarding", "--luma-show-introduction"]
+        app.launch()
+
+        let introductionContinue = app.buttons["luma.introduction.continue"]
+        XCTAssertTrue(introductionContinue.waitForExistence(timeout: 20))
+        XCTAssertFalse(app.textFields["onboarding.server.url"].exists)
+        let continueButton = app.buttons["onboarding.language.continue"]
+        XCTAssertFalse(continueButton.isHittable)
+        introductionContinue.tap()
+
+        XCTAssertTrue(continueButton.waitForExistence(timeout: 20))
+        XCTAssertFalse(introductionContinue.exists)
+        XCTAssertFalse(app.textFields["onboarding.server.url"].exists)
+        XCTAssertFalse(app.staticTexts["onboarding.translation.title"].exists)
+        continueButton.tap()
+
+        // Translation languages are offered after sign-in, not before it.
+        XCTAssertTrue(app.textFields["onboarding.server.url"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["onboarding.account.sign-in"].exists)
+        let options = app.buttons["onboarding.server.options"]
+        XCTAssertTrue(options.waitForExistence(timeout: 5))
+        options.tap()
+        let skip = app.buttons["onboarding.server.skip"]
+        if !skip.isHittable { app.swipeUp() }
+        XCTAssertTrue(skip.waitForExistence(timeout: 5))
+        skip.tap()
+        let welcome = app.buttons["onboarding.welcome.start"]
+        XCTAssertTrue(welcome.waitForExistence(timeout: 5))
+        welcome.tap()
+
+        XCTAssertTrue(app.buttons["luma.account.sign-in"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.textFields["onboarding.server.url"].exists)
+        XCTAssertFalse(app.descendants(matching: .any)["luma.library.loading"].firstMatch.exists)
+        XCTAssertFalse(app.descendants(matching: .any)["ipad.sidebar.library-progress"].firstMatch.exists)
+    }
+
+    @MainActor
+    func testFirstRunCanSkipSignInFromOptions() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--luma-ui-testing", "--luma-reset-onboarding"]
+        app.launch()
+
+        let languageContinue = app.buttons["onboarding.language.continue"]
+        XCTAssertTrue(languageContinue.waitForExistence(timeout: 20))
+        languageContinue.tap()
+        XCTAssertTrue(app.textFields["onboarding.server.url"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["luma.account.sign-in"].isHittable)
+
+        let options = app.buttons["onboarding.server.options"]
+        XCTAssertTrue(options.waitForExistence(timeout: 5))
+        options.tap()
+        let skip = app.buttons["onboarding.server.skip"]
+        if !skip.isHittable { app.swipeUp() }
+        XCTAssertTrue(skip.waitForExistence(timeout: 5))
+        skip.tap()
+        let welcome = app.buttons["onboarding.welcome.start"]
+        XCTAssertTrue(welcome.waitForExistence(timeout: 5))
+        welcome.tap()
+
+        let signIn = app.buttons["luma.account.sign-in"]
+        XCTAssertTrue(signIn.waitForExistence(timeout: 10))
+        XCTAssertTrue(signIn.isHittable)
+    }
+
+    @MainActor
     func testFirstRunReachesServerCredentialsWithoutOptionalSetup() throws {
         let app = XCUIApplication()
 
@@ -60,14 +167,14 @@ final class LumaUITests: XCTestCase {
 
         app.launch()
 
-        let languageContinue = app.buttons[
-            "onboarding.language.continue"
-        ]
+        let languageContinue = app.buttons["onboarding.language.continue"]
+        XCTAssertTrue(languageContinue.waitForExistence(timeout: 20))
+        languageContinue.tap()
 
-        XCTAssertTrue(
-            languageContinue.waitForExistence(timeout: 20)
-        )
-
+        let serverBack = systemBackButton(in: app)
+        XCTAssertTrue(serverBack.waitForExistence(timeout: 5))
+        serverBack.tap()
+        XCTAssertTrue(languageContinue.waitForExistence(timeout: 5))
         languageContinue.tap()
 
         let serverURL = app.textFields[
@@ -256,12 +363,12 @@ final class LumaUITests: XCTestCase {
 
 // MARK: - Siri AI Evaluations
 // Requires iOS 27.3+ on a physical device.
-// LumaUITests deployment target must be iOS 27.3+.
 
 #if os(iOS) && !targetEnvironment(simulator) && canImport(SiriEvaluations)
 
 // MARK: Siri Evaluation Definition
 
+@available(iOS 27.3, *)
 struct LumaSiriEvaluation: Evaluation {
 
     let name = "Luma Siri AI Basic Response Test"
@@ -296,10 +403,13 @@ struct LumaSiriEvaluation: Evaluation {
 @Suite(.serialized)
 struct LumaSiriAITests {
 
-    @Test(.evaluates(LumaSiriEvaluation()))
+    @Test(.enabled("Siri Evaluations requires iOS 27.3") {
+        if #available(iOS 27.3, *) { return true }
+        return false
+    })
     func testSiriAI() async throws {
-
-        let result = EvaluationContext.current.result
+        guard #available(iOS 27.3, *) else { return }
+        let result = try await LumaSiriEvaluation().run()
 
         let passRate = result.aggregateValue(
             .mean(of: .siriResponseAllPass)
@@ -313,3 +423,10 @@ struct LumaSiriAITests {
 }
 
 #endif
+
+/// The leading button of the visible navigation bar: the system back button on
+/// pushed screens (onboarding no longer draws its own back control).
+@MainActor
+private func systemBackButton(in app: XCUIApplication) -> XCUIElement {
+    app.navigationBars.firstMatch.buttons.element(boundBy: 0)
+}

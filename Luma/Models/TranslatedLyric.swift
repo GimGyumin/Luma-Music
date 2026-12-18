@@ -1,3 +1,10 @@
+// Luma — Music client for Subsonic/OpenSubsonic servers
+// Copyright holders: see COPYRIGHT and NOTICE in the project root.
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 import Foundation
 
 enum TranslationSource: String, Codable, Equatable, Hashable, Sendable {
@@ -25,6 +32,15 @@ struct TranslatedLyric: Identifiable, Hashable, Codable {
     let pronunciationText: String
     let isBlank: Bool
     let translationSource: TranslationSource
+
+    var hasMainTranslation: Bool {
+        let text = translatedText.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !text.isEmpty && text != originalText.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    var hasTranslation: Bool {
+        hasMainTranslation || !backgroundTranslation.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
 
     init(
         id: UUID = UUID(),

@@ -1,5 +1,16 @@
+// Luma — Music client for Subsonic/OpenSubsonic servers
+// Copyright holders: see COPYRIGHT and NOTICE in the project root.
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 import AppIntents
 import Foundation
+
+// `@AppIntent(.tool)` is available with the iOS 27.3 SDK. Xcode 27.0–27.2 add
+// `LUMA_SIRI_TOOL_TRAITS_UNAVAILABLE`, so those builds omit the Siri AI tools.
+#if !LUMA_SIRI_TOOL_TRAITS_UNAVAILABLE
 
 @available(iOS 27.3, macOS 27.3, *)
 enum LumaSettingsToolAction: String, AppEnum {
@@ -72,7 +83,7 @@ struct LumaSettingsToolIntent: AppIntent {
             let cellular = Self.bool(defaults, PlayerService.automaticDownloadOverCellularUserDefaultsKey, default: false)
             let history = Self.bool(defaults, "luma.history.enabled", default: true)
             let animated = Self.bool(defaults, "luma.visuals.animatedArtwork", default: true)
-            let immersive = Self.bool(defaults, "luma.visuals.immersiveAlbums", default: true)
+            let immersive = Self.bool(defaults, ImmersiveArtworkSettings.forceKey, default: false)
             let pronunciation = defaults.string(forKey: "luma.lyrics.largerText") == "pronunciation"
             let details = [
                 "Automatic downloads are \(downloads ? "on" : "off")\(downloads && cellular ? " including cellular" : "").",
@@ -140,10 +151,10 @@ struct LumaSettingsToolIntent: AppIntent {
                 : "Animated artwork is off."))
         case .setImmersiveArtwork:
             let value = enabled ?? true
-            defaults.set(value, forKey: "luma.visuals.immersiveAlbums")
+            defaults.set(value, forKey: ImmersiveArtworkSettings.forceKey)
             return .result(dialog: IntentDialog(value
-                ? "Immersive album artwork is on."
-                : "Immersive album artwork is off; album cards are used instead."))
+                ? "Forced immersive album view is on."
+                : "Forced immersive album view is off."))
         case .clearStreamingCache:
             guard confirmed else {
                 return .result(dialog: IntentDialog("Clearing the streaming cache needs confirmation. Ask me again and confirm."))
@@ -169,3 +180,4 @@ struct LumaSettingsToolIntent: AppIntent {
         defaults.object(forKey: key) as? Bool ?? fallback
     }
 }
+#endif

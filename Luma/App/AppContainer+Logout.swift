@@ -1,3 +1,10 @@
+// Luma — Music client for Subsonic/OpenSubsonic servers
+// Copyright holders: see COPYRIGHT and NOTICE in the project root.
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 import Foundation
 import SwiftData
 import WidgetKit
@@ -5,6 +12,18 @@ import CoreSpotlight
 import AppIntents
 
 extension AppContainer {
+    /// Undoes a sign-in whose privacy notice was declined. Removes that account's
+    /// saved sign-in only; no file on this device is deleted.
+    func cancelSignIn(accountID: UUID) async {
+        await playerService.stop()
+        await quickConnectCoordinator.cancel(clearState: true)
+        libraryIndexService.clear()
+        try? await serverService.removeServer(id: accountID)
+        await libraryService.invalidateClientCache()
+        await playlistService.invalidateClientCache()
+        await radioService.invalidateClientCache()
+    }
+
     /// Removes this installation's server accounts and local media, never remote
     /// library contents or the CloudKit-backed listening/session stores.
     func logOutAndClearLocalData() async throws {
@@ -16,6 +35,8 @@ extension AppContainer {
         }
 
         await playerService.stop()
+        await quickConnectCoordinator.cancel(clearState: true)
+        try await sessionService.clearLocalQueues()
         fullPlayerViewModel.resetTheme()
         libraryIndexService.clear()
         // Remove all saved server credentials so another account cannot expose
@@ -43,6 +64,8 @@ extension AppContainer {
         URLCache.shared.removeAllCachedResponses()
 
         try LocalAccountDataCleanup.clearRecords(in: modelContainer)
+        // The snapshot outlives the rows; without this the next account would inherit these stars.
+        favoriteStore.reset()
         try LocalAccountDataCleanup.clearMediaFiles()
         try await widgetSyncService.clearForLogout()
 
@@ -52,9 +75,8 @@ extension AppContainer {
             try await SiriDonations.clear()
         }
 
-        // Do not remove the defaults domain: audio, appearance, translation,
-        // download preferences and integration settings belong to the user.
-        UserDefaults.standard.set(false, forKey: "onboardingComplete")
+        // Keep first-run completion so signing out returns to the tab shell.
+        UserDefaults.standard.removeObject(forKey: "luma.onboarding.pendingWelcome")
         serverState.needsCredentialReentry = false
         serverState.needsSubsonicVerification = false
     }

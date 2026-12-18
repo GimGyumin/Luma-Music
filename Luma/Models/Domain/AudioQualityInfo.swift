@@ -1,3 +1,10 @@
+// Luma — Music client for Subsonic/OpenSubsonic servers
+// Copyright holders: see COPYRIGHT and NOTICE in the project root.
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 import Foundation
 import SwiftSonic
 
@@ -96,7 +103,11 @@ nonisolated enum AudioQualityClassifier {
             bitRate: song.bitRate
         )
 
-        if bitDepth >= 24 && sampleRate >= 48_000 {
+        // Apple Music separates its own two lossless tiers by sample rate, not by depth: an ALAC
+        // at 24-bit/44.1 kHz is plain "Lossless", and every master above 48 kHz is "Hi-Res
+        // Lossless" (up to 24-bit/192 kHz). Grouping the catalogue by depth made a 24/44.1 release
+        // look Hi-Res and disagreed with the tier a listener sees in Music for the same file.
+        if sampleRate > 48_000 {
             return .hiResLossless(bitDepth: bitDepth, sampleRate: sampleRate, formatLabel: formatLabel)
         }
         return .lossless(bitDepth: bitDepth, sampleRate: sampleRate, formatLabel: formatLabel)
@@ -126,6 +137,11 @@ nonisolated enum AudioQualityClassifier {
     static func isLossyTranscodeStream(_ source: MediaSource) -> Bool {
         guard case .stream(let url, _, _, _, _) = source else { return false }
         if source.jellyfinPlaybackContext?.playMethod == .transcode { return true }
+        // An OpenSubsonic transcode stream carries no format parameter; the delivered codec
+        // Luma recorded from the server's decision says what it is (HE-AAC, or lossless FLAC).
+        if source.isOpenSubsonicTranscodeStream,
+           let codec = source.playbackSong?.audioFormat?.lowercased(),
+           ["aac", "mp3", "opus", "vorbis"].contains(codec) { return true }
         let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         if query.contains(where: { $0.name.lowercased() == "static" && $0.value?.lowercased() == "true" }) { return false }
         let lowerPath = url.path.lowercased()
@@ -328,6 +344,11 @@ nonisolated enum AudioQualityClassifier {
             .joined(separator: " ")
         // Avoid matching unrelated words like "atmosphere".
         if haystack.range(of: #"\batmos\b"#, options: .regularExpression) != nil {
+            return true
+        }
+        // Storefront edition label used for Atmos releases. The container gate
+        // above still rules out stereo/PCM conversions.
+        if haystack.range(of: #"\bspatial\s+audio\b"#, options: .regularExpression) != nil {
             return true
         }
         // JOC (Joint Object Coding) is the object layer inside E-AC-3 Atmos.

@@ -1,3 +1,10 @@
+// Luma — Music client for Subsonic/OpenSubsonic servers
+// Copyright holders: see COPYRIGHT and NOTICE in the project root.
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 import Foundation
 import AVFoundation
 import AudioStreaming
@@ -16,71 +23,79 @@ nonisolated final class AVPlayerPlaybackEngine: PlaybackEngine, @unchecked Senda
         case seekFailed(UInt64, ObjectIdentifier, UInt64)
         case codec(UInt64, ObjectIdentifier, String)
     }
-    private let lock = NSRecursiveLock()
+    let lock = NSRecursiveLock()
     // Never issue a transport command synchronously from an AVFoundation KVO stack.
-    private let observationQueue = DispatchQueue(label: "app.luma.player-observations")
-    private var player: AVQueuePlayer?
-    private var queuedItem: AVPlayerItem?
+    let observationQueue = DispatchQueue(label: "app.luma.player-observations")
+    var player: AVQueuePlayer?
+    var queuedItem: AVPlayerItem?
     private var queuedURL: URL?
-    private var currentHeaders: [String: String] = [:]
+    var currentHeaders: [String: String] = [:]
     private var queuedHeaders: [String: String] = [:]
     private var spectrumFileURL: URL?
-    private var currentURL: URL? {
+    var currentURL: URL? {
         didSet {
             if oldValue.map(Self.spectrumIdentity) != currentURL.map(Self.spectrumIdentity) {
                 spectrumFileURL = nil
             }
         }
     }
-    private var observedItem: AVPlayerItem?
-    private var generation: UInt64 = 0
-    private var statusObservation: NSKeyValueObservation?
-    private var bufferObservation: NSKeyValueObservation?
+    var observedItem: AVPlayerItem?
+    var generation: UInt64 = 0
+    var statusObservation: NSKeyValueObservation?
+    var bufferObservation: NSKeyValueObservation?
     private var timeObservation: NSKeyValueObservation?
     private var currentObservation: NSKeyValueObservation?
-    private var endObserver: NSObjectProtocol?
-    private var watchdog: Task<Void, Never>?
-    private var watchdogID: UInt64 = 0
-    private var seekDeadline = Date.distantPast
-    private var handler: (@Sendable (Event) -> Void)?
-    private var storedVolume: Float = 1
-    private var intendsToPlay = false
-    private var seekSequence: UInt64 = 0
-    private var forwardBuffer: Double = 0
-    private var pendingSeek: (target: Double, sequence: UInt64)?
-    private var executingSeek: UInt64?
+    var endObserver: NSObjectProtocol?
+    var watchdog: Task<Void, Never>?
+    var watchdogID: UInt64 = 0
+    var seekDeadline = Date.distantPast
+    var handler: (@Sendable (Event) -> Void)?
+    var storedVolume: Float = 1
+    var intendsToPlay = false
+    var seekSequence: UInt64 = 0
+    var forwardBuffer: Double = 0
+    var pendingSeek: (target: Double, sequence: UInt64)?
+    var executingSeek: UInt64?
     private var failedSeek = false
-    private var formatInspectionTask: Task<Void, Never>?
-    private var decodedCodec: String?
-    private var meters: [ObjectIdentifier: NativePlaybackMeterTap] = [:]
-    private var allowsAudioAnalysis = false
-    private var promptStartupBuffer: TimeInterval?
-    private var promptGate = PromptPlaybackGate()
-    private var qualityReplacement: QualityReplacement?
-    private var outgoingQualityPlayer: AVQueuePlayer?
-    private var qualityFadeTask: Task<Void, Never>?
-    private var qualityFadeProgress: Float = 1
-    private var qualityPreparationStage = "idle"
+    var formatInspectionTask: Task<Void, Never>?
+    var decodedCodec: String?
+    var decodedKbps: Int?
+    /// Sample rate, depth and channels the decoder reports for the playing item. Cleared whenever
+    /// the item changes so a previous track's format can never describe this one.
+    var decodedFormat: AudioDeliveryFormat?
+    var actualBitrateKbps: Int? { lock.withLock { decodedKbps } }
+    var meters: [ObjectIdentifier: NativePlaybackMeterTap] = [:]
+    var allowsAudioAnalysis = false
+    var promptStartupBuffer: TimeInterval?
+    var promptGate = PromptPlaybackGate()
+    var qualityReplacement: QualityReplacement?
+    var outgoingQualityPlayer: AVQueuePlayer?
+    var qualityFadeTask: Task<Void, Never>?
+    var qualityFadeProgress: Float = 1
+    var qualityPreparationStage = "idle"
     var qualityPreparationDiagnostic: String { lock.withLock { qualityPreparationStage } }
 
     /// Accessed only under the engine lock; callbacks never invoke transport recursively.
-    private final class QualityReplacement: @unchecked Sendable {
+    final class QualityReplacement: @unchecked Sendable {
         let id = UUID()
         let player: AVQueuePlayer
         let item: AVPlayerItem
         let url: URL
         let headers: [String: String]
-        let outgoingID: ObjectIdentifier
+        let outgoing: PlaybackHandoffAnchor
         let offset: Double
         var seekFinished: Bool?
         var prerollFinished: Bool?
         var losslessCodec: String?
+        /// Format description of the replacement item, published once it takes over so the
+        /// delivered format follows the quality change instead of describing the old stream.
+        var deliveryFormat: AudioDeliveryFormat?
         var inspectionFinished = false
         var inspectionTask: Task<Void, Never>?
         var meter: NativePlaybackMeterTap?
-        init(player: AVQueuePlayer, item: AVPlayerItem, url: URL, headers: [String: String], outgoingID: ObjectIdentifier, offset: Double) {
+        init(player: AVQueuePlayer, item: AVPlayerItem, url: URL, headers: [String: String], outgoing: PlaybackHandoffAnchor, offset: Double) {
             self.player = player; self.item = item; self.url = url; self.headers = headers
-            self.outgoingID = outgoingID; self.offset = offset
+            self.outgoing = outgoing; self.offset = offset
         }
     }
 
@@ -157,6 +172,34 @@ nonisolated final class AVPlayerPlaybackEngine: PlaybackEngine, @unchecked Senda
     var playerIdentity: ObjectIdentifier? { lock.withLock { player.map(ObjectIdentifier.init) } }
     var actualCodec: String? { lock.withLock { decodedCodec } }
 
+    /// What the decoder is delivering right now. `nil` until the item's format description has been
+    /// read, and after the item is replaced — the request is not a measurement.
+    var actualDeliveryFormat: AudioDeliveryFormat? { lock.withLock { decodedFormat } }
+
+    /// The framework's own reading of what this item received from the network.
+    ///
+    /// Free to read (it is a snapshot `AVFoundation` keeps) and empty when the item has not
+    /// transferred anything yet, which callers must treat as "not measured" rather than as zero
+    /// throughput. Read on the main actor because the item APIs this walks are isolated there.
+    @MainActor
+    func streamObservation() -> MediaStreamObservation? {
+        lock.withLock {
+            guard let event = player?.currentItem?.accessLog()?.events.last else { return nil }
+            return MediaStreamObservation(
+                observedBitRateKbps: Self.kbps(event.observedBitrate),
+                indicatedBitRateKbps: Self.kbps(event.indicatedBitrate),
+                numberOfStalls: event.numberOfStalls,
+                mediaRequests: event.numberOfMediaRequests,
+                bytesTransferred: event.numberOfBytesTransferred,
+                transferDuration: event.transferDuration,
+                // Not exposed to Swift on this SDK — absent, not a fabricated count.
+                segmentsDownloaded: nil,
+                // Host only: `uri` carries the signed stream URL, which must not be published.
+                serverHost: event.uri.flatMap { URL(string: $0)?.host }
+            )
+        }
+    }
+
     /// Only reuse a progressive timeline when the target is already buffered. Otherwise a
     /// growing transcode needs a new server offset, rather than speculative HTTP Range probes.
     func canSeekInBufferedRange(to position: Double) -> Bool {
@@ -212,11 +255,31 @@ nonisolated final class AVPlayerPlaybackEngine: PlaybackEngine, @unchecked Senda
         get { lock.withLock { storedVolume } }
         set { lock.withLock {
             storedVolume = newValue
-            player?.volume = newValue * qualityFadeProgress
-            outgoingQualityPlayer?.volume = newValue * (1 - qualityFadeProgress)
+            applyQualityFadeGainsLocked()
         } }
     }
     var hasCurrentItem: Bool { lock.withLock { player?.currentItem != nil } }
+    /// True while an AirPlay receiver is rendering this player's audio.
+    ///
+    /// The player never enters AVFoundation's external (video) playback mode, so
+    /// `AVPlayer.isExternalPlaybackActive` stays false on AirPlay. The receiver is reached through
+    /// the long-form audio session route instead, the same way the Music app sends audio.
+    var isExternalPlaybackActive: Bool { lock.withLock { player != nil && Self.outputsToAirPlay() } }
+
+    /// Audio-only AirPlay. With `allowsExternalPlayback` true, AVPlayer hands the stream URL to the
+    /// receiver as a video session: a Mac receiver then opens its full-screen AirPlay player and
+    /// the Mac cannot be used while the song plays. Keeping it false sends decoded audio over the
+    /// session's AirPlay 2 route, so a Mac, HomePod or Apple TV only plays the sound.
+    static let allowsVideoExternalPlayback = false
+
+    static func outputsToAirPlay() -> Bool {
+        AVAudioSession.sharedInstance().currentRoute.outputs.contains { $0.portType == .airPlay }
+    }
+    /// A player parked by `suspendForReuse()` is still alive and healthy, so the next item can
+    /// adopt it. A failed item is never adopted: it already belongs to an error path.
+    var hasRetainedPlayer: Bool {
+        lock.withLock { player != nil && player?.currentItem?.status != .failed }
+    }
     var hasSelectedQueuedItem: Bool { lock.withLock { queuedItem != nil && player?.currentItem === queuedItem } }
     var hasQueuedItem: Bool { lock.withLock { queuedItem != nil } }
     var observedItemID: ObjectIdentifier? { lock.withLock { observedItem.map(ObjectIdentifier.init) } }
@@ -233,6 +296,15 @@ nonisolated final class AVPlayerPlaybackEngine: PlaybackEngine, @unchecked Senda
         }
     }
     var isLikelyToKeepUp: Bool { lock.withLock { player?.currentItem?.isPlaybackLikelyToKeepUp ?? false } }
+    var isWaitingForMedia: Bool {
+        lock.withLock {
+            guard intendsToPlay, let player, let item = observedItem, player.currentItem === item,
+                  pendingSeek == nil, executingSeek == nil, item.status == .readyToPlay,
+                  player.timeControlStatus == .waitingToPlayAtSpecifiedRate,
+                  player.reasonForWaitingToPlay != .noItemToPlay else { return false }
+            return item.isPlaybackBufferEmpty || !item.isPlaybackLikelyToKeepUp
+        }
+    }
 
     func play(url: URL, headers: [String: String]) {
         start(url: url, headers: headers, generation: lock.withLock { generation &+ 1 })
@@ -240,6 +312,7 @@ nonisolated final class AVPlayerPlaybackEngine: PlaybackEngine, @unchecked Senda
 
     func start(url: URL, headers: [String: String], generation: UInt64, position: Double = 0,
                paused: Bool = false, reusingPlayer: Bool = false, allowsAudioAnalysis: Bool = false,
+               permitsSpatialAudio: Bool = true,
                promptStartupBuffer: TimeInterval? = nil) {
         lock.withLock {
             let retainedPlayer = reusingPlayer ? player : nil
@@ -251,16 +324,14 @@ nonisolated final class AVPlayerPlaybackEngine: PlaybackEngine, @unchecked Senda
             self.allowsAudioAnalysis = allowsAudioAnalysis
             self.promptStartupBuffer = promptStartupBuffer
             intendsToPlay = !paused
-            let item = makeMeteredItem(url: url, headers: headers)
+            let item = makeMeteredItem(url: url, headers: headers, permitsSpatialAudio: permitsSpatialAudio)
             if let promptStartupBuffer { item.preferredForwardBufferDuration = promptStartupBuffer }
             let player = retainedPlayer ?? AVQueuePlayer()
             player.insert(item, after: nil)
-            player.allowsExternalPlayback = true
+            player.allowsExternalPlayback = Self.allowsVideoExternalPlayback
             player.automaticallyWaitsToMinimizeStalling = true
             player.volume = storedVolume
-            #if os(iOS)
             player.audiovisualBackgroundPlaybackPolicy = .continuesIfPossible
-            #endif
             self.player = player
             currentURL = url
             currentHeaders = headers
@@ -272,7 +343,7 @@ nonisolated final class AVPlayerPlaybackEngine: PlaybackEngine, @unchecked Senda
         }
     }
 
-    private func observePlayerLocked(_ player: AVQueuePlayer, generation: UInt64) {
+    func observePlayerLocked(_ player: AVQueuePlayer, generation: UInt64) {
         let emit = handler
         currentObservation = player.observe(\.currentItem, options: [.new]) { _, _ in emit?(.itemChanged(generation)) }
         timeObservation = player.observe(\.timeControlStatus, options: [.new]) { [weak self] player, _ in
@@ -294,15 +365,20 @@ nonisolated final class AVPlayerPlaybackEngine: PlaybackEngine, @unchecked Senda
         }
     }
 
-    @discardableResult func prepareNext(url: URL, headers: [String: String]) -> Bool {
+    @discardableResult func prepareNext(url: URL, headers: [String: String],
+                                        permitsSpatialAudio: Bool = true,
+                                        forwardBuffer: Double = PreparedNextBufferPolicy.localForwardBufferSeconds) -> Bool {
         lock.withLock {
             guard let player, let current = player.currentItem, current === observedItem else { return false }
             cancelQueuedItemLocked()
             // Preparing a next item opts into continuous playback, including when gapless
             // was enabled during an already-playing item. Never add an analysis mix here.
-            let item = Self.makeItem(url: url, headers: headers)
-            item.preferredForwardBufferDuration = 5
+            let item = Self.makeItem(url: url, headers: headers, permitsSpatialAudio: permitsSpatialAudio)
+            // A wireless route has a second buffer outside this process, so the successor is
+            // buffered deeper than a local hand-over needs.
+            item.preferredForwardBufferDuration = max(0, forwardBuffer)
             guard player.canInsert(item, after: current) else { return false }
+            cancelQualityReplacementLocked()
             queuedItem = item
             queuedURL = url
             queuedHeaders = headers
@@ -364,7 +440,32 @@ nonisolated final class AVPlayerPlaybackEngine: PlaybackEngine, @unchecked Senda
             player?.currentItem?.preferredForwardBufferDuration = seconds
         }
     }
+
+    /// The forward-buffer target currently applied to the playing item. Exposed for the
+    /// lossless-handoff test: adopting the replacement must not reset the network cushion.
+    var preferredForwardBufferSeconds: Double { lock.withLock { forwardBuffer } }
     func pause() { lock.withLock { cancelQualityReplacementLocked(); finishQualityFadeLocked(); intendsToPlay = false; stopWatchdogLocked(); player?.pause() } }
+
+    /// Park the player between tracks on a wireless route.
+    ///
+    /// `stop()` releases the `AVQueuePlayer`. On AirPlay that object owns the external playback
+    /// session, so releasing it at every track boundary makes the receiver drop the stream and
+    /// negotiate a new one — heard as "the music cuts out and starts again". Parking keeps the
+    /// object (and its session) alive but silent; the next `start(reusingPlayer: true)` replaces
+    /// its items in place. Nothing here publishes state: PlayerService still owns transport.
+    func suspendForReuse() {
+        lock.withLock {
+            guard player != nil else { return }
+            cancelQualityReplacementLocked()
+            finishQualityFadeLocked()
+            stopWatchdogLocked()
+            intendsToPlay = false
+            promptGate.reset(armed: false)
+            bufferObservation?.invalidate(); bufferObservation = nil
+            seekDeadline = .distantPast
+            player?.pause()
+        }
+    }
     func resume() { lock.withLock { intendsToPlay = true; if pendingSeek == nil && executingSeek == nil { player?.play() } } }
     func seek(to time: Double) {
         lock.withLock {
@@ -378,7 +479,7 @@ nonisolated final class AVPlayerPlaybackEngine: PlaybackEngine, @unchecked Senda
             // startup gate used for the first play, while keeping automatic stall waiting.
             pendingSeek = (max(0, time), seekSequence)
             promptGate.reset(armed: supportsPromptPlayback)
-            seekDeadline = Date().addingTimeInterval(12)
+            seekDeadline = Date().addingTimeInterval(currentURL?.isFileURL == true ? 12 : 30)
             player.pause()
             armPromptPlaybackLocked(item, generation: generation)
             item.cancelPendingSeeks()
@@ -386,7 +487,7 @@ nonisolated final class AVPlayerPlaybackEngine: PlaybackEngine, @unchecked Senda
         }
     }
 
-    private func issuePendingSeekLocked() {
+    func issuePendingSeekLocked() {
         guard let pending = pendingSeek, let player, let item = player.currentItem,
               item.status == .readyToPlay else { return }
         pendingSeek = nil
@@ -404,7 +505,8 @@ nonisolated final class AVPlayerPlaybackEngine: PlaybackEngine, @unchecked Senda
                 self.executingSeek = nil
                 self.seekDeadline = .distantPast
                 item.preferredForwardBufferDuration = self.forwardBuffer
-                guard finished else {
+                let landed = item.currentTime().seconds
+                guard finished, landed.isFinite, abs(landed - pending.target) <= (local ? 0.15 : 1.1) else {
                     // A failed range seek must not resume the old position or replay from zero.
                     player.pause()
                     self.failedSeek = true
@@ -419,7 +521,8 @@ nonisolated final class AVPlayerPlaybackEngine: PlaybackEngine, @unchecked Senda
         }
     }
     func stop() { lock.withLock { stopLocked() } }
-    private func stopLocked() {
+
+    func stopLocked() {
         cancelQualityReplacementLocked()
         finishQualityFadeLocked()
         stopWatchdogLocked()
@@ -439,6 +542,8 @@ nonisolated final class AVPlayerPlaybackEngine: PlaybackEngine, @unchecked Senda
         bufferObservation?.invalidate(); bufferObservation = nil
         formatInspectionTask?.cancel(); formatInspectionTask = nil
         decodedCodec = nil
+        decodedKbps = nil
+        decodedFormat = nil
         for meter in meters.values { meter.setActive(false) }
         meters.removeAll()
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
@@ -457,460 +562,6 @@ nonisolated final class AVPlayerPlaybackEngine: PlaybackEngine, @unchecked Senda
         queuedItem = nil; queuedURL = nil; currentURL = nil
         currentHeaders = [:]; queuedHeaders = [:]
         seekDeadline = .distantPast
-    }
-    private func observeItem(_ item: AVPlayerItem, generation: UInt64) {
-        formatInspectionTask?.cancel(); formatInspectionTask = nil
-        decodedCodec = nil
-        if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
-        statusObservation?.invalidate()
-        bufferObservation?.invalidate(); bufferObservation = nil
-        promptGate.reset(armed: supportsPromptPlayback && player?.timeControlStatus != .playing)
-        let id = ObjectIdentifier(item)
-        for (key, meter) in meters { meter.setActive(key == id) }
-        // Release the completed item's tap while retaining the prebuffered next item.
-        meters = meters.filter { $0.key == id || $0.key == queuedItem.map(ObjectIdentifier.init) }
-        observedItem = item
-        let emit = handler
-        endObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: nil) { note in
-            // The queue may already have advanced or drained by the next progress tick.
-            let time = (note.object as? AVPlayerItem)?.currentTime().seconds
-            emit?(.ended(generation, id, itemTime: time))
-        }
-        statusObservation = item.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
-            self?.observationQueue.async { [weak self] in
-                guard let self else { return }
-                self.lock.withLock {
-                    guard self.generation == generation, self.player?.currentItem === item else { return }
-                    if item.status == .readyToPlay {
-                        self.issuePendingSeekLocked()
-                        self.inspectCodecLocked(item, generation: generation)
-                        self.attemptPromptStartupLocked()
-                    }
-                    if item.status == .failed { emit?(.failed(generation, id, .classify(item.error, httpStatus: item.errorLog()?.events.last?.errorStatusCode))) }
-                }
-            }
-        }
-        if promptGate.isArmed {
-            armPromptPlaybackLocked(item, generation: generation)
-        }
-    }
-
-    private var supportsPromptPlayback: Bool {
-        promptStartupBuffer != nil && currentURL?.isFileURL == false
-            && currentURL?.pathExtension.lowercased() != "m3u8"
-    }
-
-    private func armPromptPlaybackLocked(_ item: AVPlayerItem, generation: UInt64) {
-        guard supportsPromptPlayback, promptGate.isArmed else { return }
-        if bufferObservation == nil {
-            bufferObservation = item.observe(\.loadedTimeRanges, options: [.new]) { [weak self] item, _ in
-                self?.observationQueue.async { [weak self] in
-                    guard let self else { return }
-                    self.lock.withLock {
-                        guard self.generation == generation, self.player?.currentItem === item else { return }
-                        self.attemptPromptStartupLocked()
-                    }
-                }
-            }
-        }
-        attemptPromptStartupLocked()
-    }
-
-    private func attemptPromptStartupLocked() {
-        guard promptGate.isArmed, let player else { return }
-        if player.timeControlStatus == .playing {
-            promptGate.didStartPlaying()
-            bufferObservation?.invalidate(); bufferObservation = nil
-            return
-        }
-        guard intendsToPlay, pendingSeek == nil, executingSeek == nil,
-              let url = currentURL, !url.isFileURL, url.pathExtension.lowercased() != "m3u8",
-              let item = player.currentItem, item.status == .readyToPlay,
-              player.timeControlStatus == .waitingToPlayAtSpecifiedRate,
-              player.reasonForWaitingToPlay == .toMinimizeStalls,
-              let startup = promptStartupBuffer else { return }
-        // A prompt is only for opening a new item or an explicit seek. Forcing
-        // playImmediately after each underrun bypasses AVFoundation's throughput
-        // estimate and produces repeated short bursts on an unsustainable link.
-        let cushion = startup
-        let remaining = item.duration.seconds - item.currentTime().seconds
-        let minimum = remaining.isFinite && remaining > 0 ? min(cushion, remaining) : cushion
-        guard PlaybackBufferPolicy.canStartPromptly(bufferedAhead: bufferedDuration, minimum: minimum) else { return }
-        // Resume once playable audio returns, with a larger cushion after an underrun.
-        // AVFoundation still waits automatically when the buffer really is empty.
-        guard promptGate.consume(position: item.currentTime().seconds) else { return }
-        bufferObservation?.invalidate(); bufferObservation = nil
-        player.playImmediately(atRate: 1)
-    }
-
-    private func inspectCodecLocked(_ item: AVPlayerItem, generation: UInt64) {
-        guard formatInspectionTask == nil else { return }
-        formatInspectionTask = Task(priority: .utility) { [weak self, weak item] in
-            guard let item else { return }
-            do {
-                let itemTracks = await MainActor.run { item.tracks.compactMap(\.assetTrack) }
-                let tracks: [AVAssetTrack]
-                if itemTracks.isEmpty {
-                    let asset = await MainActor.run { item.asset }
-                    tracks = try await asset.loadTracks(withMediaType: .audio)
-                } else {
-                    tracks = itemTracks.filter { $0.mediaType == .audio }
-                }
-                guard let track = tracks.first, !Task.isCancelled else { return }
-                if #unavailable(iOS 27, macOS 27) {
-                    let owner = self
-                    await MainActor.run {
-                        guard let owner else { return }
-                        owner.lock.withLock {
-                            guard owner.allowsAudioAnalysis,
-                                  owner.generation == generation, owner.player?.currentItem === item,
-                                  owner.currentURL?.pathExtension.lowercased() != "m3u8",
-                                  owner.meters[ObjectIdentifier(item)] == nil,
-                                  let meter = NativePlaybackMeterTap() else { return }
-                            meter.attach(to: item, trackID: track.trackID)
-                            meter.setActive(true)
-                            owner.meters[ObjectIdentifier(item)] = meter
-                        }
-                    }
-                }
-                let descriptions = try await track.load(.formatDescriptions)
-                guard !Task.isCancelled, let description = descriptions.first,
-                      let format = CMAudioFormatDescriptionGetStreamBasicDescription(description),
-                      let codec = Self.codecName(format.pointee.mFormatID), let self else { return }
-                self.lock.withLock {
-                    guard self.generation == generation, self.player?.currentItem === item else { return }
-                    self.decodedCodec = codec
-                    self.handler?(.codec(generation, ObjectIdentifier(item), codec))
-                }
-            } catch {
-                // Do not infer decoded bytes from the requested URL/codec.
-                Logger.player.debug("Native format inspection unavailable: \(error.localizedDescription)")
-            }
-        }
-    }
-
-    private static func codecName(_ format: AudioFormatID) -> String? {
-        switch format {
-        case kAudioFormatMPEG4AAC, kAudioFormatMPEG4AAC_HE, kAudioFormatMPEG4AAC_HE_V2: "AAC"
-        case kAudioFormatMPEGLayer3: "MP3"
-        case kAudioFormatAppleLossless: "ALAC"
-        case kAudioFormatFLAC: "FLAC"
-        case kAudioFormatLinearPCM: "PCM"
-        case kAudioFormatOpus: "Opus"
-        case kAudioFormatAC3: "AC3"
-        case kAudioFormatEnhancedAC3: "EAC3"
-        default: nil
-        }
-    }
-    func startWatchdog(generation: UInt64) {
-        lock.withLock {
-            guard watchdog == nil, generation == self.generation else { return }
-            watchdogID &+= 1
-            let id = watchdogID
-            watchdog = Task { [weak self] in
-                var monitor = PlaybackStallMonitor()
-                defer { self?.finishWatchdog(id: id) }
-                while !Task.isCancelled {
-                    do { try await Task.sleep(for: .seconds(1)) } catch { return }
-                    guard let self else { return }
-                    let sample = self.lock.withLock { () -> (Double, Bool, Bool)? in
-                        guard generation == self.generation, id == self.watchdogID,
-                              let player = self.player, let item = player.currentItem,
-                              player.timeControlStatus != .paused else { return nil }
-                        return (item.currentTime().seconds,
-                                !item.isPlaybackLikelyToKeepUp || item.isPlaybackBufferEmpty || player.reasonForWaitingToPlay != nil,
-                                Date() < self.seekDeadline)
-                    }
-                    guard let sample else { return }
-                    if monitor.observe(mediaTime: sample.0, now: ProcessInfo.processInfo.systemUptime, cannotPlay: sample.1, isSeeking: sample.2) {
-                        self.eventHandler?(.stalled(generation))
-                        monitor = PlaybackStallMonitor()
-                    }
-                }
-            }
-        }
-    }
-    func stopWatchdog() { lock.withLock { stopWatchdogLocked() } }
-    private func stopWatchdogLocked() { watchdogID &+= 1; watchdog?.cancel(); watchdog = nil }
-    private func finishWatchdog(id: UInt64) { lock.withLock { if watchdogID == id { watchdog = nil } } }
-    private static func finite(_ seconds: Double?) -> Double { seconds?.isFinite == true ? max(0, seconds!) : 0 }
-    private func makeMeteredItem(url: URL, headers: [String: String]) -> AVPlayerItem {
-        let item = Self.makeItem(url: url, headers: headers)
-        if #available(iOS 27, macOS 27, *), allowsAudioAnalysis,
-           let meter = NativePlaybackMeterTap(trackMix: true) {
-            meters[ObjectIdentifier(item)] = meter
-            Task { @MainActor [weak self, weak item] in
-                guard let self, let item else { return }
-                self.lock.withLock {
-                    guard self.meters[ObjectIdentifier(item)] === meter,
-                          self.player?.currentItem === item || self.queuedItem === item else { return }
-                    meter.attach(to: item, trackID: AVAudioMixInputParametersTrackID.mixID.rawValue)
-                }
-            }
-        }
-        return item
-    }
-    private static func makeItem(url: URL, headers: [String: String]) -> AVPlayerItem {
-        let options: [String: Any]? = headers.isEmpty ? nil : ["AVURLAssetHTTPHeaderFieldsKey": headers]
-        let item = AVPlayerItem(asset: AVURLAsset(url: url, options: options))
-        item.preferredForwardBufferDuration = 0
-        item.allowedAudioSpatializationFormats = .multichannel
-        return item
-    }
-    /// Prepare a second, silent decoder while the current stream continues. The returned token
-    /// carries no authority to publish state: PlayerService revalidates the network and command.
-    func prepareLosslessReplacement(url: URL, headers: [String: String], timelineOffset: Double) async -> UUID? {
-        let replacement: QualityReplacement? = lock.withLock {
-            cancelQualityReplacementLocked()
-            guard intendsToPlay, !isSeeking, timelineOffset.isFinite,
-                  let player, let item = player.currentItem,
-                  player.timeControlStatus == .playing, !player.isExternalPlaybackActive else { return nil }
-            let nextItem = Self.makeItem(url: url, headers: headers)
-            nextItem.preferredForwardBufferDuration = 5
-            let next = AVQueuePlayer(playerItem: nextItem)
-            next.volume = 0
-            next.allowsExternalPlayback = false
-            #if os(iOS)
-            next.audiovisualBackgroundPlaybackPolicy = .continuesIfPossible
-            #endif
-            let prepared = QualityReplacement(player: next, item: nextItem, url: url, headers: headers,
-                                               outgoingID: ObjectIdentifier(item), offset: timelineOffset)
-            qualityReplacement = prepared
-            qualityPreparationStage = "loading"
-            return prepared
-        }
-        guard let replacement else { return nil }
-        let id = replacement.id
-        return await withTaskCancellationHandler {
-            var retained = false
-            defer { if !retained { cancelQualityReplacement(id: id) } }
-            let deadline = ContinuousClock.now.advanced(by: .seconds(12))
-            do {
-                // Poll only this bounded preparation, not the normal playback loop.
-                while !lock.withLock({ replacement.player.status == .readyToPlay && replacement.item.status == .readyToPlay }) {
-                    try await waitForQualityReplacement(id, deadline: deadline)
-                }
-                // Install the analysis tap while this decoder is still silent. Attaching an
-                // audio mix after the audible handoff can rebuild its rendering pipeline.
-                await MainActor.run {
-                    self.lock.withLock {
-                        guard self.replacementIsCurrentLocked(id), self.allowsAudioAnalysis,
-                              let meter = NativePlaybackMeterTap(trackMix: true) else { return }
-                        let trackID: CMPersistentTrackID
-                        if #available(iOS 27, macOS 27, *) {
-                            trackID = AVAudioMixInputParametersTrackID.mixID.rawValue
-                        } else if let track = replacement.item.tracks.first?.assetTrack {
-                            trackID = track.trackID
-                        } else { return }
-                        meter.setActive(false)
-                        meter.attach(to: replacement.item, trackID: trackID)
-                        replacement.meter = meter
-                    }
-                }
-                let started = lock.withLock { () -> Bool in
-                    guard replacementIsCurrentLocked(id), let outgoing = player?.currentItem else { return false }
-                    let target = outgoing.currentTime().seconds + replacement.offset
-                    guard target.isFinite, target >= 0 else { return false }
-                    qualityPreparationStage = "seeking"
-                    replacement.player.seek(to: CMTime(seconds: target, preferredTimescale: 44_100),
-                                            toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] finished in
-                        self?.lock.withLock {
-                            guard self?.qualityReplacement?.id == id else { return }
-                            replacement.seekFinished = finished
-                            self?.qualityPreparationStage = finished ? "seek_ready" : "seek_failed"
-                        }
-                    }
-                    return true
-                }
-                guard started else { return nil }
-                while lock.withLock({ replacement.seekFinished == nil }) {
-                    try await waitForQualityReplacement(id, deadline: deadline)
-                }
-                guard lock.withLock({ replacement.seekFinished == true && replacementIsCurrentLocked(id) }) else { return nil }
-                lock.withLock {
-                    guard replacementIsCurrentLocked(id), replacement.player.status == .readyToPlay else { return }
-                    replacement.player.preroll(atRate: 1) { [weak self] finished in
-                        self?.lock.withLock {
-                            guard self?.qualityReplacement?.id == id else { return }
-                            replacement.prerollFinished = finished
-                            self?.qualityPreparationStage = finished ? "preroll_ready" : "preroll_failed"
-                        }
-                    }
-                    replacement.inspectionTask = Task { [weak self] in
-                        let asset = await MainActor.run { replacement.item.asset }
-                        let tracks = try? await asset.loadTracks(withMediaType: .audio)
-                        let descriptions = try? await tracks?.first?.load(.formatDescriptions)
-                        let codec = descriptions?.first.flatMap { description -> String? in
-                            guard let format = CMAudioFormatDescriptionGetStreamBasicDescription(description) else { return nil }
-                            return Self.codecName(format.pointee.mFormatID)
-                        }
-                        self?.lock.withLock {
-                            guard self?.qualityReplacement?.id == id else { return }
-                            replacement.losslessCodec = codec.flatMap { ["FLAC", "ALAC", "PCM"].contains($0) ? $0 : nil }
-                            replacement.inspectionFinished = true
-                        }
-                    }
-                }
-                while lock.withLock({ replacement.prerollFinished == nil || !replacement.inspectionFinished }) {
-                    try await waitForQualityReplacement(id, deadline: deadline)
-                }
-                let warmed = lock.withLock { () -> Bool in
-                    guard replacementIsCurrentLocked(id), replacement.prerollFinished == true,
-                          replacement.losslessCodec != nil else { return false }
-                    // Preroll alone can stop filling while paused. Let the silent decoder run
-                    // until it has buffered the outgoing stream's *current* position as well.
-                    qualityPreparationStage = "buffering"
-                    replacement.player.play()
-                    return true
-                }
-                guard warmed else { return nil }
-                while !lock.withLock({
-                    guard let outgoing = player?.currentItem else { return false }
-                    return replacement.player.timeControlStatus == .playing
-                        && bufferedAhead(replacement.item, at: outgoing.currentTime().seconds + replacement.offset) >= 2
-                }) {
-                    try await waitForQualityReplacement(id, deadline: deadline)
-                }
-                let synchronized = lock.withLock { () -> Bool in
-                    qualityPreparationStage = "preroll=\(String(describing: replacement.prerollFinished)) codec=\(replacement.losslessCodec ?? "unavailable")"
-                    guard replacementIsCurrentLocked(id), replacement.prerollFinished == true,
-                          replacement.losslessCodec != nil, let outgoing = player?.currentItem else { return false }
-                    let position = outgoing.currentTime().seconds + replacement.offset
-                    qualityPreparationStage += " buffer_s=\(bufferedAhead(replacement.item, at: position))"
-                    guard bufferedAhead(replacement.item, at: position) >= 2 else { return false }
-                    // Apple's synchronized-rate API requires automatic waiting to be disabled.
-                    // Preroll and the loaded-range check above supply the data before the clock moves.
-                    replacement.player.automaticallyWaitsToMinimizeStalling = false
-                    replacement.player.setRate(1, time: CMTime(seconds: position, preferredTimescale: 44_100),
-                                               atHostTime: CMClockGetTime(CMClockGetHostTimeClock()))
-                    qualityPreparationStage = "synchronizing"
-                    return true
-                }
-                guard synchronized else { return nil }
-                var stableSamples = 0
-                while stableSamples < 4 {
-                    try await waitForQualityReplacement(id, deadline: deadline)
-                    stableSamples = lock.withLock {
-                        replacementIsAlignedLocked(id) ? stableSamples + 1 : 0
-                    }
-                }
-                retained = true
-                lock.withLock { qualityPreparationStage = "ready" }
-                return id
-            } catch { return nil }
-        } onCancel: { [weak self] in self?.cancelQualityReplacement(id: id) }
-    }
-
-    private func waitForQualityReplacement(_ id: UUID, deadline: ContinuousClock.Instant) async throws {
-        try Task.checkCancellation()
-        guard ContinuousClock.now < deadline, lock.withLock({ replacementIsCurrentLocked(id) }) else {
-            throw CancellationError()
-        }
-        try await Task.sleep(for: .milliseconds(30))
-    }
-
-    private func replacementIsCurrentLocked(_ id: UUID) -> Bool {
-        guard let replacement = qualityReplacement, replacement.id == id,
-              let item = player?.currentItem else { return false }
-        return ObjectIdentifier(item) == replacement.outgoingID && intendsToPlay && !isSeeking
-            && player?.timeControlStatus == .playing && player?.isExternalPlaybackActive == false
-            && replacement.item.status != .failed
-    }
-
-    private func bufferedAhead(_ item: AVPlayerItem, at position: Double) -> Double {
-        PlaybackBufferPolicy.bufferedAhead(position: position, ranges: item.loadedTimeRanges.map {
-            ($0.timeRangeValue.start.seconds, $0.timeRangeValue.duration.seconds)
-        })
-    }
-
-    private func replacementIsAlignedLocked(_ id: UUID) -> Bool {
-        guard replacementIsCurrentLocked(id), let replacement = qualityReplacement,
-              let outgoing = player?.currentItem, replacement.player.timeControlStatus == .playing else { return false }
-        let target = outgoing.currentTime().seconds + replacement.offset
-        return abs(replacement.item.currentTime().seconds - target) <= 0.025
-            && bufferedAhead(replacement.item, at: target) >= 1.5
-    }
-
-    /// Synchronous adoption lets PlayerService change the source and absolute-clock offset in
-    /// the same actor turn. Both decoders are already moving; an 80 ms linear blend avoids a click.
-    func commitLosslessReplacement(_ id: UUID) -> Bool {
-        lock.withLock {
-            guard replacementIsAlignedLocked(id), let replacement = qualityReplacement,
-                  let outgoing = player else { return false }
-            let retainedGeneration = generation
-            let analysis = allowsAudioAnalysis
-            qualityReplacement = nil
-            player = nil // Detach without stopping the audible outgoing decoder.
-            stopLocked()
-            generation = retainedGeneration
-            player = replacement.player
-            currentURL = replacement.url
-            currentHeaders = replacement.headers
-            intendsToPlay = true
-            allowsAudioAnalysis = analysis
-            forwardBuffer = 5
-            replacement.player.automaticallyWaitsToMinimizeStalling = true
-            replacement.player.allowsExternalPlayback = true
-            if let meter = replacement.meter { meters[ObjectIdentifier(replacement.item)] = meter }
-            observeItem(replacement.item, generation: generation)
-            observePlayerLocked(replacement.player, generation: generation)
-            decodedCodec = replacement.losslessCodec
-            outgoingQualityPlayer = outgoing
-            qualityFadeProgress = 0
-            qualityFadeTask = Task { [weak self] in
-                let start = ContinuousClock.now
-                while !Task.isCancelled {
-                    guard let self else { return }
-                    let done = self.lock.withLock {
-                        guard self.outgoingQualityPlayer === outgoing else { return true }
-                        let elapsed = RuntimeDiagnostics.milliseconds(start.duration(to: .now))
-                        let fraction = min(1, Float(elapsed) / 80)
-                        self.qualityFadeProgress = fraction
-                        self.player?.volume = self.storedVolume * fraction
-                        outgoing.volume = self.storedVolume * (1 - fraction)
-                        if fraction >= 1 { self.finishQualityFadeLocked(); return true }
-                        return false
-                    }
-                    if done { return }
-                    do { try await Task.sleep(for: .milliseconds(10)) } catch { return }
-                }
-            }
-            return true
-        }
-    }
-
-    func cancelQualityReplacement(id: UUID? = nil) {
-        lock.withLock {
-            guard id == nil || qualityReplacement?.id == id else { return }
-            cancelQualityReplacementLocked()
-        }
-    }
-
-    private func cancelQualityReplacementLocked() {
-        guard let replacement = qualityReplacement else { return }
-        qualityReplacement = nil
-        replacement.meter?.setActive(false)
-        replacement.inspectionTask?.cancel()
-        replacement.player.cancelPendingPrerolls()
-        replacement.item.cancelPendingSeeks()
-        replacement.player.pause()
-        replacement.player.removeAllItems()
-        Task { @MainActor in replacement.item.asset.cancelLoading() }
-    }
-
-    private func finishQualityFadeLocked() {
-        qualityFadeTask?.cancel(); qualityFadeTask = nil
-        outgoingQualityPlayer?.pause()
-        let removedItems = outgoingQualityPlayer?.items() ?? []
-        outgoingQualityPlayer?.removeAllItems()
-        outgoingQualityPlayer = nil
-        if !removedItems.isEmpty {
-            Task { @MainActor in
-                for item in removedItems { item.asset.cancelLoading() }
-            }
-        }
-        qualityFadeProgress = 1
-        player?.volume = storedVolume
     }
 
     deinit { stopLocked() }

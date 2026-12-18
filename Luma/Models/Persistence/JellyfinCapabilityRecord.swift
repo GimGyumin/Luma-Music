@@ -26,10 +26,6 @@ nonisolated struct JellyfinCapabilitySnapshot: Sendable, Equatable {
     let serverName: String?
     let checkedAt: Date
     let featureSupport: [JellyfinFeature: JellyfinFeatureSupport]
-
-    func support(for feature: JellyfinFeature) -> JellyfinFeatureSupport {
-        featureSupport[feature] ?? .unknown
-    }
 }
 
 /// Server-scoped, expiring capability cache. Features remain unknown until their actual

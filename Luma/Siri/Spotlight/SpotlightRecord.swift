@@ -1,3 +1,10 @@
+// Luma — Music client for Subsonic/OpenSubsonic servers
+// Copyright holders: see COPYRIGHT and NOTICE in the project root.
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 import Foundation
 import SwiftSonic
 import CryptoKit
@@ -29,6 +36,8 @@ nonisolated struct SpotlightRecord: Codable, Sendable, Equatable {
     var coverID: String? = nil
     var isFavorite: Bool? = nil
     var isDownloaded: Bool? = nil
+    /// Server names replaced by translations.
+    var alternateNames: [String]? = nil
 
     var entityID: String { LumaEntityID(serverId: serverID, localId: localID).rawValue }
     var key: String { kind.rawValue + ":" + entityID }
@@ -101,6 +110,33 @@ nonisolated struct SpotlightRecord: Codable, Sendable, Equatable {
         result += snapshot.artists.map { Self(kind: .artist, serverID: serverID, localID: $0.id, title: $0.name, coverID: $0.coverArtId) }
         result += snapshot.playlists.map { Self(kind: .playlist, serverID: serverID, localID: $0.id, title: $0.name,
             summary: $0.summary, trackCount: $0.trackCount, owner: $0.owner, coverID: $0.coverArtId) }
-        return result
+        return result.map { $0.translated() }
+    }
+}
+
+extension SpotlightRecord {
+    /// The names the app shows, keeping the server's for search.
+    nonisolated func translated() -> Self {
+        var copy = self
+        var originals: [String] = []
+        func use(_ translation: String?, instead original: String) -> String? {
+            guard let translation, translation != original else { return nil }
+            originals.append(original)
+            return translation
+        }
+        let translatedTitle = switch kind {
+        case .song: LocalizedTitleIndex.translatedSong(localID, title)
+        case .album: LocalizedTitleIndex.translatedAlbum(localID, title)
+        case .artist: LocalizedTitleIndex.translatedArtist(title)
+        case .playlist: String?.none
+        }
+        copy.title = use(translatedTitle, instead: title) ?? title
+        if let artist { copy.artist = use(LocalizedTitleIndex.translatedArtist(artist), instead: artist) ?? artist }
+        if let albumArtist {
+            copy.albumArtist = use(LocalizedTitleIndex.translatedArtist(albumArtist), instead: albumArtist) ?? albumArtist
+        }
+        if let album { copy.album = use(LocalizedTitleIndex.translatedAlbum(albumID, album), instead: album) ?? album }
+        copy.alternateNames = originals.isEmpty ? nil : Array(Set(originals)).sorted()
+        return copy
     }
 }

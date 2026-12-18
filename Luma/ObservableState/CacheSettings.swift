@@ -85,7 +85,6 @@ final class CacheSettings {
     static let storageOptionsMB = [512, 1_024, 2_048, 4_096, 8_192, 16_384]
     static let defaultMaxCacheMegabytes = 2_048
     static let defaultFormat: CacheFormat = .matchStream
-    static let defaultCacheOverCellular: Bool = false
 
     private static let maxCacheMegabytesKey = "luma.cache.maxMegabytes"
     private static let cacheFormatKey = "luma.cache.format"

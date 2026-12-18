@@ -17,36 +17,24 @@ struct AdaptiveAlbumShelf: View {
     @Namespace private var albumNamespace
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @ScaledMetric(relativeTo: .body) private var prominentTextHeight: CGFloat = 56
     @State private var availableWidth: CGFloat = 0
 
     private var usesIPadShelfLayout: Bool {
-        LumaDashboardLayout.usesIPadLayout(for: horizontalSizeClass)
+        LumaDashboardLayout.usesRegularCanvas(horizontal: horizontalSizeClass, vertical: verticalSizeClass)
     }
 
     private var itemSize: CGFloat {
-        #if os(macOS)
-        // Music's macOS shelves step from 160 at the narrow window to 184 at
-        // wide window widths; the cards do not stretch to fill the row.
-        switch availableWidth {
-        case ..<850:  return 160
-        case ..<1100: return 164
-        default:      return 184
-        }
-        #else
         if usesIPadShelfLayout {
             return LumaDashboardLayout.regularItemSize
         }
         return horizontalSizeClass == .regular ? 180 : (prominent ? 160 : 150)
-        #endif
     }
 
     private var cardSpacing: CGFloat {
-        #if os(macOS)
-        20
-        #else
         usesIPadShelfLayout ? LumaDashboardLayout.regularItemSpacing : LumaSpacing.m
-        #endif
     }
 
     /// Cover + title (+ optional artist) — keep ScrollView height stable across size-class changes.
@@ -93,11 +81,11 @@ struct AdaptiveAlbumShelf: View {
                 .frame(width: itemSize, height: itemSize)
                 .lumaCoverStyle(cornerRadius: LumaCornerRadius.large)
                 .lumaMatchedTransitionSource(id: sourceID, in: namespace)
-            Text(album.name)
+            Text(album.shownName)
                 .foregroundStyle(.primary)
                 .font(titleFont)
                 .lineLimit(1)
-            if showArtist, let artist = album.artist {
+            if showArtist, let artist = album.shownArtist {
                 Text(artist)
                     .font(artistFont)
                     .foregroundStyle(.secondary)
@@ -133,8 +121,8 @@ struct AlbumShelfCollectionView: View {
                             CoverArtView(id: album.coverArt ?? album.id, size: 360)
                                 .aspectRatio(1, contentMode: .fit).lumaCoverStyle(cornerRadius: LumaCornerRadius.large)
                                 .lumaMatchedTransitionSource(id: sourceID, in: namespace)
-                            Text(album.name).font(.body.weight(.semibold)).lineLimit(1)
-                            if let artist = album.artist { Text(artist).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }
+                            Text(album.shownName).font(.body.weight(.semibold)).lineLimit(1)
+                            if let artist = album.shownArtist { Text(artist).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }
                         }.foregroundStyle(.primary)
                     }.buttonStyle(.plain).albumLongPressMenu(album)
                 }

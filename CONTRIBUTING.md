@@ -1,14 +1,4 @@
-# Contributing to Luma Music
-
-**Good music deserves thoughtful software.**
-
-Luma Music is an independent, open-source player. We're refining the project and now targeting a stable iPhone/iPad 1.0 release in **early 2027**, subject to testing. Follow-up release candidates will continue, with the next RC focusing on small fixes and iPad UI corrections.
-
-Looking for a way to help? Start with the [documentation](docs/README.md), review the [roadmap](docs/ROADMAP.md), join [Discussions](https://github.com/GimGyumin/Luma-Music/discussions), or [report a problem](https://github.com/GimGyumin/Luma-Music/issues/new/choose).
-
-If you enjoy the project, consider [giving it a ⭐ star](https://github.com/GimGyumin/Luma-Music). Every little bit helps.
-
----
+# Contributing to Luma
 
 ## Development Rules
 
@@ -107,6 +97,10 @@ This is safe whenever the type is `Sendable` and holds no mutable state.
 similar value-type constants all qualify. When in doubt, add `nonisolated` —
 the compiler will tell you if it cannot be applied.
 
+### UX writing
+
+Every user-visible string has an English and a Korean entry in the string catalog. English uses Sign In/Sign Out and Title Case for controls; Korean uses the approved glossary, 합니다체 for explanations and 하십시오체 for instructions. Alerts name the action, not Yes/No.
+
 ### Design system
 
 All UI code must use the design system. Never write magic-number spacing, hardcoded colors, or one-off font modifiers in view files.
@@ -139,15 +133,33 @@ implementing each numbered Étape.
 
 ---
 
+## Diagnostics invariants
+
+1. Telemetry is observational. No playback, cache, lyrics, search, or network
+   decision may read a diagnostics result.
+2. Trace names come only from `DiagnosticsTraceName`; attributes/values come from
+   the closed `DiagnosticsAttribute`/`DiagnosticsValue` enums. Never build a name
+   or attribute from a song, artist, album, account, server, URL, or free-form string.
+3. Firebase collection is opt-in and off by default. Tests use the local sink.
+   A missing `GoogleService-Info.plist` must never break a build or launch.
+4. Never send credentials, query strings, request URLs, server hosts, lyrics,
+   listening history, or `Error.localizedDescription`.
+5. Do not call the diagnostics API from an audio render callback or a per-frame
+   animation loop. Use an actor/MainActor event boundary instead.
+
+See `docs/FIREBASE_DIAGNOSTICS.md`, `docs/PERFORMANCE_TRACES.md`, and
+`docs/DIAGNOSTICS_PRIVACY.md`.
+
 ## Quality gates
 
-Before pushing to `origin/main`, the build must be **warning-free** (excluding
-the known acceptable warnings listed below).
+Before pushing, the build must be **warning-free** (excluding the known
+acceptable warnings listed below). This repository is **iOS/iPadOS only**; the
+macOS target lives in the separate Luma-Mac project.
 
 Run the following commands and inspect the filtered output — it must be empty:
 
 ```sh
-# iOS (required)
+# iOS Simulator build (required)
 xcodebuild -scheme Luma \
   -destination 'generic/platform=iOS Simulator' \
   clean build 2>&1 \
@@ -155,24 +167,25 @@ xcodebuild -scheme Luma \
   | grep -v "/SourcePackages/" \
   | grep -v "appintentsmetadataprocessor"
 
-# macOS (required) — the target ships alongside iOS, so it is gated on every PR.
-# CODE_SIGNING_ALLOWED=NO keeps the gate runnable on machines without the
-# Developer ID certificate; signing is not part of the quality gate.
-xcodebuild -scheme Luma \
-  -destination 'generic/platform=macOS' \
-  CODE_SIGNING_ALLOWED=NO \
-  clean build 2>&1 \
-  | grep -E "warning:|error:" \
-  | grep -v "/SourcePackages/" \
-  | grep -v "appintentsmetadataprocessor" \
-  | grep -v "AppIcon.appiconset"
-
-# Test target (required) — the app-only gate let the test target rot unseen.
-# A macOS destination needs no simulator runtime, and runs the suite instead of
-# only compiling it (same shape as CI and the release workflow).
+# Unit tests (required) — needs Xcode 27+ and an iOS Simulator runtime.
+# CI picks the newest installed iPhone automatically; locally choose any
+# installed iPhone (no model is required).
+SIMULATOR_UDID="$(xcrun simctl list devices available | awk -F '[()]' '/iPhone/ {print $2; exit}')"
 xcodebuild test -project Luma.xcodeproj -scheme LumaTests \
-  -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO
+  -destination "platform=iOS Simulator,id=${SIMULATOR_UDID}" \
+  CODE_SIGNING_ALLOWED=NO
 ```
+
+CI also builds Release and creates an **unsigned archive for verification**.
+Signing and device installation are separate manual release steps.
+
+**Toolchain:** Xcode 27+ with the iOS 27 SDK is required. The project uses 42
+`#available(iOS 27.0, *)` paths. The default GitHub Actions runner is the
+generally available `xcode-27` image (arm64). `LUMA_CI_RUNNER` remains available
+for a self-hosted/other runner; `LUMA_XCODE_VERSION` optionally pins an exact
+Xcode version; empty selects the newest installed 27.x. Do not lower the project
+APIs. The simulator is selected dynamically from the runner's available iPhones.
+
 
 Any new warning must be fixed or explicitly added to the "Known acceptable
 warnings" section with full justification before merging.
@@ -181,13 +194,19 @@ warnings" section with full justification before merging.
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs on every push to `main` and on every pull request:
+`.github/workflows/ci.yml` runs on every push to `main`/`recovery/**` and on
+every pull request:
 
 | Job | What it enforces |
 |-----|------------------|
-| **iOS build (warning gate)** | Clean iOS Simulator build; fails on any warning or error that is not a documented exception. |
-| **macOS build (warning gate)** | Clean unsigned macOS build; same gate, so the second target can no longer rot silently. |
-| **Unit tests** | `LumaTests` on a macOS destination — simulator-runtime independent, matching the release workflow. |
+| **iOS Simulator build (warning gate)** | Clean Debug build; fails on any warning or error that is not a documented exception. |
+| **iOS Simulator unit tests** | `LumaTests` on an available iPhone simulator. |
+| **Authenticated listening journey** | `LumaUITests` against the loopback fixture server. |
+| **Release build / archive / IPA** | Release device build, unsigned `.xcarchive`, and an unsigned verification-only IPA. Nothing is published. |
+
+All iOS jobs default to the `xcode-27` runner. Unit and UI jobs use
+`.github/actions/select-ios-simulator` to pick the newest available iPhone; do
+not hardcode a simulator model.
 
 The gates apply the same filters as the commands above plus the patterns listed
 under "Known acceptable warnings". Adding a filter without an entry there is a
@@ -196,9 +215,14 @@ silent regression: the entry is what makes the exception reviewable and dated.
 Run the same gates locally before pushing:
 
 ```sh
+SIMULATOR_UDID="$(xcrun simctl list devices available | awk -F '[()]' '/iPhone/ {print $2; exit}')"
 xcodebuild test -project Luma.xcodeproj -scheme LumaTests \
-  -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO
+  -destination "platform=iOS Simulator,id=${SIMULATOR_UDID}" \
+  CODE_SIGNING_ALLOWED=NO
 ```
+
+See [`docs/RELEASE.md`](docs/RELEASE.md) for the release policy, Xcode 27
+runner constraint, manual signing steps and RC2 preservation.
 
 ---
 
@@ -232,20 +256,9 @@ warning: Metadata extraction skipped. No AppIntents.framework dependency found.
 
 ---
 
-### App icon PNG size mismatch
-
-```
-warning: AppIcon.appiconset/luma-wow-loop-1024 N.png is 1024x1024 but should be <size>.
-```
-
-| Field    | Details |
-|----------|---------|
-| **Source** | `Assets.xcassets/AppIcon.appiconset` — 10 PNG slots for macOS sizes 16×16 through 512×512 |
-| **Cause** | All macOS app icon slots are currently filled with the 1024×1024 master PNG. Xcode compiles them but emits a size-mismatch warning for each slot that expects a smaller size. iOS is unaffected (uses a single 1024×1024 slot). |
-| **Action** | Pre-existing warning — no code fix possible. Proper resolution requires exporting correctly-sized PNG variants (16, 32, 64, 128, 256, 512 pt, 1× and 2×) from the original icon source and replacing the placeholder assets. |
-| **Revisit** | Before App Store submission for the macOS target — regenerate the full icon set from the final design source. |
-
----
+The former macOS AppIcon size-mismatch exception is retired with the macOS
+target. Reintroduce it only in the Luma-Mac project when that project's icon
+set is audited.
 
 ## Licensing
 
@@ -261,25 +274,3 @@ All new Swift files must include the MPL-2.0 header at the top of the file:
 ```
 
 Dependencies added to the project must use MPL-2.0-compatible licenses (MIT, Apache 2.0, BSD, LGPL, or MPL itself). Non-compatible licenses (proprietary, CC-BY-NC) must be discussed and approved before inclusion.
-
-
----
-
-## Documentation
-
-The support center and user guide are part of the product, not an afterthought. When a change alters a menu name, a settings path, a default, or a user-visible limitation, update the affected documents in the same change.
-
-- **Support articles**: `docs/support/{ko,en}/<slug>.md` — front matter carries the document ID, category, type, keywords, app version, OS, and the date it was checked.
-- **User guide**: `docs/support/{ko,en}/guide/` — read-in-order chapters.
-- **In-app guides**: `docs/guides/{ko,en}/<guide-id>.md` — 15 fixed IDs loaded by `LumaURLs.guideRaw`. Do not rename or move these files; the app fetches them by path.
-- **Standards**: `docs/internal/SUPPORT_CONTENT_STYLE_GUIDE.md`, `SUPPORT_ARTICLE_TEMPLATE.md`, `SUPPORT_LOCALIZATION_GLOSSARY.md`.
-- **Process and checks**: `docs/internal/SUPPORT_CONTENT_VALIDATION.md`.
-
-Build and verify the site before committing documentation changes:
-
-```sh
-python3 scripts/build_support_site.py   # regenerates HTML, search index, manifest, hubs
-python3 scripts/check_support_site.py   # links, language parity, headings, landmarks, redirects
-```
-
-Korean and English documents must describe the same conditions and limits. A new article needs both languages, the same `id`, and a line in `SUPPORT_CONTENT_INVENTORY.md`. Only claim what the code and a build actually do: no invented menu names, settings, numbers, or screenshots.

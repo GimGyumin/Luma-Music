@@ -1,3 +1,10 @@
+// Luma — Music client for Subsonic/OpenSubsonic servers
+// Copyright holders: see COPYRIGHT and NOTICE in the project root.
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 import SwiftUI
 import SwiftSonic
 
@@ -9,31 +16,25 @@ struct SearchTabContent: View {
     @State private var localSearchQuery = ""
     @State private var viewModel: SearchViewModel?
     @State private var isSearchActive = false
-    @State private var requestedSearchFocus = false
-    @State private var macSearchFocused = false
     @FocusState private var searchFocused: Bool
 
     private var suggestionsVisible: Bool {
-        #if os(macOS)
-        macSearchFocused
-        #else
         searchFocused
-        #endif
     }
     @State private var category: SearchCategory = .all
     @State private var downloadsOnly = false
 
     private var searchQuery: Binding<String> { externalSearchQuery ?? $localSearchQuery }
     private var searchPlacement: SearchFieldPlacement {
-        #if os(iOS)
-        .navigationBarDrawer(displayMode: .always)
-        #else
-        .automatic
-        #endif
+        if #available(iOS 26.0, *) {
+            .toolbarPrincipal
+        } else {
+            .navigationBarDrawer(displayMode: .always)
+        }
     }
     private var trimmedQuery: String { searchQuery.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var serverId: String { container?.serverState.activeServer?.id.uuidString ?? "" }
-    private var isOnline: Bool { container?.serverState.isOnline != false }
+    private var isOnline: Bool { container?.serverState.canUseServer != false }
     private var searchesDownloadsOnly: Bool { isOnline && downloadsOnly }
     private var searchRunKey: String {
         "\(trimmedQuery)|\(serverId)|\(container?.serverState.isServerReachable != false)|\(searchesDownloadsOnly)|\(isOnline)|\(viewModel != nil)"
@@ -41,7 +42,7 @@ struct SearchTabContent: View {
 
     private var searchContent: some View {
         VStack(spacing: 0) {
-            if isSearchActive { searchScope }
+            if isSearchActive, path.isEmpty { searchScope }
             if !suggestionsVisible, !trimmedQuery.isEmpty { categoryPicker }
 
             Group {
@@ -74,51 +75,20 @@ struct SearchTabContent: View {
         }
     }
 
-    #if os(macOS)
-    /// Music's Search page owns a centered 458 pt field in the 52 pt toolbar
-    /// band, with history/categories below it.
-    private var macSearchPage: some View {
-        VStack(spacing: 0) {
-            GeometryReader { geometry in
-                HStack {
-                    Spacer(minLength: 0)
-                    MacSearchField(
-                        text: searchQuery,
-                        prompt: "Artists, Songs, Lyrics, and More",
-                        width: min(458, max(280, geometry.size.width - 48)),
-                        onSubmit: {
-                            macSearchFocused = false
-                            isSearchActive = false
-                        },
-                        onFocusChange: { focused in
-                            macSearchFocused = focused
-                            isSearchActive = focused || !trimmedQuery.isEmpty
-                        }
-                    )
-                    Spacer(minLength: 0)
-                }
-                .frame(height: MacDesign.Metrics.toolbarHeight)
-            }
-            .frame(height: MacDesign.Metrics.toolbarHeight)
-
-            searchContent
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-        .background(Color(nsColor: .windowBackgroundColor))
-        .accessibilityIdentifier("mac.search.page")
-    }
-    #endif
-
     private var searchableContent: some View {
         searchContent
         .navigationTitle(String(localized: "Search", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
-        .lumaAccountProfileToolbar(isVisible: isOnline && !isSearchActive)
+        // UISearchController already controls the toolbar during activation.
+        // Reconfiguring its items when isSearchActive flips can replace the
+        // first responder while the keyboard is still presenting.
+        .lumaRootTabTitleAlignment()
         .searchable(text: searchQuery, isPresented: $isSearchActive,
             placement: searchPlacement,
             prompt: isOnline ? Text("Artists, Songs, Lyrics, and More") : Text(
                 String(localized: "Library", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
             ))
         .searchFocused($searchFocused)
+        .searchDictationBehavior(.inline(activation: .onSelect))
         .onSubmit(of: .search) { searchFocused = false }
         .onAppear {
             if viewModel == nil, let container {
@@ -129,6 +99,16 @@ struct SearchTabContent: View {
                     downloads: { [weak container] query in
                         guard let id = container?.serverState.activeServer?.id else { return [] }
                         return await store.matching(query, serverId: id)
+                    },
+                    personalSignals: { [weak container] in
+                        guard let id = container?.serverState.activeServer?.id else { return [:] }
+                        return await store.signals(serverId: id)
+                    },
+                    downloadedCollections: { [weak container] query in
+                        guard let id = container?.serverState.activeServer?.id else {
+                            return .init(artists: [], albums: [], playlists: [])
+                        }
+                        return await store.collections(query, serverId: id)
                     },
                     nativeSearch: { query, limit in
                         if #available(iOS 27.0, macOS 27.0, *) {
@@ -147,26 +127,15 @@ struct SearchTabContent: View {
 
     var body: some View {
         Group {
-            #if os(macOS)
-            macSearchPage
-            #else
             searchableContent
-            #endif
         }
         .onReceive(NotificationCenter.default.publisher(for: .lumaFocusSearch)) { _ in
-            guard !searchFocused, !requestedSearchFocus else { return }
-            requestedSearchFocus = true
-            isSearchActive = true
-        }
-        .task(id: requestedSearchFocus) {
-            guard requestedSearchFocus else { return }
-            // Let searchable install its presented field before requesting the keyboard.
-            await Task.yield()
-            guard !Task.isCancelled, isSearchActive else { return }
+            // The native search tab manages activation on modern iOS. This
+            // notification is only a fallback for a deliberate legacy re-tap.
+            if #available(iOS 26.0, *) { return }
+            guard path.isEmpty, !searchFocused else { return }
             searchFocused = true
-            requestedSearchFocus = false
         }
-        .onDisappear { requestedSearchFocus = false }
         .onReceive(NotificationCenter.default.publisher(for: .lumaSearchInApp)) { note in
             guard let query = note.userInfo?["query"] as? String else { return }
             searchQuery.wrappedValue = query
@@ -180,12 +149,19 @@ struct SearchTabContent: View {
             guard container?.libraryIndexService.lastError != nil, !trimmedQuery.isEmpty else { return }
             await runSearch()
         }
+        .onChange(of: path.count) { oldDepth, depth in
+            if depth > oldDepth && searchFocused { searchFocused = false }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
+            if searchFocused { searchFocused = false }
+        }
+        .onDisappear {
+            searchFocused = false
+            isSearchActive = false
+        }
         .onChange(of: searchesDownloadsOnly) { _, _ in category = .all }
         .onChange(of: isSearchActive) { _, active in
-            if !active {
-                requestedSearchFocus = false
-                if trimmedQuery.isEmpty { category = .all }
-            }
+            if !active, trimmedQuery.isEmpty { category = .all }
         }
         .task(id: searchRunKey) { await runSearch() }
         .miniPlayerBottomMargin()
@@ -250,139 +226,21 @@ struct SearchTabContent: View {
     }
 
     @ViewBuilder private var onlineSearchLanding: some View {
-        #if os(macOS)
+        // In the field: the full recent-search list, as before. On the tab
+        // without the field: a short recent list, then Search & Discover.
         ScrollView {
-            VStack(alignment: .leading, spacing: LumaSpacing.xl) {
-                SearchHistoryListView(serverId: serverId, path: $path, embedsInScrollView: true)
-                MacSearchBrowseCategories(path: $path)
-            }
-        }
-        #else
-        ZStack {
-            SearchHistoryListView(serverId: serverId, path: $path)
-                .opacity(isSearchActive ? 1 : 0)
-                .allowsHitTesting(isSearchActive)
-                .accessibilityHidden(!isSearchActive)
-            ScrollView {
-                SearchBrowseCategories { genre in
-                    searchQuery.wrappedValue = genre
-                    category = .songs
-                    searchFocused = false
+            if isSearchActive {
+                SearchHistoryListView(serverId: serverId, path: $path, embedsInScrollView: true,
+                                      showsEmbeddedEmptyState: true)
+            } else {
+                VStack(alignment: .leading, spacing: LumaSpacing.xl) {
+                    SearchHistoryListView(serverId: serverId, path: $path, embedsInScrollView: true,
+                                          showsEmbeddedEmptyState: false, previewLimit: 4)
+                    SearchDiscoverView()
                 }
-                .padding(.top, 6)
-                .padding(.bottom, 24)
+                .padding(.top, LumaSpacing.s)
             }
-            .opacity(isSearchActive ? 0 : 1)
-            .allowsHitTesting(!isSearchActive)
-            .accessibilityHidden(isSearchActive)
         }
-        #endif
+        .scrollDismissesKeyboard(.interactively)
     }
 }
-
-#if os(iOS)
-private struct SearchBrowseCategories: View {
-    private struct Category: Identifiable {
-        let title: String
-        let query: String
-        let symbol: String
-        let colors: [Color]
-        var id: String { query }
-    }
-
-    @Environment(\.appContainer) private var container
-    @State private var genreCovers: [String: String] = [:]
-    let onSelect: (String) -> Void
-
-    private let columns = [
-        GridItem(.flexible(), spacing: 12),
-        GridItem(.flexible(), spacing: 12)
-    ]
-
-    private let genres: [Category] = [
-        Category(title: "Pop", query: "Pop", symbol: "sparkles", colors: [.pink, .purple]),
-        Category(title: "Dance", query: "Dance", symbol: "figure.dance", colors: [.green, .teal]),
-        Category(title: "Electronic", query: "Electronic", symbol: "waveform", colors: [.mint, .blue]),
-        Category(title: "Hip-Hop/Rap", query: "Hip-Hop", symbol: "music.note", colors: [.blue, .indigo]),
-        Category(title: "R&B", query: "R&B", symbol: "music.quarternote.3", colors: [.purple, .pink]),
-        Category(title: "Rock", query: "Rock", symbol: "guitars.fill", colors: [.red, .orange]),
-        Category(title: "Jazz", query: "Jazz", symbol: "pianokeys", colors: [.cyan, .blue]),
-        Category(title: "Classical", query: "Classical", symbol: "pianokeys", colors: [.indigo, .purple]),
-        Category(title: "Alternative", query: "Alternative", symbol: "bolt.fill", colors: [.orange, .pink]),
-        Category(title: "Soundtrack", query: "Soundtrack", symbol: "film.fill", colors: [.red, .purple])
-    ]
-
-    var body: some View {
-        LazyVGrid(columns: columns, spacing: 12) {
-            ForEach(genres) { genre in
-                Button { onSelect(genre.query) } label: {
-                    SearchBrowseCategoryCard(
-                        title: genre.title,
-                        systemImage: genre.symbol,
-                        colors: genre.colors,
-                        coverArtId: genreCovers[genre.query]
-                    )
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(.horizontal, 20)
-        .task(id: "\(container?.serverState.activeServer?.id.uuidString ?? "")|\(container?.libraryIndexService.lastIndexedAt?.description ?? "")") {
-            genreCovers = [:]
-            // Let the tab's first frame and transition finish before starting artwork work.
-            do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
-            let covers = await container?.libraryIndexService.browseCoverArtIDs(for: genres.map(\.query)) ?? [:]
-            guard !Task.isCancelled else { return }
-            genreCovers = covers
-        }
-    }
-}
-
-private struct SearchBrowseCategoryCard: View {
-    let title: String
-    let systemImage: String
-    let colors: [Color]
-    let coverArtId: String?
-
-    var body: some View {
-        GeometryReader { geometry in
-            ZStack(alignment: .bottomLeading) {
-                LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
-
-                if let coverArtId {
-                    CoverArtView(id: coverArtId, size: 240, tier: .thumb)
-                        .frame(width: geometry.size.width, height: geometry.size.height)
-                        .clipped()
-                        .overlay {
-                            Rectangle()
-                                .fill(colors[0])
-                                .opacity(0.55)
-                                .blendMode(.color)
-                        }
-                } else {
-                    Image(systemName: systemImage)
-                        .font(.system(size: 72, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.22))
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                        .padding(16)
-                }
-
-                LinearGradient(
-                    colors: [.clear, .black.opacity(0.48)],
-                    startPoint: .center,
-                    endPoint: .bottom
-                )
-
-                Text(LocalizedStringKey(title))
-                    .font(.title3.bold())
-                    .foregroundStyle(.white)
-                    .lineLimit(2)
-                    .padding(14)
-            }
-        }
-        .frame(height: 96)
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-    }
-}
-#endif

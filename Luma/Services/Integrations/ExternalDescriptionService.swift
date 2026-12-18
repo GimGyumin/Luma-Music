@@ -7,6 +7,7 @@ import Foundation
 import OSLog
 
 /// Structured MusicBrainz fields for the artist info page (origin / birthday).
+
 nonisolated struct ArtistProfileFacts: Sendable, Equatable {
     var origin: String?
     var formattedBirthDate: String?
@@ -17,14 +18,19 @@ nonisolated struct ArtistProfileFacts: Sendable, Equatable {
 actor ExternalDescriptionService {
     static let shared = ExternalDescriptionService()
 
-    private let session: URLSession
-    private var albumCache: [String: String?] = [:]
-    private var artistCache: [String: String?] = [:]
-    private var labelCache: [String: String?] = [:]
-    private var lastMBRequest: Date = .distantPast
+    private let urlSession: URLSession
+    // Bounded, and they remember misses for a while. They used to be `[String: String?]`, where
+    // `cache[key] = nil` removes the key, so a miss was never remembered: every reopen of a song,
+    // album or artist without a description re-ran up to 14 Wikipedia and 3 rate-limited
+    // MusicBrainz requests, and hits grew without limit for the life of the process.
+    private var albumCache = DescriptionLookupCache()
+    private var artistCache = DescriptionLookupCache()
+    private var labelCache = DescriptionLookupCache()
+    private let musicBrainzGate: MusicBrainzRequestGate
 
-    init(session: URLSession = .shared) {
-        self.session = session
+    init(session: URLSession? = nil) {
+        urlSession = session ?? .shared
+        musicBrainzGate = session == nil ? .shared : MusicBrainzRequestGate()
     }
 
     // MARK: - Public
@@ -44,17 +50,17 @@ actor ExternalDescriptionService {
 
         /// Compact source block for the language model (capped).
         var sourceBlock: String {
-            var parts: [String] = []
-            if let songExtract, !songExtract.isEmpty {
-                parts.append("SONG RESEARCH:\n\(Self.clip(songExtract, max: 1_800))")
-            }
-            if let albumExtract, !albumExtract.isEmpty {
-                parts.append("ALBUM RESEARCH:\n\(Self.clip(albumExtract, max: 1_400))")
-            }
-            if let artistExtract, !artistExtract.isEmpty {
-                parts.append("ARTIST RESEARCH:\n\(Self.clip(artistExtract, max: 1_400))")
-            }
-            return parts.joined(separator: "\n\n")
+            let blocks: [(heading: String, extract: String?, limit: Int)] = [
+                ("SONG RESEARCH", songExtract, 1_800),
+                ("ALBUM RESEARCH", albumExtract, 1_400),
+                ("ARTIST RESEARCH", artistExtract, 1_400),
+            ]
+            return blocks
+                .compactMap { block -> String? in
+                    guard let extract = block.extract, !extract.isEmpty else { return nil }
+                    return "\(block.heading):\n\(Self.clip(extract, max: block.limit))"
+                }
+                .joined(separator: "\n\n")
         }
 
         private static func clip(_ text: String, max: Int) -> String {
@@ -63,11 +69,7 @@ actor ExternalDescriptionService {
         }
     }
 
-    func researchSong(
-        title: String,
-        artistName: String?,
-        albumName: String?
-    ) async -> SongResearchContext {
+    func researchSong(title: String, artistName: String?, albumName: String?) async -> SongResearchContext {
         async let song = songDescription(title: title, artistName: artistName)
         async let album: String? = {
             guard let albumName, !albumName.isEmpty else { return nil }
@@ -86,21 +88,21 @@ actor ExternalDescriptionService {
 
     func songDescription(title: String, artistName: String?) async -> String? {
         let key = "song|\(title)|\(artistName ?? "")".lowercased()
-        if let cached = albumCache[key] { return cached } // reuse map; keyed distinctly
+        if let cached = albumCache.cached(key) { return cached } // reuse map; keyed distinctly
 
         for wikiTitle in Self.songWikipediaTitles(title: title, artist: artistName) {
             if let text = await wikipediaSummary(title: wikiTitle) {
-                albumCache[key] = text
+                albumCache.store(text, forKey: key)
                 return text
             }
         }
 
         if let text = await musicBrainzRecordingWikipedia(title: title, artistName: artistName) {
-            albumCache[key] = text
+            albumCache.store(text, forKey: key)
             return text
         }
 
-        albumCache[key] = nil
+        albumCache.storeMiss(key)
         return nil
     }
 
@@ -108,66 +110,48 @@ actor ExternalDescriptionService {
     /// didn't provide an OpenSubsonic `recordLabels` value. Free, no API key required.
     func albumRecordLabel(albumName: String, artistName: String?) async -> String? {
         let key = "label|\(albumName)|\(artistName ?? "")".lowercased()
-        if let cached = labelCache[key] { return cached }
+        if let cached = labelCache.cached(key) { return cached }
 
         guard let mbid = await resolveReleaseGroupMBID(
             albumName: albumName,
             artistName: artistName
         ) else {
-            labelCache[key] = nil
+            labelCache.storeMiss(key)
             return nil
         }
 
-        await enforceMBRateLimit()
         guard let url = URL(string: "https://musicbrainz.org/ws/2/release?release-group=\(mbid)&limit=1&inc=labels&fmt=json") else {
-            labelCache[key] = nil
+            labelCache.storeMiss(key)
             return nil
         }
         do {
             let data = try await mbData(url: url)
-            let decode = try JSONDecoder().decode(MBReleaseSearch.self, from: data)
-            let label = decode.releases?
-                .first?
-                .labelInfo?
-                .first?
-                .label?
-                .name?
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            let result = (label?.isEmpty == false) ? label : nil
-            labelCache[key] = result
+            let search = try JSONDecoder().decode(MBReleaseSearch.self, from: data)
+            let rawName = search.releases?.first?.labelInfo?.first?.label?.name
+            let trimmedName = rawName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let result: String? = trimmedName.isEmpty ? nil : trimmedName
+            labelCache.store(result, forKey: key)
             return result
         } catch {
-            Logger.library.debug(
-                "MusicBrainz label resolve failed: \(error.localizedDescription, privacy: .public)"
-            )
-            labelCache[key] = nil
+            logLookupFailure("MusicBrainz label resolve failed", error: error)
+            labelCache.storeMiss(key)
             return nil
         }
     }
 
     /// Resolve a release-group MBID from album + optional artist name (score-ranked).
     private func resolveReleaseGroupMBID(albumName: String, artistName: String?) async -> String? {
-        await enforceMBRateLimit()
         var query = "releasegroup:\"\(albumName)\""
         if let artistName, !artistName.isEmpty {
             query += " AND artist:\"\(artistName)\""
         }
-        var components = URLComponents(string: "https://musicbrainz.org/ws/2/release-group")!
-        components.queryItems = [
-            URLQueryItem(name: "query", value: query),
-            URLQueryItem(name: "limit", value: "5"),
-            URLQueryItem(name: "fmt", value: "json"),
-        ]
-        guard let url = components.url else { return nil }
+        guard let url = Self.musicBrainzSearchURL("release-group", query: query, limit: 5) else { return nil }
         do {
             let data = try await mbData(url: url)
-            let decoded = try JSONDecoder().decode(MBReleaseGroupSearch.self, from: data)
-            let groups = decoded.releaseGroups ?? []
-            return (groups.first { ($0.score ?? 0) >= 80 } ?? groups.first)?.id
+            let groups = try JSONDecoder().decode(MBReleaseGroupSearch.self, from: data).releaseGroups ?? []
+            return Self.bestScored(groups)?.id
         } catch {
-            Logger.library.debug(
-                "MusicBrainz release-group search failed: \(error.localizedDescription, privacy: .public)"
-            )
+            logLookupFailure("MusicBrainz release-group search failed", error: error)
             return nil
         }
     }
@@ -178,88 +162,71 @@ actor ExternalDescriptionService {
         musicBrainzId: String? = nil
     ) async -> String? {
         let key = "\(albumName)|\(artistName ?? "")|\(musicBrainzId ?? "")".lowercased()
-        if let cached = albumCache[key] { return cached }
-        if let disk = await DescriptionCache.shared.lookup(
-            kind: .album,
-            name: albumName,
-            artist: artistName,
-            musicBrainzId: musicBrainzId
-        ), !disk.needsRefresh {
-            albumCache[key] = disk.text
+        // A remembered miss still checks the on-disk cache, which another source may have
+        // filled since; only the network lookups are skipped.
+        let cachedLookup = albumCache.cached(key)
+        if let cachedLookup, let text = cachedLookup { return text }
+        let onDisk = await DescriptionCache.shared.lookup(kind: .album, name: albumName, artist: artistName, musicBrainzId: musicBrainzId)
+        if let disk = onDisk, !disk.needsRefresh {
+            albumCache.store(disk.text, forKey: key)
             return disk.text
+        } else if cachedLookup != nil {
+            return nil
         } else {
-            albumCache[key] = nil
+            albumCache.remove(key)
         }
 
         if let mbid = musicBrainzId?.trimmingCharacters(in: .whitespacesAndNewlines), !mbid.isEmpty,
            let text = await wikipediaExtract(fromMusicBrainzAlbumID: mbid) {
-            albumCache[key] = text
-            await DescriptionCache.shared.store(
-                text,
-                kind: .album,
-                name: albumName,
-                artist: artistName,
-                musicBrainzId: musicBrainzId,
-                source: .external
-            )
+            await keepAlbumDescription(text, key: key, album: albumName, artist: artistName, musicBrainzId: musicBrainzId)
             return text
         }
 
         for title in Self.albumWikipediaTitles(album: albumName, artist: artistName) {
             if let text = await wikipediaSummary(title: title) {
-                albumCache[key] = text
-                await DescriptionCache.shared.store(
-                    text,
-                    kind: .album,
-                    name: albumName,
-                    artist: artistName,
-                    musicBrainzId: musicBrainzId,
-                    source: .external
-                )
+                await keepAlbumDescription(text, key: key, album: albumName, artist: artistName, musicBrainzId: musicBrainzId)
                 return text
             }
         }
 
-        if let text = await musicBrainzReleaseGroupWikipedia(
-            albumName: albumName,
-            artistName: artistName
-        ) {
-            albumCache[key] = text
-            await DescriptionCache.shared.store(
-                text,
-                kind: .album,
-                name: albumName,
-                artist: artistName,
-                musicBrainzId: musicBrainzId,
-                source: .external
-            )
+        if let text = await musicBrainzReleaseGroupWikipedia(albumName: albumName, artistName: artistName) {
+            await keepAlbumDescription(text, key: key, album: albumName, artist: artistName, musicBrainzId: musicBrainzId)
             return text
         }
 
-        albumCache[key] = nil
+        albumCache.storeMiss(key)
         return nil
     }
 
-    func artistDescription(
-        artistName: String,
-        musicBrainzId: String? = nil
-    ) async -> String? {
+    /// Remembers a found album description in memory and in the on-disk description cache.
+    private func keepAlbumDescription(_ text: String, key: String, album: String, artist: String?, musicBrainzId: String?) async {
+        albumCache.store(text, forKey: key)
+        await DescriptionCache.shared.store(text, kind: .album, name: album, artist: artist,
+                                            musicBrainzId: musicBrainzId, source: .external)
+    }
+
+    func artistDescription(artistName: String, musicBrainzId: String? = nil) async -> String? {
         let key = "\(artistName)|\(musicBrainzId ?? "")".lowercased()
-        if let cached = artistCache[key] { return cached }
+        // A remembered miss still checks the on-disk cache, which another source may have
+        // filled since; only the network lookups are skipped.
+        let cachedLookup = artistCache.cached(key)
+        if let cachedLookup, let text = cachedLookup { return text }
         if let disk = await DescriptionCache.shared.lookup(
             kind: .artist,
             name: artistName,
             musicBrainzId: musicBrainzId
         ), !disk.needsRefresh {
-            artistCache[key] = disk.text
+            artistCache.store(disk.text, forKey: key)
             return disk.text
+        } else if cachedLookup != nil {
+            return nil
         } else {
-            artistCache[key] = nil
+            artistCache.remove(key)
         }
 
         if let mbid = musicBrainzId?.trimmingCharacters(in: .whitespacesAndNewlines), !mbid.isEmpty,
            let text = await wikipediaExtract(fromMusicBrainzArtist: mbid) {
-            artistCache[key] = text
+            artistCache.store(text, forKey: key)
             await DescriptionCache.shared.store(
                 text,
                 kind: .artist,
@@ -272,7 +239,7 @@ actor ExternalDescriptionService {
 
         for title in Self.artistWikipediaTitles(artist: artistName) {
             if let text = await wikipediaSummary(title: title) {
-                artistCache[key] = text
+                artistCache.store(text, forKey: key)
                 await DescriptionCache.shared.store(
                     text,
                     kind: .artist,
@@ -285,7 +252,7 @@ actor ExternalDescriptionService {
         }
 
         if let text = await musicBrainzArtistWikipedia(artistName: artistName) {
-            artistCache[key] = text
+            artistCache.store(text, forKey: key)
             await DescriptionCache.shared.store(
                 text,
                 kind: .artist,
@@ -296,61 +263,57 @@ actor ExternalDescriptionService {
             return text
         }
 
-        artistCache[key] = nil
+        artistCache.storeMiss(key)
         return nil
     }
 
     // MARK: - Artist profile facts (origin / birthday)
 
-    private var profileCache: [String: ArtistProfileFacts] = [:]
+    private var profileCache = ExpiringBoundedCache<String, ArtistProfileFacts>(
+        countLimit: 256, costLimit: 256, lifetime: DescriptionLookupCache.hitLifetime
+    )
+    /// Empty facts can come from a network error, so they are only remembered briefly
+    /// instead of blanking origin and birthday until the next launch.
+    private var emptyProfileCache = ExpiringBoundedCache<String, Bool>(
+        countLimit: 256, costLimit: 256, lifetime: DescriptionLookupCache.missLifetime
+    )
 
-    func artistProfileFacts(
-        artistName: String,
-        musicBrainzId: String?
-    ) async -> ArtistProfileFacts {
+    func artistProfileFacts(artistName: String, musicBrainzId: String?) async -> ArtistProfileFacts {
         let key = "profile|\(artistName)|\(musicBrainzId ?? "")".lowercased()
-        if let cached = profileCache[key] { return cached }
+        if let cached = profileCache.value(forKey: key) { return cached }
+        if emptyProfileCache.value(forKey: key) != nil { return ArtistProfileFacts() }
 
         var mbid = musicBrainzId?.trimmingCharacters(in: .whitespacesAndNewlines)
         if mbid == nil || mbid?.isEmpty == true {
             mbid = await resolveArtistMBID(artistName: artistName)
         }
         guard let mbid, !mbid.isEmpty else {
-            let empty = ArtistProfileFacts()
-            profileCache[key] = empty
-            return empty
+            emptyProfileCache.insert(true, forKey: key, cost: 1)
+            return ArtistProfileFacts()
         }
 
         let facts = await fetchArtistProfile(mbid: mbid)
-        profileCache[key] = facts
+        if facts == ArtistProfileFacts() {
+            emptyProfileCache.insert(true, forKey: key, cost: 1)
+        } else {
+            profileCache.insert(facts, forKey: key, cost: 1)
+        }
         return facts
     }
 
     private func resolveArtistMBID(artistName: String) async -> String? {
-        await enforceMBRateLimit()
-        var components = URLComponents(string: "https://musicbrainz.org/ws/2/artist")!
-        components.queryItems = [
-            URLQueryItem(name: "query", value: "artist:\"\(artistName)\""),
-            URLQueryItem(name: "limit", value: "3"),
-            URLQueryItem(name: "fmt", value: "json"),
-        ]
-        guard let url = components.url else { return nil }
+        guard let url = Self.musicBrainzArtistSearchURL(artistName) else { return nil }
         do {
-            let data = try await mbData(url: url)
-            let decoded = try JSONDecoder().decode(MBArtistSearch.self, from: data)
-            let artists = decoded.artists ?? []
-            let match = artists.first { ($0.score ?? 0) >= 80 } ?? artists.first
-            return match?.id
+            return try await bestArtistMBID(searching: url)
         } catch {
             Logger.library.debug(
-                "MB artist MBID resolve failed: \(error.localizedDescription, privacy: .public)"
+                "MB artist MBID resolve failed: \(error.logSummary, privacy: .public)"
             )
             return nil
         }
     }
 
     private func fetchArtistProfile(mbid: String) async -> ArtistProfileFacts {
-        await enforceMBRateLimit()
         guard let url = URL(string: "https://musicbrainz.org/ws/2/artist/\(mbid)?fmt=json") else {
             return ArtistProfileFacts()
         }
@@ -370,7 +333,7 @@ actor ExternalDescriptionService {
             return ArtistProfileFacts(origin: origin, formattedBirthDate: birthday)
         } catch {
             Logger.library.debug(
-                "MB artist profile failed: \(error.localizedDescription, privacy: .public)"
+                "MB artist profile failed: \(error.logSummary, privacy: .public)"
             )
             return ArtistProfileFacts()
         }
@@ -402,31 +365,25 @@ actor ExternalDescriptionService {
         guard let raw = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
             return nil
         }
-        let parts = raw.split(separator: "-").map(String.init)
-        guard let year = parts.first.flatMap(Int.init) else { return raw }
+        let pieces = raw.split(separator: "-").map(String.init)
+        guard let year = pieces.first.flatMap(Int.init) else { return raw }
 
-        var components = DateComponents()
-        components.year = year
-        if parts.count >= 2, let month = Int(parts[1]) {
-            components.month = month
-        }
-        if parts.count >= 3, let day = Int(parts[2]) {
-            components.day = day
-        }
-        guard let date = Calendar(identifier: .gregorian).date(from: components) else {
-            return raw
-        }
+        var dateParts = DateComponents(year: year)
+        if pieces.count >= 2, let month = Int(pieces[1]) { dateParts.month = month }
+        if pieces.count >= 3, let day = Int(pieces[2]) { dateParts.day = day }
+        guard let date = Calendar(identifier: .gregorian).date(from: dateParts) else { return raw }
 
-        let formatter = DateFormatter()
-        formatter.locale = .autoupdatingCurrent
-        if parts.count >= 3 {
-            formatter.setLocalizedDateFormatFromTemplate("MMMMd yyyy")
-        } else if parts.count == 2 {
-            formatter.setLocalizedDateFormatFromTemplate("MMMM yyyy")
-        } else {
-            formatter.setLocalizedDateFormatFromTemplate("yyyy")
+        // Show as much of the date as MusicBrainz gave: day, month or only the year.
+        let template: String
+        switch pieces.count {
+        case 3...: template = "MMMMd yyyy"
+        case 2: template = "MMMM yyyy"
+        default: template = "yyyy"
         }
-        return formatter.string(from: date)
+        let birthFormatter = DateFormatter()
+        birthFormatter.locale = .autoupdatingCurrent
+        birthFormatter.setLocalizedDateFormatFromTemplate(template)
+        return birthFormatter.string(from: date)
     }
 
     // MARK: - Wikipedia
@@ -437,28 +394,25 @@ actor ExternalDescriptionService {
             return nil
         }
         for host in Self.wikipediaHosts {
+            guard !Task.isCancelled else { return nil }
             guard let url = URL(string: "https://\(host)/api/rest_v1/page/summary/\(path)") else {
                 continue
             }
-            var request = URLRequest(url: url)
-            request.setValue("Luma/1.0", forHTTPHeaderField: "User-Agent")
-            request.setValue("application/json", forHTTPHeaderField: "Accept")
-            request.timeoutInterval = 12
+            let summaryRequest = Self.metadataRequest(for: url, acceptsJSON: true)
             do {
-                let (data, response) = try await session.data(for: request)
-                guard let http = response as? HTTPURLResponse, http.statusCode == 200 else { continue }
-                let decoded = try JSONDecoder().decode(WikipediaSummary.self, from: data)
+                let (body, reply) = try await urlSession.data(for: summaryRequest)
+                guard let http = reply as? HTTPURLResponse, http.statusCode == 200 else { continue }
+                let decoded = try JSONDecoder().decode(WikipediaSummary.self, from: body)
                 if decoded.type == "disambiguation" { continue }
                 if let extract = Self.usableExtract(decoded.extract) {
                     Logger.library.debug(
-                        "Wikipedia summary hit host=\(host, privacy: .public) title=\(title, privacy: .public)"
+                        "Wikipedia summary hit host=\(host, privacy: .public) title=\(title, privacy: .private)"
                     )
                     return extract
                 }
             } catch {
-                Logger.library.debug(
-                    "Wikipedia summary failed host=\(host, privacy: .public): \(error.localizedDescription, privacy: .public)"
-                )
+                guard !Task.isCancelled, !UserFacingError.isCancellation(error) else { return nil }
+                logLookupFailure("Wikipedia summary failed host=\(host)", error: error)
             }
         }
         return nil
@@ -530,33 +484,19 @@ actor ExternalDescriptionService {
 
     // MARK: - MusicBrainz → Wikipedia
 
-    private func musicBrainzRecordingWikipedia(
-        title: String,
-        artistName: String?
-    ) async -> String? {
-        await enforceMBRateLimit()
+    private func musicBrainzRecordingWikipedia(title: String, artistName: String?) async -> String? {
         var query = "recording:\"\(title)\""
         if let artistName, !artistName.isEmpty {
             query += " AND artist:\"\(artistName)\""
         }
-        var components = URLComponents(string: "https://musicbrainz.org/ws/2/recording")!
-        components.queryItems = [
-            URLQueryItem(name: "query", value: query),
-            URLQueryItem(name: "limit", value: "5"),
-            URLQueryItem(name: "fmt", value: "json"),
-        ]
-        guard let url = components.url else { return nil }
+        guard let url = Self.musicBrainzSearchURL("recording", query: query, limit: 5) else { return nil }
         do {
             let data = try await mbData(url: url)
-            let decoded = try JSONDecoder().decode(MBRecordingSearch.self, from: data)
-            let recordings = decoded.recordings ?? []
-            let match = recordings.first { ($0.score ?? 0) >= 80 } ?? recordings.first
-            guard let mbid = match?.id else { return nil }
+            let recordings = try JSONDecoder().decode(MBRecordingSearch.self, from: data).recordings ?? []
+            guard let mbid = Self.bestScored(recordings)?.id else { return nil }
             return await wikipediaExtract(fromMBEntityPath: "recording/\(mbid)")
         } catch {
-            Logger.library.debug(
-                "MusicBrainz recording search failed: \(error.localizedDescription, privacy: .public)"
-            )
+            logLookupFailure("MusicBrainz recording search failed", error: error)
             return nil
         }
     }
@@ -572,24 +512,13 @@ actor ExternalDescriptionService {
     }
 
     private func musicBrainzArtistWikipedia(artistName: String) async -> String? {
-        await enforceMBRateLimit()
-        var components = URLComponents(string: "https://musicbrainz.org/ws/2/artist")!
-        components.queryItems = [
-            URLQueryItem(name: "query", value: "artist:\"\(artistName)\""),
-            URLQueryItem(name: "limit", value: "3"),
-            URLQueryItem(name: "fmt", value: "json"),
-        ]
-        guard let url = components.url else { return nil }
+        guard let url = Self.musicBrainzArtistSearchURL(artistName) else { return nil }
         do {
-            let data = try await mbData(url: url)
-            let decoded = try JSONDecoder().decode(MBArtistSearch.self, from: data)
-            let artists = decoded.artists ?? []
-            let match = artists.first { ($0.score ?? 0) >= 80 } ?? artists.first
-            guard let mbid = match?.id else { return nil }
+            guard let mbid = try await bestArtistMBID(searching: url) else { return nil }
             return await wikipediaExtract(fromMusicBrainzArtist: mbid)
         } catch {
             Logger.library.debug(
-                "MB artist search failed: \(error.localizedDescription, privacy: .public)"
+                "MB artist search failed: \(error.logSummary, privacy: .public)"
             )
             return nil
         }
@@ -601,7 +530,6 @@ actor ExternalDescriptionService {
             return text
         }
         // Release MBIDs: read release url-rels, then follow the linked release-group.
-        await enforceMBRateLimit()
         guard let url = URL(string: "https://musicbrainz.org/ws/2/release/\(mbid)?inc=url-rels+release-groups&fmt=json") else {
             return nil
         }
@@ -621,7 +549,6 @@ actor ExternalDescriptionService {
     }
 
     private func wikipediaExtract(fromMBEntityPath path: String) async -> String? {
-        await enforceMBRateLimit()
         guard let url = URL(string: "https://musicbrainz.org/ws/2/\(path)?inc=url-rels&fmt=json") else {
             return nil
         }
@@ -635,7 +562,6 @@ actor ExternalDescriptionService {
     }
 
     private func wikipediaExtract(fromMusicBrainzArtist mbid: String) async -> String? {
-        await enforceMBRateLimit()
         guard let url = URL(string: "https://musicbrainz.org/ws/2/artist/\(mbid)?inc=url-rels&fmt=json") else {
             return nil
         }
@@ -660,31 +586,28 @@ actor ExternalDescriptionService {
         }
         for rel in relations where rel.type == "wikidata" {
             if let resource = rel.url?.resource,
-               let qid = resource.components(separatedBy: "/").last,
-               qid.hasPrefix("Q"),
-               let text = await wikipediaExtract(fromWikidata: qid) {
+               let entityID = resource.components(separatedBy: "/").last,
+               entityID.hasPrefix("Q"),
+               let text = await wikipediaExtract(fromWikidata: entityID) {
                 return text
             }
         }
         return nil
     }
 
-    private func wikipediaExtract(fromWikidata qid: String) async -> String? {
-        var components = URLComponents(string: "https://www.wikidata.org/w/api.php")!
-        components.queryItems = [
+    private func wikipediaExtract(fromWikidata entityID: String) async -> String? {
+        var wikidataQuery = URLComponents(string: "https://www.wikidata.org/w/api.php")!
+        wikidataQuery.queryItems = [
             URLQueryItem(name: "action", value: "wbgetentities"),
-            URLQueryItem(name: "ids", value: qid),
+            URLQueryItem(name: "ids", value: entityID),
             URLQueryItem(name: "props", value: "sitelinks"),
             URLQueryItem(name: "format", value: "json"),
         ]
-        guard let url = components.url else { return nil }
+        guard let url = wikidataQuery.url else { return nil }
         do {
-            var request = URLRequest(url: url)
-            request.setValue("Luma/1.0", forHTTPHeaderField: "User-Agent")
-            request.timeoutInterval = 12
-            let (data, _) = try await session.data(for: request)
+            let (data, _) = try await urlSession.data(for: Self.metadataRequest(for: url))
             let decoded = try JSONDecoder().decode(WikidataSitelinksResponse.self, from: data)
-            let sitelinks = decoded.entities[qid]?.sitelinks ?? [:]
+            let sitelinks = decoded.entities[entityID]?.sitelinks ?? [:]
             let preferredKeys: [String] = {
                 var keys: [String] = []
                 if let lang = Locale.current.language.languageCode?.identifier {
@@ -700,9 +623,7 @@ actor ExternalDescriptionService {
                 }
             }
         } catch {
-            Logger.library.debug(
-                "Wikidata sitelinks failed for \(qid, privacy: .public): \(error.localizedDescription, privacy: .public)"
-            )
+            logLookupFailure("Wikidata sitelinks failed for \(entityID)", error: error)
         }
         return nil
     }
@@ -717,22 +638,57 @@ actor ExternalDescriptionService {
     }
 
     private func mbData(url: URL) async throws -> Data {
-        var request = URLRequest(url: url)
-        request.setValue("Luma/1.0", forHTTPHeaderField: "User-Agent")
-        request.timeoutInterval = 12
-        let (data, response) = try await session.data(for: request)
-        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
-            throw URLError(.badServerResponse)
+        let gatedRequest = Self.metadataRequest(for: url)
+        return try await musicBrainzGate.data(for: gatedRequest) { [urlSession] in
+            try await urlSession.data(for: $0)
         }
-        return data
     }
 
-    private func enforceMBRateLimit() async {
-        let elapsed = Date().timeIntervalSince(lastMBRequest)
-        if elapsed < 1.05 {
-            try? await Task.sleep(for: .seconds(1.05 - elapsed))
+    /// The best MusicBrainz artist match behind a search URL built by `musicBrainzArtistSearchURL`.
+    private func bestArtistMBID(searching url: URL) async throws -> String? {
+        let data = try await mbData(url: url)
+        let candidates = try JSONDecoder().decode(MBArtistSearch.self, from: data).artists ?? []
+        return Self.bestScored(candidates)?.id
+    }
+
+    // MARK: - Request building
+
+    /// A GET request for a public metadata service, sent with Luma's user agent and a
+    /// 12-second timeout; `acceptsJSON` adds an `Accept: application/json` header.
+    private static func metadataRequest(for url: URL, acceptsJSON: Bool = false) -> URLRequest {
+        var outgoing = URLRequest(url: url)
+        outgoing.setValue(LumaURLs.metadataUserAgent, forHTTPHeaderField: "User-Agent")
+        if acceptsJSON {
+            outgoing.setValue("application/json", forHTTPHeaderField: "Accept")
         }
-        lastMBRequest = Date()
+        outgoing.timeoutInterval = 12
+        return outgoing
+    }
+
+    /// `https://musicbrainz.org/ws/2/<entity>` with the `query`, `limit` and `fmt=json` items.
+    private static func musicBrainzSearchURL(_ entity: String, query: String, limit: Int) -> URL? {
+        guard var search = URLComponents(string: "https://musicbrainz.org/ws/2/\(entity)") else { return nil }
+        search.queryItems = [
+            URLQueryItem(name: "query", value: query),
+            URLQueryItem(name: "limit", value: String(limit)),
+            URLQueryItem(name: "fmt", value: "json"),
+        ]
+        return search.url
+    }
+
+    /// Artist search for an exact artist name, three results.
+    private static func musicBrainzArtistSearchURL(_ artistName: String) -> URL? {
+        musicBrainzSearchURL("artist", query: "artist:\"\(artistName)\"", limit: 3)
+    }
+
+    /// The first search result scoring at least 80, otherwise simply the first result.
+    private static func bestScored(_ candidates: [MBScoredEntity]) -> MBScoredEntity? {
+        candidates.first { ($0.score ?? 0) >= 80 } ?? candidates.first
+    }
+
+    private func logLookupFailure(_ message: String, error: Error) {
+        guard !Task.isCancelled, !UserFacingError.isCancellation(error) else { return }
+        Logger.library.debug("\(message, privacy: .public): \(error.logSummary, privacy: .public)")
     }
 }
 
@@ -751,9 +707,8 @@ nonisolated private struct MBRecordingSearch: Decodable, Sendable {
 
 nonisolated private struct MBReleaseGroupSearch: Decodable, Sendable {
     let releaseGroups: [MBScoredEntity]?
-    enum CodingKeys: String, CodingKey {
-        case releaseGroups = "release-groups"
-    }
+
+    enum CodingKeys: String, CodingKey { case releaseGroups = "release-groups" }
 }
 
 nonisolated private struct MBReleaseSearch: Decodable, Sendable {
@@ -762,9 +717,8 @@ nonisolated private struct MBReleaseSearch: Decodable, Sendable {
 
 nonisolated private struct MBRelease: Decodable, Sendable {
     let labelInfo: [MBLabelInfo]?
-    enum CodingKeys: String, CodingKey {
-        case labelInfo = "label-info"
-    }
+
+    enum CodingKeys: String, CodingKey { case labelInfo = "label-info" }
 }
 
 nonisolated private struct MBLabelInfo: Decodable, Sendable {
@@ -779,9 +733,9 @@ nonisolated private struct MBArtistSearch: Decodable, Sendable {
     let artists: [MBScoredEntity]?
 }
 
+/// A search hit: MusicBrainz id plus its relevance score (0–100).
 nonisolated private struct MBScoredEntity: Decodable, Sendable {
-    let id: String
-    let score: Int?
+    let id: String, score: Int?
 }
 
 nonisolated private struct MBArtistDetail: Decodable, Sendable {
@@ -791,10 +745,8 @@ nonisolated private struct MBArtistDetail: Decodable, Sendable {
     let lifeSpan: MBLifeSpan?
 
     enum CodingKeys: String, CodingKey {
-        case type
-        case area
-        case beginArea = "begin-area"
-        case lifeSpan = "life-span"
+        case type, area
+        case beginArea = "begin-area", lifeSpan = "life-span"
     }
 
     /// MusicBrainz marks groups/bands/orchestras with a non-person `type`; their
@@ -828,15 +780,13 @@ nonisolated private struct MBEntityWithRelations: Decodable, Sendable {
 nonisolated private struct MBReleaseDetail: Decodable, Sendable {
     let relations: [MBURLRelation]?
     let releaseGroup: MBScoredEntity?
-    enum CodingKeys: String, CodingKey {
-        case relations
-        case releaseGroup = "release-group"
-    }
+
+    enum CodingKeys: String, CodingKey { case relations, releaseGroup = "release-group" }
 }
 
+/// A URL relationship of a MusicBrainz entity, such as its "wikipedia" or "wikidata" link.
 nonisolated private struct MBURLRelation: Decodable, Sendable {
-    let type: String
-    let url: MBURLResource?
+    let type: String, url: MBURLResource?
 }
 
 nonisolated private struct MBURLResource: Decodable, Sendable {

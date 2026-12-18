@@ -14,22 +14,6 @@ struct ReplaySummaryCard: View {
         data?.period.calendarYear ?? Calendar.current.component(.year, from: Date())
     }
 
-    private var periodLabel: String {
-        guard let data else { return String(localized: "This month", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale) }
-        switch data.period {
-        case .month(_, let month):
-            var components = DateComponents()
-            components.month = month
-            let date = Calendar.current.date(from: components) ?? Date()
-            let formatter = DateFormatter()
-            formatter.dateFormat = "MMMM"
-            formatter.locale = .current
-            return formatter.string(from: date)
-        case .year(let y):
-            return String(y)
-        }
-    }
-
     var body: some View {
         let palette = WrappedYearPalette.colors(for: year)
         ZStack(alignment: .leading) {
@@ -59,35 +43,26 @@ struct ReplaySummaryCard: View {
     }
 
     private func summaryContent(_ data: WrappedData) -> some View {
-        let (number, unit) = data.totalSecondsListened.wrappedHeroFormat()
-        return VStack(alignment: .leading, spacing: LumaSpacing.xs) {
-            Text(periodLabel)
+        VStack(alignment: .leading, spacing: LumaSpacing.xs) {
+            Text(ReplayFormat.periodName(data.period))
                 .font(.system(size: 13, weight: .bold, design: .rounded))
                 .foregroundStyle(.white.opacity(0.8))
 
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(number)
-                    .font(.system(size: 34, weight: .heavy, design: .rounded))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                Text(unit)
-                    .font(.system(size: 15, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.85))
-                    .lineLimit(1)
-            }
+            Text(ReplayFormat.amount(seconds: data.totalSecondsListened, plays: data.totalTracksPlayed))
+                .font(.system(size: 34, weight: .heavy, design: .rounded))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
 
-            HStack(spacing: LumaSpacing.xs) {
-                Text(data.totalTracksPlayed.plural("play", "plays"))
-                Text("·").foregroundStyle(.white.opacity(0.45))
-                Text(data.totalUniqueArtists.plural("artist", "artists"))
-                Text("·").foregroundStyle(.white.opacity(0.45))
-                Text(data.totalUniqueAlbums.plural("album", "albums"))
-            }
-            .font(.system(size: 13, weight: .medium, design: .rounded))
-            .foregroundStyle(.white.opacity(0.75))
-            .lineLimit(1)
-            .minimumScaleFactor(0.85)
+            Text([
+                LumaCountLabel.plays(data.totalTracksPlayed),
+                LumaCountLabel.artists(data.totalUniqueArtists),
+                LumaCountLabel.albums(data.totalUniqueAlbums)
+            ].joined(separator: " · "))
+                .font(.system(size: 13, weight: .medium, design: .rounded))
+                .foregroundStyle(.white.opacity(0.75))
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

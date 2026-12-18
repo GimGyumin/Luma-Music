@@ -5,35 +5,36 @@
 
 import SwiftUI
 
-/// Primary action button — tinted-glass capsule with play icon. Used in album and playlist headers.
+/// The wide Play capsule in album and playlist headers.
 struct PlayButton: View {
     let action: () -> Void
     var label: String = "Play"
     var isDisabled: Bool = false
     var accentColor: Color = LumaColors.accent
+    /// A fixed height for headers that line several capsules up; nil sizes the capsule to its label.
     var height: CGFloat? = nil
-    /// Label/glyph color. Default adaptive `lumaAccentText` (white/black) preserves existing callers; the hero
-    /// passes the cover-derived tint (or B/W fallback) on a black/white capsule.
-    var labelColor: Color = Color.lumaAccentText
+    /// Artwork headers pass a color derived from the cover, because the capsule is black or white there.
+    var labelColor: Color = .lumaAccentText
+
+    private var capsuleFill: Color { isDisabled ? accentColor.opacity(0.45) : accentColor }
 
     var body: some View {
-        Button {
-            HapticFeedback.medium.trigger()
-            action()
-        } label: {
+        Button(action: play) {
             Label(label, systemImage: "play.fill")
                 .font(.lumaCellTitle)
                 .foregroundStyle(labelColor)
+                .padding(.vertical, height == nil ? LumaSpacing.m : 0)
                 .frame(maxWidth: .infinity)
                 .frame(height: height)
-                .padding(.vertical, height == nil ? LumaSpacing.m : 0)
-                .background {
-                    Capsule(style: .continuous)
-                        .fill(accentColor.opacity(isDisabled ? 0.45 : 1))
-                }
+                .background(capsuleFill, in: Capsule(style: .continuous))
         }
         .buttonStyle(.plain)
         .disabled(isDisabled)
+    }
+
+    private func play() {
+        HapticFeedback.medium.trigger()
+        action()
     }
 }
 

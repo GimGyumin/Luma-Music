@@ -55,11 +55,4 @@ protocol SiriCatalogServiceProtocol: AnyObject, Sendable {
     /// entity resolution — “like this song”, “play this artist”, “add to playlist” —
     /// works before any in-app search has populated the caches.
     func warmLibraryForSiri() async
-
-    // MARK: - Bounded full-catalog listings (Spotlight reindex)
-
-    func allSongs(limit: Int) async -> [LumaSongEntity]
-    func allAlbums(limit: Int) async -> [LumaAlbumEntity]
-    func allArtists(limit: Int) async -> [LumaArtistEntity]
-    func allPlaylists(limit: Int) async -> [LumaPlaylistEntity]
 }

@@ -39,52 +39,61 @@ nonisolated enum LumaError: Error, Sendable {
 }
 
 extension LumaError: LocalizedError {
+    private static func localized(_ key: String, _ arguments: CVarArg...) -> String {
+        let format = String(
+            localized: String.LocalizationValue(key),
+            bundle: AppUILanguage.localizationBundle,
+            locale: AppUILanguage.locale
+        )
+        return String(format: format, arguments: arguments)
+    }
+
     nonisolated var errorDescription: String? {
         switch self {
         case .serverNotConfigured:
-            return "No server configured. Please add a server in Settings."
+            return Self.localized("No server configured. Add a server in Settings.")
         case .credentialsMissing:
-            return "Server password is missing from Keychain. Open Settings → Server Configuration and enter your password again."
-        case .connectionFailed(let error):
-            return "Connection failed: \(error.localizedDescription)"
-        case .mediaNotFound(let id):
-            return "Media not found for song '\(id)'."
-        case .cacheStorageFailed(let error):
-            return "Cache storage failed: \(error.localizedDescription)"
-        case .downloadFailed(_, let error):
-            return "Download failed: \(error.localizedDescription)"
-        case .keychainReadFailed(let status):
-            return "Keychain read failed (OSStatus \(status))."
-        case .keychainWriteFailed(let status):
-            return "Keychain write failed (OSStatus \(status))."
-        case .keychainDeleteFailed(let status):
-            return "Keychain delete failed (OSStatus \(status))."
-        case .invalidServerURL(let url):
-            return "Invalid server URL: \(url)"
+            return Self.localized("The server password is missing. Enter it again in Settings > Server Configuration.")
+        case .connectionFailed:
+            return Self.localized("Couldn’t connect to the server. Check the connection and try again.")
+        case .mediaNotFound:
+            return Self.localized("This song isn’t available on the server.")
+        case .cacheStorageFailed:
+            return Self.localized("Couldn’t save to the cache. Check available storage and try again.")
+        case .downloadFailed:
+            return Self.localized("Couldn’t download the song. Check the connection and storage, then try again.")
+        case .keychainReadFailed:
+            return Self.localized("Couldn’t read the saved credentials. Try again.")
+        case .keychainWriteFailed:
+            return Self.localized("Couldn’t save the credentials. Try again.")
+        case .keychainDeleteFailed:
+            return Self.localized("Couldn’t remove the saved credentials. Try again.")
+        case .invalidServerURL:
+            return Self.localized("Enter a valid server URL.")
         case .invalidHeaderName(let key):
-            return "Header name '\(key)' contains characters not allowed by RFC 7230."
+            return Self.localized("The header “%@” contains invalid characters.", key)
         case .invalidHeaderValue(let key):
-            return "Header '\(key)' value contains invalid characters (\\r, \\n, or \\0 are not allowed)."
-        case .serverNotFound(let id):
-            return "No server found with ID \(id.uuidString)."
+            return Self.localized("The header “%@” contains an invalid value.", key)
+        case .serverNotFound:
+            return Self.localized("The server could not be found. Add it again.")
         case .seekUnavailable:
-            return String(localized: "Unable to load audio at the requested position. Try seeking again.")
+            return Self.localized("Unable to load audio at the requested position. Try seeking again.")
         case .dolbyAtmosCellularRestricted:
-            return String(localized: "Dolby Atmos streaming over cellular is disabled. Connect to Wi-Fi, download the song, or change the Dolby Atmos setting.")
+            return Self.localized("Dolby Atmos streaming over cellular is disabled. Connect to Wi-Fi, download the song, or change the Dolby Atmos setting.")
         case .playbackMethodUnavailable:
-            return String(localized: "The selected server playback method is unavailable. Choose Automatic or OpenSubsonic, or check your server support.")
+            return Self.localized("The selected server playback method is unavailable. Choose Automatic or OpenSubsonic, or check the server support.")
         case .notImplemented:
-            return "This feature is not yet implemented."
-        case .offlineUnavailable(let id):
-            return "'\(id)' is not downloaded and device is offline."
+            return Self.localized("This feature isn’t available yet.")
+        case .offlineUnavailable:
+            return Self.localized("This song isn’t downloaded. Connect to the internet or download it first.")
         case .smartShuffleEmpty:
-            return "Your library is too small for Smart Shuffle. Try downloading more music or playing some tracks first."
+            return Self.localized("There aren’t enough downloaded songs for Smart Shuffle. Download more music or try again.")
         case .artistTracksUnavailable:
-            return "Unable to load tracks for this artist. Please check your connection and try again."
+            return Self.localized("Couldn’t load tracks for this artist. Check the connection and try again.")
         case .playbackFailed(let failure):
             return failure.errorDescription
         case .timeout:
-            return "The operation timed out. Please check your connection and try again."
+            return Self.localized("The request timed out. Check the connection and try again.")
         }
     }
 }

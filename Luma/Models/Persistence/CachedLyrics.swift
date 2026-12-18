@@ -6,20 +6,25 @@
 import Foundation
 import SwiftData
 
-// TODO(v1.x): consider TTL or LRU eviction if storage grows.
+/// Lyrics fetched for one song on one server, kept so they can be shown again without a request.
 @Model
 final class CachedLyrics {
-    @Attribute(.unique) var compositeKey: String  // "{serverId}:{songId}"
+    @Attribute(.unique) var compositeKey: String  // server UUID and song id, joined by ":"
     var songId: String
     var serverId: UUID
-    var jsonPayload: Data  // serialized LyricsList — see LyricsEncoding.swift for Encodable conformance
+    var jsonPayload: Data  // encoded LyricsList; its Encodable conformance lives in LyricsEncoding.swift
     var fetchedAt: Date
 
     init(songId: String, serverId: UUID, jsonPayload: Data) {
-        self.compositeKey = "\(serverId.uuidString):\(songId)"
+        self.compositeKey = Self.lookupKey(serverId: serverId, songId: songId)
         self.songId = songId
         self.serverId = serverId
         self.jsonPayload = jsonPayload
-        self.fetchedAt = Date()
+        self.fetchedAt = .now
+    }
+
+    /// The unique key a cache row is stored and looked up under.
+    nonisolated private static func lookupKey(serverId: UUID, songId: String) -> String {
+        "\(serverId.uuidString):\(songId)"
     }
 }

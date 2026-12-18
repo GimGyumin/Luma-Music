@@ -7,9 +7,7 @@ import SwiftUI
 import SwiftSonic
 import SwiftData
 import OSLog
-#if canImport(UIKit)
 import UIKit
-#endif
 
 extension AlbumDetailContentView {
     func albumMetadataFooter(vm: AlbumDetailViewModel, songs: [DisplayableSong]) -> some View {
@@ -114,11 +112,9 @@ extension AlbumDetailContentView {
                     .font(.system(size: 15, weight: .medium))
                     .frame(width: 25)
             case .lossless:
-                Image("AppleLosslessMark")
-                    .renderingMode(.template)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 25, height: 14)
+                Image(systemName: "waveform")
+                    .font(.system(size: 15, weight: .medium))
+                    .frame(width: 25)
             }
 
             Text(presentation.title)
@@ -191,15 +187,16 @@ extension AlbumDetailContentView {
         } label: {
             Text(description)
                 .font(.subheadline)
-                .foregroundStyle(headerTextColor.opacity(0.90))
+                .foregroundStyle(albumBodyColors != nil ? albumMetadataInk : headerTextColor.opacity(0.90))
                 .multilineTextAlignment(.leading)
                 .lineLimit(2)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, LumaSpacing.l)
+            .padding(.horizontal, usesWideIPadAlbum ? 0 : LumaSpacing.l)
             .padding(.top, LumaSpacing.s)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier("album.about.preview")
         .accessibilityHint(String(localized: "Show More", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
     }
 
@@ -207,11 +204,11 @@ extension AlbumDetailContentView {
         VStack(alignment: .leading, spacing: LumaSpacing.m) {
             Text(String(localized: "Other Versions", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
                 .font(.system(size: 20, weight: .bold))
-                .foregroundStyle(headerTextColor)
+                .foregroundStyle(relatedShelfPrimaryInk)
                 .padding(.horizontal, LumaSpacing.l)
 
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: LumaSpacing.m) {
+                HStack(alignment: .top, spacing: LumaSpacing.m) {
                     ForEach(vm.otherAlbumVersions) { album in
                         AlbumNavigationLink(album: album, namespace: relatedAlbumZoomNamespace, sourceContext: "versions") { sourceID, namespace in
                             VStack(alignment: .leading, spacing: LumaSpacing.xs) {
@@ -224,14 +221,14 @@ extension AlbumDetailContentView {
                                             style: .continuous
                                         )
                                     )
-                                Text(album.name)
+                                Text(album.shownName)
                                     .font(.system(size: 17, weight: .semibold))
-                                    .foregroundStyle(headerTextColor)
+                                    .foregroundStyle(relatedShelfPrimaryInk)
                                     .lineLimit(2)
                                 if let subtitle = AlbumVersionMatcher.editionSubtitle(for: album) {
                                     Text(subtitle)
                                         .font(.system(size: 15, weight: .regular))
-                                        .foregroundStyle(headerSecondaryColor)
+                                        .foregroundStyle(relatedShelfSecondaryInk)
                                         .lineLimit(2)
                                 }
                             }
@@ -256,8 +253,11 @@ extension AlbumDetailContentView {
         .background {
             // Match the bottom “More by” shelf so both related-music blocks read
             // as one continuous album-page footer.
-            AlbumRelatedShelfFill(baseColor: relatedShelfBaseColor, isLight: relatedShelfIsLight)
+            AlbumRelatedShelfFill(baseColor: relatedShelfBaseColor, isLight: relatedShelfIsLight, themeColor: relatedShelfColor)
         }
+        // An album with other versions but no “More by” albums ends on this shelf;
+        // its tone still has to continue through the reserved player strip.
+        .anchorPreference(key: AlbumRelatedShelfBoundsKey.self, value: .bounds) { $0 }
     }
 
     func moreByArtistSection(vm: AlbumDetailViewModel) -> some View {
@@ -283,7 +283,7 @@ extension AlbumDetailContentView {
         .background {
             // Keep the album's own hue; separate the shelf by a light-aware tone
             // instead of a fixed black wash (white covers turned mid-grey at 25%).
-            AlbumRelatedShelfFill(baseColor: relatedShelfBaseColor, isLight: relatedShelfIsLight)
+            AlbumRelatedShelfFill(baseColor: relatedShelfBaseColor, isLight: relatedShelfIsLight, themeColor: relatedShelfColor)
         }
         .anchorPreference(key: AlbumRelatedShelfBoundsKey.self, value: .bounds) { $0 }
     }
@@ -294,9 +294,9 @@ extension AlbumDetailContentView {
                 .font(.system(size: 20, weight: .bold))
             Image(systemName: "chevron.right")
                 .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(headerSecondaryColor.opacity(0.72))
+                .foregroundStyle(albumBodyColors != nil ? relatedShelfSecondaryInk : headerSecondaryColor.opacity(0.72))
         }
-            .foregroundStyle(headerTextColor)
+            .foregroundStyle(relatedShelfPrimaryInk)
             .padding(.horizontal, LumaSpacing.l)
             .frame(minHeight: 44, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -305,7 +305,7 @@ extension AlbumDetailContentView {
     private func moreByArtistAlbums(vm: AlbumDetailViewModel) -> some View {
         VStack(spacing: 0) {
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: LumaSpacing.m) {
+                HStack(alignment: .top, spacing: LumaSpacing.m) {
                     ForEach(vm.moreAlbumsByArtist) { album in
                         AlbumNavigationLink(album: album, namespace: relatedAlbumZoomNamespace, sourceContext: "more") { sourceID, namespace in
                             VStack(alignment: .leading, spacing: LumaSpacing.xs) {
@@ -318,14 +318,14 @@ extension AlbumDetailContentView {
                                             style: .continuous
                                         )
                                     )
-                                Text(album.name)
+                                Text(album.shownName)
                                     .font(.system(size: 17, weight: .semibold))
-                                    .foregroundStyle(headerTextColor)
+                                    .foregroundStyle(relatedShelfPrimaryInk)
                                     .lineLimit(2)
                                 if let year = album.year {
                                     Text(verbatim: "\(year)")
                                         .font(.system(size: 15, weight: .regular))
-                                        .foregroundStyle(headerSecondaryColor)
+                                        .foregroundStyle(relatedShelfSecondaryInk)
                                 }
                             }
                             .frame(width: 148, alignment: .leading)

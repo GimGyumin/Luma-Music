@@ -102,6 +102,10 @@ final class SongsListViewModel {
     func load() async {
         guard !isLoading else { return }
         requestGeneration &+= 1
+        // A page request from the previous generation clears this flag only when its generation
+        // is still current, so without this reset a reload during paging left it set for good and
+        // the list never paged past the first page again.
+        isLoadingMore = false
         let generation = requestGeneration
         let requestedFilter = filter
         let requestedServer = serverState?.activeServer?.id
@@ -125,6 +129,7 @@ final class SongsListViewModel {
             } catch {
                 guard isCurrent(generation, filter: requestedFilter, server: requestedServer) else { return }
                 self.error = UserFacingError.from(error)
+                source = rawSongs.map { DisplayableSong(from: $0) }
             }
         case .favorites:
             await reloadStarredSongs(generation: generation, server: requestedServer)
@@ -150,13 +155,22 @@ final class SongsListViewModel {
                 libraryHasMore = false
             } else {
                 var seen = Set(rawSongs.map(\.id))
+                var added: [Song] = []
                 for song in page where !seen.contains(song.id) {
-                    rawSongs.append(song)
+                    added.append(song)
                     seen.insert(song.id)
                 }
+                rawSongs.append(contentsOf: added)
                 offset += page.count
                 addedDates.merge(Self.addedDates(from: page)) { _, new in new }
-                source = rawSongs.map { DisplayableSong(from: $0) }
+                // `source` normally mirrors `rawSongs` for All Songs, so convert only the new page
+                // instead of re-converting the whole library on every page. If it does not (a
+                // failed first page left another filter's songs in it), rebuild it.
+                if source.count + added.count == rawSongs.count {
+                    source.append(contentsOf: added.map { DisplayableSong(from: $0) })
+                } else {
+                    source = rawSongs.map { DisplayableSong(from: $0) }
+                }
                 libraryHasMore = page.count == pageSize
                 rebuild()
             }
@@ -306,18 +320,28 @@ final class SongsListViewModel {
         let songs = source.map { downloadedSongIds.contains($0.id) ? $0.withDownloaded(true) : $0 }
         switch sort {
         case .title:
-            return songs.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+            // Each key is a lookup in the shared localized-title index (behind a lock). Reading it
+            // inside the comparator did that twice per comparison, about 2 n log n times on every
+            // page of the library; read each key once instead.
+            return Self.sorted(songs, keys: songs.map { (SongSort.title.groupingKey(for: $0), "") })
         case .artist:
-            return songs.sorted { lhs, rhs in
-                let left = sort.groupingKey(for: lhs)
-                let right = sort.groupingKey(for: rhs)
-                let byArtist = left.localizedStandardCompare(right)
-                guard byArtist == .orderedSame else { return byArtist == .orderedAscending }
-                return lhs.title.localizedStandardCompare(rhs.title) == .orderedAscending
-            }
+            return Self.sorted(songs, keys: songs.map {
+                (SongSort.artist.groupingKey(for: $0), SongSort.title.groupingKey(for: $0))
+            })
         case .dateAdded:
             return songs.sorted { (addedDates[$0.id] ?? .distantPast) > (addedDates[$1.id] ?? .distantPast) }
         }
+    }
+
+    /// Orders by the primary key, then the secondary key, with the same comparison the list
+    /// always used.
+    private static func sorted(_ songs: [DisplayableSong], keys: [(String, String)]) -> [DisplayableSong] {
+        let order = keys.indices.sorted { lhs, rhs in
+            let primary = keys[lhs].0.localizedStandardCompare(keys[rhs].0)
+            guard primary == .orderedSame else { return primary == .orderedAscending }
+            return keys[lhs].1.localizedStandardCompare(keys[rhs].1) == .orderedAscending
+        }
+        return order.map { songs[$0] }
     }
 
     /// `Song.created` is optional — servers that omit it simply sort last under "Date Added".

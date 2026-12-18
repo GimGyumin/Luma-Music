@@ -1,3 +1,10 @@
+// Luma — Music client for Subsonic/OpenSubsonic servers
+// Copyright holders: see COPYRIGHT and NOTICE in the project root.
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 import SwiftUI
 
 /// Stable value identities keep rows and navigation intact as another page arrives.
@@ -17,9 +24,9 @@ nonisolated enum SearchResultItem: Identifiable, Sendable {
     }
     var title: String {
         switch self {
-        case .song(let value): value.title
-        case .artist(let value): value.name
-        case .album(let value): value.name
+        case .song(let value): LocalizedTitleIndex.song(value.id, value.title)
+        case .artist(let value): LocalizedTitleIndex.artist(value.name)
+        case .album(let value): LocalizedTitleIndex.album(value.id, value.name)
         case .playlist(let value): value.name
         }
     }
@@ -48,49 +55,35 @@ nonisolated enum SearchResultItem: Identifiable, Sendable {
             kind = String(localized: "Playlist", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
             artist = nil
         }
-        return [kind, artist].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+        return [kind, artist.map { LocalizedTitles.shared.artist($0) }].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
-    /// Filters server results as well as ranking them. Some Subsonic-compatible servers
-    /// return recommendations or broad fuzzy matches that do not contain the query at all.
-    static func ranked(_ items: [Self], query: String, locale: Locale) -> [Self] {
-        let term = normalized(query, locale: locale)
-        let tokens = term.split(whereSeparator: \.isWhitespace).map(String.init)
-        guard !tokens.isEmpty else { return [] }
-
-        var scored: [(index: Int, score: Int, item: Self)] = []
-        for (index, item) in items.enumerated() {
-            guard !Task.isCancelled else { return [] }
-            let title = normalized(item.title, locale: locale)
-            let searchable = item.searchableValues
-                .map { normalized($0, locale: locale) }
-                .joined(separator: " ")
-            guard tokens.allSatisfy(searchable.contains) else { continue }
-
-            let score = title == term ? 4
-                : title.hasPrefix(term) ? 3
-                : title.contains(term) ? 2
-                : 1
-            scored.append((index, score, item))
-        }
-        return scored.sorted {
-            $0.score == $1.score ? $0.index < $1.index : $0.score > $1.score
-        }.map(\.item)
-    }
-
-    private var searchableValues: [String] {
+    var candidate: LibrarySearchRanking.Candidate {
         switch self {
-        case .song(let value): [value.title, value.artist ?? ""]
-        case .artist(let value): [value.name]
-        case .album(let value): [value.name, value.artist ?? ""]
-        case .playlist(let value): [value.name]
+        case .song(let s):
+            return .init(id: id, kind: .song, title: s.title, artist: s.artist ?? "", album: s.albumName ?? "",
+                         details: s.librarySearchDetails, albumID: s.albumId,
+                         signals: .init(plays: s.libraryPlayCount ?? 0, lastPlayed: s.libraryLastPlayed,
+                                        favorite: s.libraryStarred != nil),
+                         alternateTitle: LocalizedTitleIndex.translatedSong(s.id, s.title),
+                         alternateArtist: LocalizedTitleIndex.translatedArtist(s.artist))
+        case .artist(let value):
+            return .init(id: id, kind: .artist, title: value.name,
+                         alternateTitle: LocalizedTitleIndex.translatedArtist(value.name))
+        case .album(let value):
+            return .init(id: id, kind: .album, title: value.name, artist: value.artist ?? "",
+                         details: value.relatedArtistNames.joined(separator: " "),
+                         alternateTitle: LocalizedTitleIndex.translatedAlbum(value.id, value.name),
+                         alternateArtist: LocalizedTitleIndex.translatedArtist(value.artist))
+        case .playlist(let value): return .init(id: id, kind: .playlist, title: value.name)
         }
     }
 
-    private static func normalized(_ value: String, locale: Locale) -> String {
-        value.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: locale)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+    static func ranked(_ items: [Self], query: String, locale: Locale) -> [Self] {
+        let index = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return LibrarySearchRanking.rank(items.map(\.candidate), query: query).top.compactMap { index[$0.id] }
     }
+
 }
 
 struct SearchResultLabel: View {
@@ -99,19 +92,6 @@ struct SearchResultLabel: View {
     var zoomNamespace: Namespace.ID? = nil
 
     var body: some View {
-        #if os(macOS)
-        HStack(spacing: 10) {
-            CoverArtCard(id: item.coverArtId, size: 40, cornerRadius: isArtist ? 20 : 5)
-                .lumaMatchedTransitionSource(id: zoomSourceID, in: zoomNamespace)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(item.title).font(.system(size: 13)).lineLimit(1)
-                Text(item.subtitle).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(.vertical, 4)
-        .contentShape(Rectangle())
-        #else
         HStack(spacing: 14) {
             CoverArtCard(id: item.coverArtId, size: 60, cornerRadius: isArtist ? 30 : 5)
                 .lumaMatchedTransitionSource(id: zoomSourceID, in: zoomNamespace)
@@ -123,7 +103,6 @@ struct SearchResultLabel: View {
         }
         .padding(.vertical, 8)
         .contentShape(Rectangle())
-        #endif
     }
 
     private var isArtist: Bool {

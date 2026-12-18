@@ -15,7 +15,7 @@ nonisolated enum AdaptiveQualityPolicy {
     /// Automatic that can carry the source must request original bytes explicitly. A missing
     /// Subsonic format lets the server's own AAC default silently override the client's decision.
     static func transportFormat(_ effectiveFormat: CacheFormat) -> CacheFormat {
-        effectiveFormat == .matchStream ? .flacOriginal : effectiveFormat
+        effectiveFormat == .matchStream || effectiveFormat == .losslessCD ? .flacOriginal : effectiveFormat
     }
 
     /// Fraction of the measured rate a stream may use. Half leaves room for retries, protocol
@@ -142,7 +142,7 @@ nonisolated enum AdaptiveQualityPolicy {
     /// Higher means more data per second, so a lower rank is the safer choice.
     static func qualityRank(_ format: CacheFormat) -> Int {
         switch format {
-        case .matchStream, .flacOriginal: return 4
+        case .matchStream, .flacOriginal, .losslessCD: return 4
         case .aac256, .mp3_320: return 3
         case .opus_128, .mp3_192: return 2
         case .aac128: return 1
@@ -152,7 +152,7 @@ nonisolated enum AdaptiveQualityPolicy {
     /// Next step down when a link has proven too slow for the current Automatic choice.
     static func lowerTier(_ format: CacheFormat) -> CacheFormat? {
         switch format {
-        case .matchStream, .flacOriginal: return .aac256
+        case .matchStream, .flacOriginal, .losslessCD: return .aac256
         case .aac256, .mp3_320: return .aac128
         default: return nil
         }
@@ -160,7 +160,7 @@ nonisolated enum AdaptiveQualityPolicy {
 
     /// True when the format asks for the original bytes (Automatic or an explicit original).
     static func carriesOriginalBytes(_ format: CacheFormat) -> Bool {
-        format == .matchStream || format == .flacOriginal
+        format == .matchStream || format.isLossless
     }
 
     /// Whether a next-track source prepared under a previous (possibly unmetered) path has to be
@@ -190,14 +190,13 @@ nonisolated enum AdaptiveQualityPolicy {
     ///
     /// The ceiling is what an underrun on this link taught us, so it wins over a fresh (and
     /// possibly optimistic) measurement — but only for Automatic. An explicit user choice is still
-    /// never overridden.
+    /// never overridden, so no parameter can ask the ceiling to override it.
     static func effectiveFormat(
         configured: CacheFormat,
         sourceBitRateKbps: Int?,
         measuredBytesPerSecond: Double?,
         ceiling: CacheFormat?,
-        isLimitedNetwork: Bool = true,
-        applyCeilingToExplicitChoice: Bool = false
+        isLimitedNetwork: Bool = true
     ) -> CacheFormat {
         let adapted = effectiveFormat(
             configured: configured,
@@ -206,7 +205,7 @@ nonisolated enum AdaptiveQualityPolicy {
             isLimitedNetwork: isLimitedNetwork
         )
         guard let ceiling else { return adapted }
-        // Explicit quality remains authoritative, including callers carrying the legacy override.
+        // Explicit quality remains authoritative; the ceiling only lowers Automatic.
         guard configured == .matchStream else { return adapted }
         return qualityRank(adapted) <= qualityRank(ceiling) ? adapted : ceiling
     }

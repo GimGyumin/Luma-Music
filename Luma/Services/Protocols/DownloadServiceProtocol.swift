@@ -32,6 +32,7 @@ nonisolated struct LocalPlaylistData: Sendable {
 protocol DownloadServiceProtocol: AnyObject, Sendable {
     /// Live stream of in-progress downloads for UI progress display.
     var progressStream: AsyncStream<[DownloadProgress]> { get }
+    func downloadActivity(serverId: UUID) -> AsyncStream<DownloadActivity>
 
     func downloadedURL(forSongId songId: String, serverId: UUID) async -> URL?
     func downloadedOriginalURL(forSongId songId: String, serverId: UUID) async -> URL?
@@ -86,6 +87,9 @@ protocol DownloadServiceProtocol: AnyObject, Sendable {
 
 // Alternate implementations can retain per-song cancellation as the fallback.
 extension DownloadServiceProtocol {
+    func downloadActivity(serverId: UUID) -> AsyncStream<DownloadActivity> {
+        AsyncStream { $0.finish() }
+    }
     func downloadOriginal(song: Song, serverId: UUID) async throws {
         try await download(song: song, serverId: serverId)
     }

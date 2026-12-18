@@ -31,7 +31,7 @@ nonisolated enum PersonalMixKind: String, Sendable, Hashable, CaseIterable {
     /// Apple Music–style portrait card gradient (top → bottom), hex pairs.
     var gradientHexes: (top: String, bottom: String) {
         switch self {
-        case .newMusic: return ("#377EEC", "#1B3A6B")
+        case .newMusic: return ("#55AFF8", "#1B3A6B")
         case .heavyRotation: return ("#E85D4C", "#6B1A14")
         case .essentials: return ("#C44B9F", "#4A1638")
         case .getUp: return ("#F0A202", "#8B3A00")
@@ -243,7 +243,7 @@ actor PersonalMixService {
             albums = try await libraryService.recentlyAddedAlbums(size: 10)
         } catch {
             if !UserFacingError.isCancellation(error) {
-                Logger.recommendations.error("New Music albums failed: \(error, privacy: .public)")
+                Logger.recommendations.error("New Music albums failed: \(error.logSummary, privacy: .public)")
             }
             return nil
         }

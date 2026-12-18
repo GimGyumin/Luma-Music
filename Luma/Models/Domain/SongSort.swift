@@ -51,9 +51,9 @@ nonisolated enum SongSort: String, CaseIterable, Sendable {
     func groupingKey(for song: DisplayableSong) -> String {
         switch self {
         case .title, .dateAdded:
-            return song.title
+            return LocalizedTitleIndex.song(song.id, song.title)
         case .artist:
-            return song.artist?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return song.artist.map(LocalizedTitleIndex.artist)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         }
     }
 }

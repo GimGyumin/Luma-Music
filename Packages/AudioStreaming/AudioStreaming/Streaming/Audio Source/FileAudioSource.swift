@@ -27,6 +27,8 @@ final class FileAudioSource: NSObject, CoreAudioStreamSource {
     private var seekOffset: Int
 
     private let url: URL
+    /// Luma patch: read by `AudioFileStreamProcessor` for the MP4 edit-list priming fallback.
+    var fileURL: URL { url }
     private let fileManager: FileManager
 
     private var readSize: Int
@@ -35,6 +37,7 @@ final class FileAudioSource: NSObject, CoreAudioStreamSource {
 
     private var mp4Restructure: Mp4Restructure
     private var mp4ProbeBuffer: Data = Data()
+    private var cafLayout: CafStreamLayout?
 
     init(url: URL,
          fileManager: FileManager = .default,
@@ -61,6 +64,7 @@ final class FileAudioSource: NSObject, CoreAudioStreamSource {
         guard let inputStream = inputStream else {
             return
         }
+        self.inputStream = nil
         CFReadStreamSetDispatchQueue(inputStream, nil)
         inputStream.close()
         inputStream.delegate = nil
@@ -93,7 +97,7 @@ final class FileAudioSource: NSObject, CoreAudioStreamSource {
             try open()
         }
 
-        var offset = seekOffset
+        var offset = cafLayout?.fileOffset(for: seekOffset) ?? seekOffset
         if isMp4, mp4Restructure.dataOptimized {
             offset = mp4Restructure.seekAdjusted(offset: seekOffset)
         }
@@ -115,10 +119,22 @@ final class FileAudioSource: NSObject, CoreAudioStreamSource {
 
     private func dataAvailable() {
         guard let inputStream = inputStream else { return }
-        let read = inputStream.read(buffer, maxLength: readSize)
+        let available = cafLayout.map { $0.audioChunkEnd - position } ?? readSize
+        if available <= 0 {
+            delegate?.endOfFileOccurred(source: self)
+            return
+        }
+        let read = inputStream.read(buffer, maxLength: min(readSize, available))
         if read > 0 {
             let data = Data(bytes: buffer, count: read)
-            if isMp4, !mp4IsAlreadyOptimized {
+            if let cafLayout {
+                let offset = position
+                position += read
+                delegate?.dataAvailable(source: self, data: cafLayout.insertingPacketTable(in: data, fileOffset: offset))
+                guard self.inputStream === inputStream, position >= cafLayout.audioChunkEnd else { return }
+                delegate?.endOfFileOccurred(source: self)
+                return
+            } else if isMp4, !mp4IsAlreadyOptimized {
                 if !mp4Restructure.dataOptimized {
                     do {
                         mp4ProbeBuffer.append(data)
@@ -128,8 +144,9 @@ final class FileAudioSource: NSObject, CoreAudioStreamSource {
                             break
                         case .optimized:
                             mp4IsAlreadyOptimized = true
+                            let prefix = mp4ProbeBuffer
                             mp4ProbeBuffer = Data()
-                            delegate?.dataAvailable(source: self, data: data)
+                            delegate?.dataAvailable(source: self, data: prefix)
                         case let .needsRestructure(moovOffset):
                             mp4ProbeBuffer = Data()
                             try performMp4Restructure(inputStream: inputStream, moovOffset: moovOffset)
@@ -221,13 +238,14 @@ final class FileAudioSource: NSObject, CoreAudioStreamSource {
         guard let inputStream = InputStream(url: url) else {
             throw AudioSystemError.playerStartError
         }
+        let attributes = try fileManager.attributesOfItem(atPath: url.path)
+        let byteCount = (attributes[.size] as? Int) ?? 0
+        cafLayout = audioFileHint == kAudioFileCAFType ? try CafStreamLayout.read(from: url, byteCount: byteCount) : nil
+        length = cafLayout?.streamLength ?? byteCount
         self.inputStream = inputStream
         CFReadStreamSetDispatchQueue(inputStream, underlyingQueue)
         inputStream.delegate = self
         inputStream.open()
-
-        let attributes = try fileManager.attributesOfItem(atPath: url.path)
-        length = (attributes[.size] as? Int) ?? 0
     }
 
     private func getCurrentOffsetFromStream() -> Int {
@@ -239,7 +257,8 @@ final class FileAudioSource: NSObject, CoreAudioStreamSource {
 }
 
 extension FileAudioSource: StreamDelegate {
-    func stream(_: Stream, handle eventCode: Stream.Event) {
+    func stream(_ stream: Stream, handle eventCode: Stream.Event) {
+        guard stream === inputStream else { return }
         switch eventCode {
         case .hasBytesAvailable:
             dataAvailable()

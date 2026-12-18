@@ -5,44 +5,38 @@
 
 import Foundation
 
-/// Validates HTTP header names and values against RFC 7230 rules.
+/// Checks user-supplied HTTP header names and values before they are sent, following the
+/// token and field-value grammar of RFC 7230.
 nonisolated enum HeaderValidator {
 
-    /// Returns true if every character in `name` is an RFC 7230 tchar.
-    ///
-    /// tchar = ALPHA / DIGIT / "!" / "#" / "$" / "%" / "&" / "'" /
-    ///         "*" / "+" / "-" / "." / "^" / "_" / "`" / "|" / "~"
+    /// A name is valid when it is non-empty and made only of RFC 7230 `tchar` characters:
+    /// ASCII letters, digits and the symbols listed in `tokenSymbols`.
     static func isValidName(_ name: String) -> Bool {
-        !name.isEmpty && name.unicodeScalars.allSatisfy(isTChar)
+        guard !name.isEmpty else { return false }
+        return name.unicodeScalars.allSatisfy(isTokenCharacter)
     }
 
-    /// Returns true if `value` contains no CR, LF, or NUL characters.
-    /// Uses unicodeScalars rather than String.contains because Swift treats
-    /// the CRLF pair (\r\n) as a single grapheme cluster, making
-    /// String.contains("\r") return false for any string with \r\n.
+    /// A value is valid when it holds no carriage return, line feed or NUL.
+    ///
+    /// The check walks Unicode scalars on purpose: a `\r\n` pair forms one grapheme cluster
+    /// in Swift, so `String.contains("\r")` would miss a carriage return inside it.
     static func isValidValue(_ value: String) -> Bool {
-        value.unicodeScalars.allSatisfy { $0.value != 0x0D && $0.value != 0x0A && $0.value != 0x00 }
+        !value.unicodeScalars.contains { forbiddenValueScalars.contains($0.value) }
     }
 
-    private static func isTChar(_ scalar: Unicode.Scalar) -> Bool {
-        let v = scalar.value
-        return (v >= 0x41 && v <= 0x5A) || // A-Z
-               (v >= 0x61 && v <= 0x7A) || // a-z
-               (v >= 0x30 && v <= 0x39) || // 0-9
-               v == 0x21 ||                // !
-               v == 0x23 ||                // #
-               v == 0x24 ||                // $
-               v == 0x25 ||                // %
-               v == 0x26 ||                // &
-               v == 0x27 ||                // '
-               v == 0x2A ||                // *
-               v == 0x2B ||                // +
-               v == 0x2D ||                // -
-               v == 0x2E ||                // .
-               v == 0x5E ||                // ^
-               v == 0x5F ||                // _
-               v == 0x60 ||                // `
-               v == 0x7C ||                // |
-               v == 0x7E                   // ~
+    /// Non-alphanumeric characters that RFC 7230 allows in a token.
+    private static let tokenSymbols = Set("!#$%&'*+-.^_`|~".unicodeScalars)
+
+    /// NUL, line feed and carriage return: anything that could end or split a header line.
+    private static let forbiddenValueScalars: Set<UInt32> = [0x00, 0x0A, 0x0D]
+
+    private static func isTokenCharacter(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.value {
+        case 0x30...0x39, 0x41...0x5A, 0x61...0x7A:
+            // 0-9, A-Z, a-z
+            return true
+        default:
+            return tokenSymbols.contains(scalar)
+        }
     }
 }

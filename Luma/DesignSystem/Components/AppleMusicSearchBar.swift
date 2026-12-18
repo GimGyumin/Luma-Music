@@ -10,16 +10,10 @@ extension View {
     /// pulling the collection down, and collapsed again as content scrolls up.
     @ViewBuilder
     func lumaLibrarySearch(text: Binding<String>, prompt: String) -> some View {
-        #if os(iOS)
         searchable(
             text: text,
             placement: .navigationBarDrawer(displayMode: .automatic),
             prompt: Text(prompt)
         )
-        #else
-        // macOS library roots put their search field in `MacLibraryHeader`,
-        // not in the window toolbar.
-        self
-        #endif
     }
 }

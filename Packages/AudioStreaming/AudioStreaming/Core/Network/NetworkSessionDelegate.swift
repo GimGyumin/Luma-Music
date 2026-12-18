@@ -51,6 +51,8 @@ final class NetworkSessionDelegate: NSObject, URLSessionDataDelegate {
                     completionHandler: @escaping (URLSession.ResponseDisposition) -> Void)
     {
         guard let stream = stream(for: dataTask) else {
+            // Cancellation may remove the stream while the response callback is in flight.
+            completionHandler(.cancel)
             return
         }
         stream.didReceive(response: response as? HTTPURLResponse)

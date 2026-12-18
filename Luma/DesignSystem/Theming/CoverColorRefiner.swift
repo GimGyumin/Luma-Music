@@ -4,11 +4,7 @@
 // See LICENSE file in the project root for full license information.
 
 import SwiftUI
-#if canImport(UIKit)
 import UIKit
-#elseif canImport(AppKit)
-import AppKit
-#endif
 
 /// Mild refine of analyzer output into page / player atmospheres.
 /// Trusts `AlbumColorAnalyzer` decisions — does **not** re-clamp white→silver or pastel→grey.
@@ -19,45 +15,6 @@ enum CoverColorRefiner {
         let bottom: Color
         let pageColor: Color
         let isLight: Bool
-    }
-
-    /// Album / playlist page fill from an already-decided dominant / border color.
-    static func atmosphere(from raw: Color) -> Atmosphere {
-        guard raw != .clear, let hsb = hsbComponents(raw) else {
-            return Atmosphere(top: .clear, mid: .clear, bottom: .clear, pageColor: .clear, isLight: false)
-        }
-
-        let luminance = raw.luminance
-
-        // Solid black from analyzer (Thriller / HIStory / complex art).
-        if luminance < 0.04 || (hsb.b < 0.06 && hsb.s < 0.20) {
-            return Atmosphere(top: .black, mid: .black, bottom: .black, pageColor: .black, isLight: false)
-        }
-
-        // Light theme white (Number Ones / Bad) — keep bright, tiny edge separation only.
-        if hsb.s < 0.12 && luminance >= 0.90 {
-            let page = color(hue: hsb.h, saturation: min(hsb.s, 0.03), brightness: min(max(hsb.b, 0.96), 0.985))
-            return Atmosphere(top: page, mid: page, bottom: page, pageColor: page, isLight: true)
-        }
-
-        // Mid silver already shaped by analyzer (Invincible) — pass through.
-        if hsb.s < 0.12 && luminance > 0.55 && luminance < 0.90 {
-            let page = color(hue: 0.58, saturation: 0.03, brightness: min(max(hsb.b, 0.70), 0.82))
-            return Atmosphere(top: page, mid: page, bottom: page, pageColor: page, isLight: true)
-        }
-
-        // Faithful chromatic / pastel backdrop — no forced darkening.
-        let page = color(
-            hue: hsb.h,
-            saturation: min(max(hsb.s * 1.02, hsb.s), 0.90),
-            brightness: min(max(hsb.b, 0.06), 0.92)
-        )
-        let bottom = color(
-            hue: hsb.h,
-            saturation: min(max(hsb.s, 0), 0.88),
-            brightness: min(max(hsb.b * 0.97, hsb.b - 0.03), 0.90)
-        )
-        return Atmosphere(top: page, mid: page, bottom: bottom, pageColor: page, isLight: luminance > 0.58)
     }
 
     /// Now Playing wash — always dark enough for white chrome.
@@ -109,14 +66,7 @@ enum CoverColorRefiner {
 
     private static func hsbComponents(_ color: Color) -> (h: Double, s: Double, b: Double)? {
         var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-        #if canImport(UIKit)
         guard UIColor(color).getHue(&h, saturation: &s, brightness: &b, alpha: &a) else { return nil }
-        #elseif canImport(AppKit)
-        guard let ns = NSColor(color).usingColorSpace(.deviceRGB) else { return nil }
-        ns.getHue(&h, saturation: &s, brightness: &b, alpha: &a)
-        #else
-        return nil
-        #endif
         return (Double(h), Double(s), Double(b))
     }
 

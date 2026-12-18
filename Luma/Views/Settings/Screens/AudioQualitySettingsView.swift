@@ -7,6 +7,7 @@ import SwiftUI
 
 struct AudioQualitySettingsView: View {
     @Bindable var settings: StreamingSettings
+    @Environment(\.appContainer) private var container
 
     var body: some View {
         Form {
@@ -27,17 +28,15 @@ struct AudioQualitySettingsView: View {
                 }
                 SettingsNavigationRow("Cellular Streaming", value: settings.formatForCurrentNetwork(isLimited: true).title) {
                     AudioQualitySelectionView(title: "Cellular Streaming", selection: $settings.cellularFormat,
-                                              losslessEnabled: settings.losslessAudioEnabled)
-                }
-                SettingsNavigationRow("Downloads", value: settings.effectiveDownloadFormat.title) {
-                    DownloadQualitySettingsView(settings: settings)
+                                              losslessEnabled: settings.losslessAudioEnabled,
+                                              confirmsLossless: true)
                 }
             } footer: {
                 SettingsSectionFooter("Changes apply to new streams and downloads. Previously downloaded and cached music keeps its existing quality. Turning lossless back on restores your saved quality choices.")
             }
             Section {
-                SettingsNavigationRow("Server Playback Method", value: settings.jellyfinRoute.choiceTitle) {
-                    ServerPlaybackMethodSelectionView(selection: $settings.jellyfinRoute)
+                SettingsNavigationRow("Server Playback Method", value: settings.effectiveJellyfinRoute.choiceTitle) {
+                    ServerPlaybackMethodSelectionView(settings: settings)
                 }
             } footer: {
                 SettingsSectionFooter("Automatic follows the selected audio quality. A manual original-file method and spatial audio may use the original source regardless of the lossless switch.")
@@ -46,6 +45,20 @@ struct AudioQualitySettingsView: View {
         .formStyle(.grouped)
         .modifier(SettingsSubpageStyle())
         .navigationTitle(Text("Audio Quality"))
+        // A new quality applies from the next song; a next song prepared at the old one is redone.
+        .onChange(of: settings.wifiFormat) { _, _ in
+            Task { await container?.playerService.streamingQualitySettingsDidChange() }
+        }
+        .onChange(of: settings.cellularFormat) { _, _ in
+            Task { await container?.playerService.streamingQualitySettingsDidChange() }
+        }
+        .onChange(of: settings.losslessAudioEnabled) { _, _ in
+            Task { await container?.playerService.streamingQualitySettingsDidChange() }
+        }
+        // Hi-Res Lossless turns blending off and back on.
+        .onChange(of: settings.blocksTrackBlending) { _, _ in
+            Task { await container?.playerService.crossfadeSettingsDidChange() }
+        }
     }
 }
 
@@ -64,10 +77,17 @@ struct AudioQualitySelectionView: View {
     @Binding var selection: CacheFormat
     var isStreaming = true
     var losslessEnabled = true
+    /// Cellular: choosing a Lossless tier asks first, as Music does.
+    var confirmsLossless = false
+    @State private var pendingLossless: CacheFormat?
+
+    private func text(_ key: String.LocalizationValue) -> String {
+        String(localized: key, bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
+    }
 
     private var items: [CacheFormat] {
-        CacheFormat.selectableCases.filter { format in
-            losslessEnabled || (format != .flacOriginal && (isStreaming || format != .matchStream))
+        (isStreaming ? CacheFormat.streamingCases : CacheFormat.selectableCases).filter { format in
+            losslessEnabled || (!format.isLossless && (isStreaming || format != .matchStream))
         }
     }
 
@@ -75,7 +95,7 @@ struct AudioQualitySelectionView: View {
         SettingsChoiceList(
             navigationTitle: title,
             footer: isStreaming
-                ? "Lossless streaming uses more data. The original file determines the format, bit depth, and sample rate, including high-resolution audio. Availability depends on your server, connection, and audio device."
+                ? "Lossless streaming uses more data. Lossless plays up to 24-bit/48 kHz. Hi-Res Lossless plays the original file, including high-resolution audio, and turns off AutoMix and Crossfade. Availability depends on your server, connection, and audio device."
                 : "Lossless files use more storage on your device. Downloads preserve the original file's resolution when available. Previously downloaded songs keep their existing quality.",
             items: items,
             selection: Binding(
@@ -85,7 +105,13 @@ struct AudioQualitySelectionView: View {
                     }
                     return StreamingSettings.effectiveFormat(selection, losslessEnabled: losslessEnabled)
                 },
-                set: { selection = $0 }
+                set: { format in
+                    if confirmsLossless, format.isLossless, format != selection {
+                        pendingLossless = format
+                    } else {
+                        selection = format
+                    }
+                }
             ),
             subtitle: { format in
                 if format == .matchStream {
@@ -96,6 +122,19 @@ struct AudioQualitySelectionView: View {
                 return format.subtitle
             }
         )
+        .alert(pendingLossless == .flacOriginal ? text("Confirm Hi-Res Lossless Streaming") : text("Confirm Lossless Streaming"),
+               isPresented: Binding(get: { pendingLossless != nil }, set: { if !$0 { pendingLossless = nil } }),
+               presenting: pendingLossless) { format in
+            Button(format == .flacOriginal ? text("Stream Hi-Res Lossless") : text("Stream Lossless")) {
+                selection = format
+            }
+            Button(text("Cancel"), role: .cancel) {}
+        } message: { format in
+            Text(format == .flacOriginal
+                 ? text("Hi-Res Lossless streaming uses much more data than High Quality and isn’t recommended over cellular.") + "\n\n"
+                    + text("While Hi-Res Lossless is on, AutoMix and Crossfade aren’t available.")
+                 : text("Lossless streaming uses much more data than High Quality and isn’t recommended over cellular."))
+        }
     }
 }
 

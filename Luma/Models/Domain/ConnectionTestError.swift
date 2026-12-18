@@ -1,150 +1,141 @@
-// Luma
-// Copyright (C) 2026 Mathieu Dubart
-//
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
+// Luma — Music client for Subsonic/OpenSubsonic servers
+// Copyright (C) 2026 Kyumin
+// Licensed under the Mozilla Public License 2.0.
+// See LICENSE file in the project root for full license information.
 
 import Foundation
 import SwiftSonic
 
-/// Fine-grained errors from a server connection test (ping + getUser).
-nonisolated enum ConnectionTestError: Error, Sendable, Equatable {
-    /// The URL string is malformed, missing scheme, or missing host.
+/// Why a connection test against a server failed, in the terms the sign-in and
+/// server-edit screens present to the user.
+nonisolated enum ConnectionTestError: Error, Sendable, Equatable, LocalizedError {
+    /// The address can't be parsed, or lacks a scheme or host.
     case invalidURL
-    /// DNS resolution failed — or iOS Local Network Privacy blocked the lookup.
+    /// The hostname didn't resolve. A Local Network privacy block surfaces the same way.
     case dnsFailure
-    /// TCP connection was refused or the network is unreachable.
+    /// The connection was refused or the network is unreachable.
     case cannotConnect
-    /// The connection attempt timed out.
+    /// No answer arrived before the timeout.
     case timeout
-    /// TLS certificate validation failed.
+    /// The server's TLS certificate failed validation.
     case certificate
-    /// iOS App Transport Security blocked the connection (HTTP on non-ATS-exempt host).
+    /// App Transport Security refused a plain-HTTP connection.
     case atsBlocked
-    /// The server rejected credentials (HTTP 401/403 or Subsonic auth error codes).
+    /// The credentials were rejected (HTTP 401/403 or a Subsonic authentication code).
     case unauthorized
-    /// A non-2xx HTTP status code other than 401/403.
+    /// Any other non-2xx HTTP status.
     case httpError(statusCode: Int)
-    /// The server returned a Subsonic API-level error.
+    /// The Subsonic API reported an error.
     case subsonicError(code: SubsonicErrorCode, message: String?)
-    /// The server responded but is not a Subsonic/OpenSubsonic server.
+    /// Something answered, but not as a Subsonic/OpenSubsonic API.
     case notSubsonicServer
-    /// A client-side configuration error prevented building the request.
+    /// The request couldn't be built because the client configuration is invalid.
     case invalidConfiguration
-    /// A cross-domain HTTP redirect was blocked to prevent credential leakage.
+    /// A cross-domain redirect was refused to protect the credentials.
     case insecureRedirect
-    /// An unclassified error — domain and code are preserved for diagnostics.
+    /// Anything else, keeping the original error's domain and code.
     case unknown(domain: String, code: Int)
-}
 
-// MARK: - Presentation
+    /// Headline, explanation and diagnostic code for this failure.
+    nonisolated var presentation: ConnectionErrorPresentation {
+        ConnectionErrorPresentation(
+            title: Self.localized(headlineKey),
+            description: Self.localized(explanationKey),
+            technicalCode: technicalCode
+        )
+    }
 
-extension ConnectionTestError {
-    var presentation: ConnectionErrorPresentation {
+    nonisolated var errorDescription: String? {
+        presentation.description
+    }
+
+    // MARK: - Catalog keys
+
+    /// English headline; also the key in `Localizable.xcstrings`.
+    private nonisolated var headlineKey: String {
         switch self {
-        case .invalidURL:
-            return ConnectionErrorPresentation(
-                title: "Invalid URL",
-                description: "Check the format (e.g. https://music.example.com).",
-                technicalCode: "invalid-url"
-            )
-        case .dnsFailure:
-            return ConnectionErrorPresentation(
-                title: "Server Not Found",
-                description: "The hostname could not be resolved. Check the URL, DNS settings, and local network access in iOS Settings \u{203A} Privacy \u{203A} Local Network.",
-                technicalCode: "dns-failure"
-            )
-        case .cannotConnect:
-            return ConnectionErrorPresentation(
-                title: "Connection Refused",
-                description: "The server is not accepting connections. Check the port and whether your server is running.",
-                technicalCode: "cannot-connect"
-            )
-        case .timeout:
-            return ConnectionErrorPresentation(
-                title: "Connection Timed Out",
-                description: "The server took too long to respond. Check your network and try again.",
-                technicalCode: "timeout"
-            )
-        case .certificate:
-            return ConnectionErrorPresentation(
-                title: "Certificate Error",
-                description: "The server's TLS certificate could not be verified. Check your server's SSL configuration.",
-                technicalCode: "certificate-error"
-            )
-        case .atsBlocked:
-            return ConnectionErrorPresentation(
-                title: "Connection Blocked",
-                description: "iOS blocked the connection — use HTTPS or add an ATS exception in the app configuration.",
-                technicalCode: "ats-blocked"
-            )
-        case .unauthorized:
-            return ConnectionErrorPresentation(
-                title: "Authentication Failed",
-                description: "Incorrect username or password.",
-                technicalCode: "unauthorized"
-            )
-        case .httpError(let statusCode):
-            return ConnectionErrorPresentation(
-                title: "HTTP Error",
-                description: "The server returned an unexpected response.",
-                technicalCode: "http-\(statusCode)"
-            )
-        case .subsonicError(let code, let message):
-            return ConnectionErrorPresentation(
-                title: "Server Error",
-                description: "The server returned an API-level error.",
-                technicalCode: "subsonic-\(code.rawValue)" + (message.map { ": \($0)" } ?? "")
-            )
-        case .notSubsonicServer:
-            return ConnectionErrorPresentation(
-                title: "Not a Subsonic Server",
-                description: "The server did not respond as a Subsonic/Navidrome server. Check the URL.",
-                technicalCode: "not-subsonic"
-            )
-        case .invalidConfiguration:
-            return ConnectionErrorPresentation(
-                title: "Configuration Error",
-                description: "A client configuration error prevented connecting.",
-                technicalCode: "invalid-config"
-            )
-        case .insecureRedirect:
-            return ConnectionErrorPresentation(
-                title: "Insecure Redirect",
-                description: "The server redirected to a different domain. Check your server configuration.",
-                technicalCode: "insecure-redirect"
-            )
-        case .unknown(let domain, let code):
-            return ConnectionErrorPresentation(
-                title: "Unexpected Error",
-                description: "An unexpected error occurred.",
-                technicalCode: "\(domain) \(code)"
-            )
+        case .invalidURL: return "Invalid URL"
+        case .dnsFailure: return "Server Not Found"
+        case .cannotConnect: return "Can’t Connect to Server"
+        case .timeout: return "Connection Timed Out"
+        case .certificate: return "Certificate Error"
+        case .atsBlocked: return "Connection Blocked"
+        case .unauthorized: return "Authentication Failed"
+        case .httpError: return "Server Error"
+        case .subsonicError: return "Server Error"
+        case .notSubsonicServer: return "Not a Subsonic Server"
+        case .invalidConfiguration: return "Configuration Error"
+        case .insecureRedirect: return "Insecure Redirect"
+        case .unknown: return "Something Went Wrong"
         }
     }
-}
 
-// MARK: - LocalizedError
-
-extension ConnectionTestError: LocalizedError {
-    nonisolated var errorDescription: String? {
+    /// English explanation; also the key in `Localizable.xcstrings`.
+    private nonisolated var explanationKey: String {
         switch self {
-        case .invalidURL:        return "Invalid server URL."
-        case .dnsFailure:        return "DNS resolution failed or local network access denied."
-        case .cannotConnect:     return "Cannot connect to server."
-        case .timeout:           return "Connection timed out."
-        case .certificate:       return "TLS certificate error."
-        case .atsBlocked:        return "App Transport Security blocked the connection."
-        case .unauthorized:      return "Authentication failed — wrong username or password."
-        case .httpError(let sc): return "HTTP \(sc) error."
-        case .subsonicError(let code, let msg):
-            return "Subsonic error \(code.rawValue)" + (msg.map { ": \($0)" } ?? ".")
-        case .notSubsonicServer:      return "Not a Subsonic/OpenSubsonic server."
-        case .invalidConfiguration:   return "Invalid client configuration."
-        case .insecureRedirect:       return "Cross-domain redirect blocked."
-        case .unknown(let domain, let code): return "Unexpected error: \(domain) \(code)."
+        case .invalidURL:
+            return "Enter a complete address, such as https://music.example.com."
+        case .dnsFailure:
+            return "The hostname could not be resolved. Check the address and local network access in Settings > Privacy & Security > Local Network."
+        case .cannotConnect:
+            return "The server isn’t accepting connections. Check the port and make sure the server is running."
+        case .timeout:
+            return "The server took too long to respond. Check the network and try again."
+        case .certificate:
+            return "The server’s certificate couldn’t be verified. Check the server’s SSL configuration."
+        case .atsBlocked:
+            return "iOS blocked this connection. Use HTTPS or add an App Transport Security exception in the app configuration."
+        case .unauthorized:
+            return "The username or password is incorrect."
+        case .httpError:
+            return "The server returned an error response."
+        case .subsonicError:
+            return "The server returned an error."
+        case .notSubsonicServer:
+            return "The server didn’t respond as a Subsonic or Navidrome server. Check the address."
+        case .invalidConfiguration:
+            return "A configuration error prevented the connection. Check the server settings."
+        case .insecureRedirect:
+            return "The server redirected to a different domain. Check the server address."
+        case .unknown:
+            return "Try again. If the problem continues, check the server settings."
         }
+    }
+
+    // MARK: - Diagnostic code
+
+    /// Untranslated code shown under the explanation so support can tell failures apart.
+    private nonisolated var technicalCode: String {
+        switch self {
+        case .invalidURL: return "invalid-url"
+        case .dnsFailure: return "dns-failure"
+        case .cannotConnect: return "cannot-connect"
+        case .timeout: return "timeout"
+        case .certificate: return "certificate-error"
+        case .atsBlocked: return "ats-blocked"
+        case .unauthorized: return "unauthorized"
+        case .httpError(let statusCode):
+            return "http-\(statusCode)"
+        case .subsonicError(let code, let message):
+            let base = "subsonic-\(code.rawValue)"
+            guard let message else { return base }
+            return "\(base): \(message)"
+        case .notSubsonicServer: return "not-subsonic"
+        case .invalidConfiguration: return "invalid-config"
+        case .insecureRedirect: return "insecure-redirect"
+        case .unknown(let domain, let code):
+            return "\(domain) \(code)"
+        }
+    }
+
+    // MARK: - Localization
+
+    /// Looks `key` up in the string catalog, honouring the in-app language override.
+    private nonisolated static func localized(_ key: String) -> String {
+        String(
+            localized: String.LocalizationValue(key),
+            bundle: AppUILanguage.localizationBundle,
+            locale: AppUILanguage.locale
+        )
     }
 }

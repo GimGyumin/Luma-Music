@@ -51,18 +51,12 @@ struct AdvancedSettingsView: View {
         .formStyle(.grouped)
         .modifier(SettingsSubpageStyle())
         .navigationTitle(Text("Advanced"))
-        #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
-        #endif
         .sheet(isPresented: $showIntroduction) {
             LumaReleaseIntroductionView(isUpdate: false) {
                 showIntroduction = false
             }
-            #if os(iOS)
             .presentationDetents([.large])
-            #elseif os(macOS)
-            .frame(minWidth: 480, minHeight: 650)
-            #endif
         }
         .confirmationDialog(
             "Clear all cached data?",

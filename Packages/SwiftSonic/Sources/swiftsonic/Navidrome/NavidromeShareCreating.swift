@@ -37,6 +37,8 @@ public protocol NavidromeShareCreating: Sendable {
     ///   - description: An optional description shown to visitors.
     ///   - downloadAllowed: When `true`, visitors may download files from the share.
     ///   - expires: An optional expiry date; when `nil` Navidrome applies its server default.
+    ///   - format: The transcoding format visitors receive; `"raw"` serves the original files.
+    ///   - maxBitRate: The bit-rate cap in kbps; `0` means no cap.
     /// - Returns: The public share URL.
     /// - Throws: ``NavidromeNativeAPIError`` on failure.
     func createShare(
@@ -45,6 +47,8 @@ public protocol NavidromeShareCreating: Sendable {
         resourceIDs: [String],
         description: String?,
         downloadAllowed: Bool,
-        expires: Date?
+        expires: Date?,
+        format: String,
+        maxBitRate: Int
     ) async throws -> URL
 }

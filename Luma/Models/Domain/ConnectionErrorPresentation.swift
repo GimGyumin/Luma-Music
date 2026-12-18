@@ -1,15 +1,16 @@
-// Luma
-// Copyright (C) 2026 Mathieu Dubart
-//
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
+// Luma — Music client for Subsonic/OpenSubsonic servers
+// Copyright (C) 2026 Kyumin
+// Licensed under the Mozilla Public License 2.0.
+// See LICENSE file in the project root for full license information.
 
 import Foundation
 
+/// What the sign-in and server-edit screens show for a failed connection test.
 nonisolated struct ConnectionErrorPresentation: Sendable, Equatable {
-    let title: LocalizedStringResource
-    let description: LocalizedStringResource
+    /// Short headline, localized.
+    let title: String
+    /// One or two sentences on what went wrong and what to check, localized.
+    let description: String
+    /// Stable diagnostic code for support requests. Never translated.
     let technicalCode: String
 }

@@ -1,3 +1,10 @@
+// Luma — Music client for Subsonic/OpenSubsonic servers
+// Copyright holders: see COPYRIGHT and NOTICE in the project root.
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 import Foundation
 
 /// Safe, presentation-only details of the resolved source. Never exposes authenticated URLs,
@@ -44,6 +51,21 @@ nonisolated struct PlaybackDetails: Sendable, Equatable {
     var replayGainStatus: PlaybackGainState.Status = .disabled
     var requestedGainDB: Float = 0
     var appliedGainDB: Float = 0
+    /// Sample rate, depth and channels the decoder reports for this item. `nil` when the engine
+    /// cannot inspect the item, which is shown as unverified rather than filled in from the request.
+    var delivery: AudioDeliveryFormat?
+    /// What AVPlayer's access log says the stream actually received.
+    var streamObservation: MediaStreamObservation?
+    /// Whether a spatial master reaches the output as spatial audio.
+    var spatialOutput: SpatialPlaybackOutput = .stereo
+    /// Which loudness tag (if any) produced the applied gain.
+    var gainSource: ReplayGainSource = .none
+    /// True when the peak limit lowered the gain to keep the output inside full scale.
+    var clippingPrevented = false
+    var incomingOverlapSeconds: TimeInterval = 0
+    var isMixingTracks = false
+    var usesTransitionFallback = false
+    var lastAutoMix: AutoMixDecision?
 
     init(source: MediaSource, usesSystemPlayer: Bool, actualCodec: String? = nil) {
         self.actualCodec = actualCodec

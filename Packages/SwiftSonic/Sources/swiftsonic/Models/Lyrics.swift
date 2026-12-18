@@ -206,10 +206,25 @@ public struct StructuredLyrics: Decodable, Sendable, Equatable, Hashable {
 public struct Line: Decodable, Sendable, Equatable, Hashable {
     public let value: String
     public let start: Int?
+    /// Optional exact line end (songLyrics v2). Servers that know the sung interval send it;
+    /// without it the end is the next line's start.
+    public let end: Int?
 
-    public init(value: String, start: Int? = nil) {
+    public init(value: String, start: Int? = nil, end: Int? = nil) {
         self.value = value
         self.start = start
+        self.end = end
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case value, start, end
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        value = try container.decodeIfPresent(String.self, forKey: .value) ?? ""
+        start = try container.decodeIfPresent(Int.self, forKey: .start)
+        end = try container.decodeIfPresent(Int.self, forKey: .end)
     }
 }
 

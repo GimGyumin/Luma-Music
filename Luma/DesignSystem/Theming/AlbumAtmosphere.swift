@@ -4,11 +4,7 @@
 // See LICENSE file in the project root for full license information.
 
 import SwiftUI
-#if canImport(UIKit)
 import UIKit
-#elseif canImport(AppKit)
-import AppKit
-#endif
 
 /// Album / cover detail atmosphere: raw artwork identity → appearance-specific palette
 /// (Apple Music direction).
@@ -32,9 +28,10 @@ struct AlbumAtmosphere: Equatable, Sendable {
     let text2: Color
     let text3: Color
     let text4: Color
+    var layoutLight: Bool? = nil
 
     var isThemed: Bool { sourceColor != .clear }
-    var isLight: Bool { isThemed && !LumaColors.prefersLightControl(on: pageColor) }
+    var isLight: Bool { layoutLight ?? (isThemed && !LumaColors.prefersLightControl(on: pageColor)) }
 
     var preferredColorScheme: ColorScheme? {
         guard isThemed else { return nil }
@@ -45,22 +42,6 @@ struct AlbumAtmosphere: Equatable, Sendable {
     /// luminance — no gray tiers, no cover tint. (Apple Music 26.4 simplification.)
     var contentColor: Color { isThemed ? (isLight ? .black : .white) : .primary }
     var secondaryContentColor: Color { contentColor }
-    var tertiaryContentColor: Color { contentColor }
-    var quaternaryContentColor: Color { contentColor }
-
-    /// Shelf fill for “More by” / recessed sections — uses the elevated surface tone.
-    var recessedSectionColor: Color {
-        guard isThemed else {
-            #if canImport(UIKit)
-            return Color(UIColor.secondarySystemBackground)
-            #elseif canImport(AppKit)
-            return Color(NSColor.controlBackgroundColor)
-            #else
-            return Color.primary.opacity(0.06)
-            #endif
-        }
-        return elevated
-    }
 
     var controlGlassTint: Color {
         guard isThemed else { return Color.primary.opacity(0.18) }
@@ -75,11 +56,6 @@ struct AlbumAtmosphere: Equatable, Sendable {
     var heroTheme: PlaylistTheme {
         PlaylistTheme(dominantColor: isThemed ? pageColor : .clear)
     }
-
-    /// Back-compat aliases.
-    var top: Color { gradientTop }
-    var mid: Color { gradientMid }
-    var bottom: Color { gradientBottom }
 
     // MARK: - Factory (analysis-based, appearance-independent upstream)
 
@@ -117,6 +93,43 @@ struct AlbumAtmosphere: Equatable, Sendable {
             appearance: .from(colorScheme: colorScheme, increaseContrast: increaseContrast),
             respectSystemAppearance: respectSystemAppearance
         )
+    }
+
+    static func from(appleBackground: Color, appleTextColors: [Color?], increaseContrast: Bool, staticTall: Bool = false) -> AlbumAtmosphere {
+        let minimum = increaseContrast ? 7.0 : 4.5
+        // Some static posters prescribe solid white for both title and artist
+        // on a pale sleeve. Darken the continuation below that image.
+        let whiteHeadings = appleTextColors.prefix(2).compactMap { $0 }
+        let needsDarkCanvas = staticTall && whiteHeadings.count == 2
+            && whiteHeadings.allSatisfy { (LumaColors.sRGBLuminance(of: $0) ?? 0) >= 0.99 }
+            && !LumaColors.meetsContrast(.white, on: appleBackground, minimum: 4.5)
+        let background = needsDarkCanvas ? appleBackground.blended(with: .black, amount: 0.76) : appleBackground
+        let palette = ArtworkColorTransformer.page(from: RawArtworkColorAnalysis(color: background))
+        let highContrast: Color = LumaColors.prefersLightControl(on: background) ? .white : .black
+        func ink(_ index: Int, blend: Double) -> Color {
+            if appleTextColors.indices.contains(index), let published = appleTextColors[index],
+               LumaColors.meetsContrast(published, on: background, minimum: minimum) {
+                return published
+            }
+            if blend == 0 { return highContrast }
+            let muted = highContrast.blended(with: background, amount: blend)
+            return LumaColors.meetsContrast(muted, on: background, minimum: minimum) ? muted : highContrast
+        }
+        return AlbumAtmosphere(
+            sourceColor: appleBackground, pageColor: background, elevated: palette.elevated,
+            gradientTop: palette.top, gradientMid: background, gradientBottom: palette.bottom,
+            text1: ink(0, blend: 0), text2: ink(1, blend: 0.07),
+            text3: ink(2, blend: 0.12), text4: ink(3, blend: 0.16)
+        )
+    }
+
+    static func from(theme: AlbumTheme) -> AlbumAtmosphere {
+        let base = Color(albumRGB: theme.adjustedBackgroundColor)
+        return .init(sourceColor: Color(albumRGB: theme.originalBackgroundColor), pageColor: base,
+                     elevated: Color(albumRGB: theme.shelfBackgroundColor), gradientTop: base, gradientMid: base,
+                     gradientBottom: base, text1: Color(albumRGB: theme.ink.primary),
+                     text2: Color(albumRGB: theme.ink.secondary), text3: Color(albumRGB: theme.ink.tertiary),
+                     text4: Color(albumRGB: theme.ink.tertiary), layoutLight: theme.isLightLayout)
     }
 
     /// Legacy bridge for callers using `DynamicAlbumPalette.Appearance`. All appearances

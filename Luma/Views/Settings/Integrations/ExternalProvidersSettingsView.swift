@@ -7,29 +7,37 @@ import SwiftUI
 
 // MARK: - ViewModel
 
+/// Mirrors the stored external providers and writes every change straight back to the store.
 @Observable
 @MainActor
 final class ExternalProvidersSettingsViewModel {
-    private let store: ExternalProvidersStore
-    private(set) var providers: [ExternalReleaseProvider] = []
+    private let providerStore: ExternalProvidersStore
+    private(set) var providers = [ExternalReleaseProvider]()
 
     init(store: ExternalProvidersStore) {
-        self.store = store
-        self.providers = store.load()
+        providerStore = store
+        providers = providerStore.load()
     }
 
+    /// Updates a provider that is already listed, otherwise appends it.
     func save(_ provider: ExternalReleaseProvider) {
-        if providers.contains(where: { $0.id == provider.id }) {
-            store.update(provider)
+        let isKnown = providers.contains { $0.id == provider.id }
+        if isKnown {
+            providerStore.update(provider)
         } else {
-            store.add(provider)
+            providerStore.add(provider)
         }
-        providers = store.load()
+        reloadFromStore()
     }
 
     func delete(_ provider: ExternalReleaseProvider) {
-        store.remove(id: provider.id)
-        providers = store.load()
+        let removedID = provider.id
+        providerStore.remove(id: removedID)
+        reloadFromStore()
+    }
+
+    private func reloadFromStore() {
+        providers = providerStore.load()
     }
 }
 
@@ -38,9 +46,9 @@ final class ExternalProvidersSettingsViewModel {
 struct ExternalProvidersSettingsView: View {
     @Environment(\.appContainer) private var container
     @Environment(\.dismiss) private var dismiss
-    @State private var vm: ExternalProvidersSettingsViewModel?
-    @State private var showingAdd = false
-    @State private var editingProvider: ExternalReleaseProvider?
+    @State private var model: ExternalProvidersSettingsViewModel?
+    @State private var isAddingProvider = false
+    @State private var providerBeingEdited: ExternalReleaseProvider?
     @AppStorage(IntegrationIntroPreference.externalAppsKey) private var hasSeenIntro = false
 
     private func text(_ key: String.LocalizationValue) -> String {
@@ -50,137 +58,97 @@ struct ExternalProvidersSettingsView: View {
     var body: some View {
         Group {
             if !hasSeenIntro {
-                LumaSplashView(
-                    title: text("Get Started with External Apps"),
-                    summary: text("Choose where Luma opens releases, or add a custom search link."),
-                    icon: "arrow.up.forward.square.fill",
-                    accent: .orange,
-                    features: [
-                        .init(icon: "square.on.square", title: text("Open releases in another app"),
-                              detail: text("Choose a service when you browse a new release.")),
-                        .init(icon: "link", title: text("Add your own provider"),
-                              detail: text("Use a search link for the service you prefer."))
-                    ],
-                    footnote: nil,
-                    buttonTitle: text("Get Started"),
-                    buttonIdentifier: "externalApps.getStarted.continue",
-                    onContinue: { hasSeenIntro = true }
-                )
-                .accessibilityIdentifier("externalApps.getStarted")
-            } else if let vm {
-                content(vm: vm)
+                introSplash
+            } else if let model {
+                content(vm: model)
             } else {
                 ProgressView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .navigationTitle(hasSeenIntro ? text("External Apps") : text("Get Started with External Apps"))
-        #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if hasSeenIntro {
                 ToolbarItem(placement: .primaryAction) {
-                    Button { showingAdd = true } label: {
+                    Button(action: { isAddingProvider = true }) {
                         Image(systemName: "plus")
                     }
-                    .accessibilityLabel(String(localized: "Add Provider", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
+                    .accessibilityLabel(text("Add Provider"))
                 }
             }
         }
-        #endif
-        #if os(macOS)
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button(String(localized: "Close", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)) { dismiss() }
-            }
-        }
-        #endif
-        .sheet(isPresented: $showingAdd) {
-            if let vm {
-                #if os(macOS)
-                ExternalProviderEditView(mode: .new) { vm.save($0) }
-                    .frame(minWidth: 400, minHeight: 300)
-                #else
+        .sheet(isPresented: $isAddingProvider) {
+            if let model {
                 NavigationStack {
-                    ExternalProviderEditView(mode: .new) { vm.save($0) }
+                    ExternalProviderEditView(mode: .new) { model.save($0) }
                 }
-                #endif
             }
         }
-        .sheet(item: $editingProvider) { provider in
-            if let vm {
-                #if os(macOS)
-                ExternalProviderEditView(mode: .edit(provider), onSave: { vm.save($0) }) {
-                    vm.delete(provider)
-                }
-                .frame(minWidth: 400, minHeight: 300)
-                #else
+        .sheet(item: $providerBeingEdited) { edited in
+            if let model {
                 NavigationStack {
-                    ExternalProviderEditView(mode: .edit(provider), onSave: { vm.save($0) }) {
-                        vm.delete(provider)
+                    ExternalProviderEditView(mode: .edit(edited), onSave: { model.save($0) }) {
+                        model.delete(edited)
                     }
                 }
-                #endif
             }
         }
         .onAppear {
-            if vm == nil, let store = container?.externalProvidersStore {
-                vm = ExternalProvidersSettingsViewModel(store: store)
-            }
+            guard model == nil, let store = container?.externalProvidersStore else { return }
+            model = ExternalProvidersSettingsViewModel(store: store)
         }
     }
 
+    /// First-run explanation shown until the person taps Get Started.
+    private var introSplash: some View {
+        LumaSplashView(
+            title: text("Get Started with External Apps"),
+            summary: text("Choose where Luma opens releases, or add a custom search link."),
+            icon: "arrow.up.forward.square.fill",
+            accent: .orange,
+            features: [
+                .init(icon: "square.on.square", title: text("Open releases in another app"),
+                      detail: text("Choose a service when you browse a new release.")),
+                .init(icon: "link", title: text("Add your own provider"),
+                      detail: text("Use a search link for the service you prefer."))
+            ],
+            footnote: nil,
+            buttonTitle: text("Get Started"),
+            buttonIdentifier: "externalApps.getStarted.continue",
+            onContinue: { hasSeenIntro = true }
+        )
+        .accessibilityIdentifier("externalApps.getStarted")
+    }
+
     @ViewBuilder
-    private func content(vm: ExternalProvidersSettingsViewModel) -> some View {
-        if vm.providers.isEmpty {
-            ContentUnavailableView {
-                Label(String(localized: "No Providers Configured", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale), systemImage: "arrow.up.forward.square")
-            } description: {
-                Text(String(localized: "Add a custom search provider to open releases in your service of choice. Without a provider, releases fall back to ListenBrainz.", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
-            } actions: {
-                Button(String(localized: "Add Provider", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)) { showingAdd = true }
+    private func content(vm model: ExternalProvidersSettingsViewModel) -> some View {
+        if model.providers.isEmpty {
+            ContentUnavailableView(label: {
+                Label(text("No Providers Configured"), systemImage: "arrow.up.forward.square")
+            }, description: {
+                Text(text("Add a custom search provider to open releases in your service of choice. Without a provider, releases fall back to ListenBrainz."))
+            }, actions: {
+                Button(text("Add Provider")) { isAddingProvider = true }
                     .buttonStyle(.borderedProminent)
-            }
+            })
         } else {
             List {
                 Section {
-                    ForEach(vm.providers) { provider in
-                        Button {
-                            editingProvider = provider
-                        } label: {
-                            Label {
-                                HStack {
-                                    Text(provider.name)
-                                        .foregroundStyle(.primary)
-                                    Spacer(minLength: 0)
-                                    Image(systemName: "chevron.right")
-                                        .font(.caption)
-                                        .foregroundStyle(.tertiary)
-                                }
-                            } icon: {
-                                SettingsIcon(systemImage: "magnifyingglass", color: .orange)
-                            }
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .contextMenu {
-                            Button(String(localized: "Edit", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)) { editingProvider = provider }
-                            Button(String(localized: "Delete", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale), role: .destructive) { vm.delete(provider) }
-                        }
+                    ForEach(model.providers) { entry in
+                        providerRow(entry, in: model)
                     }
-                    .onDelete { indexSet in
-                        for i in indexSet { vm.delete(vm.providers[i]) }
+                    .onDelete { offsets in
+                        offsets.forEach { model.delete(model.providers[$0]) }
                     }
                 } footer: {
-                    Text(String(localized: "URL template must contain %s — replaced by \"Artist Album\" when opening a release.", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
+                    Text(text("URL template must contain %s — replaced by \"Artist Album\" when opening a release."))
                 }
 
                 Section {
-                    Button {
-                        showingAdd = true
-                    } label: {
+                    Button(action: { isAddingProvider = true }) {
                         Label {
-                            Text(String(localized: "Add Provider", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
+                            Text(text("Add Provider"))
                         } icon: {
                             SettingsIcon(systemImage: "plus", color: .blue)
                         }
@@ -188,9 +156,31 @@ struct ExternalProvidersSettingsView: View {
                 }
             }
             .modifier(SettingsSubpageStyle())
-            #if os(iOS)
             .listStyle(.insetGrouped)
-            #endif
+        }
+    }
+
+    /// One provider: tapping opens the editor, the context menu offers edit and delete.
+    private func providerRow(_ entry: ExternalReleaseProvider, in model: ExternalProvidersSettingsViewModel) -> some View {
+        Button(action: { providerBeingEdited = entry }) {
+            Label {
+                HStack {
+                    Text(entry.name)
+                        .foregroundStyle(.primary)
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right")
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                }
+            } icon: {
+                SettingsIcon(systemImage: "magnifyingglass", color: .orange)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            Button(text("Edit")) { providerBeingEdited = entry }
+            Button(text("Delete"), role: .destructive) { model.delete(entry) }
         }
     }
 }

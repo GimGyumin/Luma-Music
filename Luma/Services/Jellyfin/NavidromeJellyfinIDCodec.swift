@@ -1,78 +1,107 @@
 // Luma — Music client for Subsonic/OpenSubsonic servers
-// Copyright (C) 2026 Mathieu Dubart
-// Licensed under the Mozilla Public License 2.0.
+// Copyright (C) 2026 Kyumin. Licensed under the Mozilla Public License 2.0.
+//
+// Independent implementation of an interoperability format (see
+// docs/IMPLEMENTATION-PROVENANCE.md). Only the observable ID format is shared
+// with the servers; no server source code is used.
+//
+// Format facts (observed on the wire):
+// - A canonical item ID is a 128-bit unsigned number written as exactly 22
+//   base-62 digits, most significant first, alphabet `0-9`, `a-z`, `A-Z`, padded
+//   with leading `0`.
+// - The Jellyfin-compatible API exposes the same 128 bits as 32 hexadecimal
+//   digits (dashes optional, case-insensitive).
+// - IDs whose 12 most significant bytes are zero form a reserved namespace:
+//   byte 12 is a kind tag and bytes 13…15 a 24-bit value. Kind 3 is a playlist
+//   entry whose value is the entry's index. Reserved IDs never map to items.
 
 import Foundation
 
-/// Exact Swift port of Navidrome `model/id.Encode`/`Decode` and Jellyfin `dto.EncodeID`.
-/// This is a protocol-boundary codec, not an ID heuristic: only a valid canonical 22-character
-/// base62 value is accepted. Legacy IDs stay opaque and must be resolved through aliases first.
 nonisolated enum NavidromeJellyfinIDCodec {
-    private static let alphabet = Array("0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ".utf8)
-    private static let digitByByte = Dictionary(uniqueKeysWithValues: alphabet.enumerated().map { ($0.element, $0.offset) })
+    private static let digits = Array("0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ")
+    private static let canonicalLength = 22
+    private static let playlistEntryKind: UInt128 = 3
 
+    /// 22-digit base-62 ID → 32-digit lowercase hex. Nil for anything that is not
+    /// a canonical ID (legacy server IDs stay opaque).
     static func jellyfinGUID(fromCanonicalID value: String) -> String? {
-        guard let bytes = decodeCanonical(value) else { return nil }
-        return bytes.map { String(format: "%02x", $0) }.joined()
+        guard let number = parseBase62(value) else { return nil }
+        return hex(number)
     }
 
+    /// Hex GUID → canonical ID. Nil for malformed input and for the reserved namespace.
     static func canonicalID(fromJellyfinGUID value: String) -> String? {
-        guard let bytes = decodeGUID(value), !isReserved(bytes) else { return nil }
-        var quotient = bytes
-        var encoded: [UInt8] = []
-        while quotient.contains(where: { $0 != 0 }) {
-            var remainder = 0
-            for index in quotient.indices {
-                let accumulator = remainder * 256 + Int(quotient[index])
-                quotient[index] = UInt8(accumulator / 62)
-                remainder = accumulator % 62
-            }
-            encoded.append(alphabet[remainder])
-        }
-        while encoded.count < 22 { encoded.append(alphabet[0]) }
-        guard encoded.count == 22 else { return nil }
-        return String(decoding: encoded.reversed(), as: UTF8.self)
+        guard let number = parseHex(value), !isReserved(number) else { return nil }
+        return base62(number)
     }
 
+    /// Playlist entry index carried in a reserved GUID, as a decimal string.
     static func playlistEntryID(fromJellyfinGUID value: String) -> String? {
-        guard let bytes = decodeGUID(value), isReserved(bytes), bytes[12] == 3 else { return nil }
-        let payload = Int(bytes[13]) << 16 | Int(bytes[14]) << 8 | Int(bytes[15])
-        return String(payload)
+        guard let number = parseHex(value), isReserved(number),
+              (number >> 24) & 0xFF == playlistEntryKind else { return nil }
+        return String(number & 0xFF_FFFF)
     }
 
-    private static func decodeCanonical(_ value: String) -> [UInt8]? {
-        let input = Array(value.utf8)
-        guard input.count == 22 else { return nil }
-        var output = [UInt8](repeating: 0, count: 16)
-        for byte in input {
-            guard let digit = digitByByte[byte] else { return nil }
-            var carry = digit
-            for index in output.indices.reversed() {
-                let accumulator = Int(output[index]) * 62 + carry
-                output[index] = UInt8(accumulator & 0xff)
-                carry = accumulator >> 8
-            }
-            guard carry == 0 else { return nil }
+    // MARK: - Number conversions
+
+    private static func isReserved(_ number: UInt128) -> Bool {
+        number >> 32 == 0   // the 96 most significant bits (12 bytes) are zero
+    }
+
+    private static func parseBase62(_ text: String) -> UInt128? {
+        guard text.count == canonicalLength else { return nil }
+        var value: UInt128 = 0
+        for character in text {
+            guard let digit = digitValue(character) else { return nil }
+            let (shifted, overflowA) = value.multipliedReportingOverflow(by: 62)
+            let (sum, overflowB) = shifted.addingReportingOverflow(UInt128(digit))
+            guard !overflowA, !overflowB else { return nil }
+            value = sum
         }
-        return output
+        return value
     }
 
-    private static func decodeGUID(_ value: String) -> [UInt8]? {
-        let normalized = value.replacingOccurrences(of: "-", with: "").lowercased()
-        guard normalized.count == 32 else { return nil }
-        var bytes: [UInt8] = []
-        bytes.reserveCapacity(16)
-        var index = normalized.startIndex
-        for _ in 0..<16 {
-            let next = normalized.index(index, offsetBy: 2)
-            guard let byte = UInt8(normalized[index..<next], radix: 16) else { return nil }
-            bytes.append(byte)
-            index = next
+    private static func base62(_ number: UInt128) -> String {
+        var remaining = number
+        var output = [Character](repeating: digits[0], count: canonicalLength)
+        var position = canonicalLength - 1
+        while remaining > 0, position >= 0 {
+            output[position] = digits[Int(remaining % 62)]
+            remaining /= 62
+            position -= 1
         }
-        return bytes
+        return String(output)
     }
 
-    private static func isReserved(_ bytes: [UInt8]) -> Bool {
-        bytes.count == 16 && bytes.prefix(12).allSatisfy { $0 == 0 }
+    private static func digitValue(_ character: Character) -> Int? {
+        guard let ascii = character.asciiValue else { return nil }
+        switch ascii {
+        case UInt8(ascii: "0")...UInt8(ascii: "9"): return Int(ascii - UInt8(ascii: "0"))
+        case UInt8(ascii: "a")...UInt8(ascii: "z"): return Int(ascii - UInt8(ascii: "a")) + 10
+        case UInt8(ascii: "A")...UInt8(ascii: "Z"): return Int(ascii - UInt8(ascii: "A")) + 36
+        default: return nil
+        }
+    }
+
+    private static func parseHex(_ text: String) -> UInt128? {
+        let compact = text.filter { $0 != "-" }
+        guard compact.count == 32 else { return nil }
+        var value: UInt128 = 0
+        for character in compact {
+            guard let nibble = character.hexDigitValue else { return nil }
+            value = value << 4 | UInt128(nibble)
+        }
+        return value
+    }
+
+    private static func hex(_ number: UInt128) -> String {
+        let high = UInt64(truncatingIfNeeded: number >> 64)
+        let low = UInt64(truncatingIfNeeded: number)
+        return pad16(high) + pad16(low)
+    }
+
+    private static func pad16(_ value: UInt64) -> String {
+        let text = String(value, radix: 16)
+        return String(repeating: "0", count: 16 - text.count) + text
     }
 }

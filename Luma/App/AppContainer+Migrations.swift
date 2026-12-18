@@ -12,59 +12,64 @@ import SwiftData
 extension AppContainer {
     private nonisolated static let listeningEventsMigratedKey = "luma.listeningEventsMigrated.v1"
 
-    /// Copies legacy `PlaybackEvent` rows from the main store into the CloudKit listening store once.
+    /// One-time copy of the old `PlaybackEvent` rows from the main store into the CloudKit-backed
+    /// listening store. Rows whose id already exists in the listening store are not copied again.
     nonisolated static func migratePlaybackEventsIfNeeded(
         from main: ModelContainer, to listening: ModelContainer, defaults: UserDefaults = .standard,
         fetch: (ModelContext) throws -> [PlaybackEvent] = { try $0.fetch(FetchDescriptor<PlaybackEvent>()) }
     ) {
         guard !defaults.bool(forKey: listeningEventsMigratedKey) else { return }
 
-        let source = ModelContext(main)
-        let destination = ModelContext(listening)
-        let legacy: [PlaybackEvent]
-        let existingIDs: Set<UUID>
+        let legacyStore = ModelContext(main)
+        let cloudStore = ModelContext(listening)
+        let pending: [PlaybackEvent]
+        let alreadyCopied: Set<UUID>
         do {
-            legacy = try fetch(source)
-            existingIDs = Set(try fetch(destination).map(\.id))
+            pending = try fetch(legacyStore)
+            alreadyCopied = Set(try fetch(cloudStore).map(\.id))
         } catch {
-            // A failed read is not an empty store. Leave the marker unset so startup can retry.
-            Logger.stats.error("Playback migration read failed: \(error.localizedDescription, privacy: .public)")
+            // Not being able to read is different from having nothing to copy: keep the flag clear
+            // so the next launch tries again.
+            Logger.stats.error("Playback migration read failed: \(error.logSummary, privacy: .public)")
             return
         }
-        if legacy.isEmpty {
+        guard !pending.isEmpty else {
             defaults.set(true, forKey: listeningEventsMigratedKey)
             return
         }
 
-        var migrated = 0
-        for event in legacy where !existingIDs.contains(event.id) {
-            destination.insert(
-                PlaybackEvent(
-                    id: event.id,
-                    trackId: event.trackId,
-                    trackTitle: event.trackTitle,
-                    albumId: event.albumId,
-                    albumTitle: event.albumTitle,
-                    artistId: event.artistId,
-                    artistName: event.artistName,
-                    genre: event.genre,
-                    timestamp: event.timestamp,
-                    durationListened: event.durationListened,
-                    trackDuration: event.trackDuration,
-                    wasCompleted: event.wasCompleted,
-                    serverId: event.serverId
-                )
-            )
-            migrated += 1
+        let fresh = pending.filter { !alreadyCopied.contains($0.id) }
+        for legacy in fresh {
+            cloudStore.insert(cloudCopy(of: legacy))
         }
 
         do {
-            try destination.save()
-            defaults.set(true, forKey: listeningEventsMigratedKey)
-            Logger.stats.info("Migrated \(migrated, privacy: .public) playback events into CloudKit listening store")
+            try cloudStore.save()
         } catch {
-            Logger.stats.error("Failed to migrate playback events: \(error.localizedDescription, privacy: .public)")
+            Logger.stats.error("Failed to migrate playback events: \(error.logSummary, privacy: .public)")
+            return
         }
+        defaults.set(true, forKey: listeningEventsMigratedKey)
+        Logger.stats.info("Migrated \(fresh.count, privacy: .public) playback events into CloudKit listening store")
+    }
+
+    /// A new, unsaved event carrying every field of `legacy`, including its id.
+    private nonisolated static func cloudCopy(of legacy: PlaybackEvent) -> PlaybackEvent {
+        PlaybackEvent(
+            id: legacy.id,
+            trackId: legacy.trackId,
+            trackTitle: legacy.trackTitle,
+            albumId: legacy.albumId,
+            albumTitle: legacy.albumTitle,
+            artistId: legacy.artistId,
+            artistName: legacy.artistName,
+            genre: legacy.genre,
+            timestamp: legacy.timestamp,
+            durationListened: legacy.durationListened,
+            trackDuration: legacy.trackDuration,
+            wasCompleted: legacy.wasCompleted,
+            serverId: legacy.serverId
+        )
     }
 }
 
@@ -74,26 +79,37 @@ extension AppContainer {
     private static let coverArtCacheVersionKey = "luma.coverArtCacheVersion"
     private static let currentCoverArtCacheVersion = 5
 
-    /// Invalidate resized derivatives after a decode-format change. Originals, offline
-    /// artwork and completion records are independent of the thumbnail pipeline.
+    /// Drops resized cover derivatives once after the decode format changes. Original covers,
+    /// offline artwork and completion records do not depend on the thumbnail pipeline and stay.
     static func invalidateCoverArtCacheIfNeeded(
         artworkCache: ArtworkImageCache, coverArtsDirectory: URL? = nil,
         defaults: UserDefaults = .standard
     ) {
-        let stored = defaults.integer(forKey: coverArtCacheVersionKey)
-        guard stored < currentCoverArtCacheVersion else { return }
+        let previousVersion = defaults.integer(forKey: coverArtCacheVersionKey)
+        guard previousVersion < currentCoverArtCacheVersion else { return }
         artworkCache.clearCache()
-        let directory = coverArtsDirectory ?? FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("app.luma/coverarts")
-        let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
-        for file in files where file.lastPathComponent.hasSuffix("@thumb") || file.lastPathComponent.hasSuffix("@hero") {
-            try? FileManager.default.removeItem(at: file)
-        }
+        deleteResizedCovers(in: coverArtsDirectory ?? standardCoverArtsFolder)
         URLCache.shared.removeAllCachedResponses()
         defaults.set(currentCoverArtCacheVersion, forKey: coverArtCacheVersionKey)
-        Logger.player.info("ArtworkImageCache: invalidated resized derivatives (version \(stored) → \(currentCoverArtCacheVersion)); original covers retained")
+        Logger.player.info("ArtworkImageCache: invalidated resized derivatives (version \(previousVersion) → \(currentCoverArtCacheVersion)); original covers retained")
     }
 
+    private static var standardCoverArtsFolder: URL {
+        migrationDocumentsFolder.appendingPathComponent("app.luma/coverarts")
+    }
+
+    /// Removes the `@thumb` and `@hero` renditions in `folder`; every other file is kept.
+    private static func deleteResizedCovers(in folder: URL) {
+        let manager = FileManager.default
+        let listing = (try? manager.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        let renditions = listing.filter { file in
+            let name = file.lastPathComponent
+            return name.hasSuffix("@thumb") || name.hasSuffix("@hero")
+        }
+        for rendition in renditions {
+            try? manager.removeItem(at: rendition)
+        }
+    }
 }
 
 // MARK: - Legacy cover art sweep
@@ -101,20 +117,17 @@ extension AppContainer {
 extension AppContainer {
     private static let artworkLegacySweepKey = "luma.artworkLegacySweep_v2"
 
-    /// One-shot background sweep that deletes untagged cover art files written by
-    /// pre-tier builds (plain `{id}` filenames with no `@thumb` / `@hero` suffix).
+    /// Formerly deleted untagged cover files (bare `{id}` names without `@thumb` or `@hero`) left
+    /// by builds that predate artwork tiers.
     ///
-    /// These full-res JPEGs can be 2–4 MB each; decoding them at the 240px thumb
-    /// size took ~1100ms per file on a background thread, starving the audio decode
-    /// thread and causing audible crackling during queue load. ArtworkImageCache no
-    /// longer reads them (since the legacy fallback was removed), but they still
-    /// waste disk space and could confuse future disk-hit logic. Deleting them here
-    /// forces a clean re-download at the correct tier size.
+    /// Those were full-resolution JPEGs of several megabytes; decoding one at thumbnail size took
+    /// around a second off the main thread and starved audio decoding, which crackled while a queue
+    /// loaded. The image cache no longer reads them, so deleting them only reclaimed space. Now the
+    /// sweep just records itself as done: an untagged file may be the only offline copy of a cover,
+    /// so originals and legacy downloads are kept.
     static func sweepLegacyCoverArtFiles() {
-        // Untagged files can be the only offline cover. Original and legacy downloads are retained.
-        UserDefaults.standard.set(true, forKey: artworkLegacySweepKey)
+        UserDefaults.standard.set(true, forKey: Self.artworkLegacySweepKey)
     }
-
 }
 
 // MARK: - Audio extension migration
@@ -122,18 +135,17 @@ extension AppContainer {
 extension AppContainer {
     private static let audioExtMigrationKey = "luma.audioExtMigration_v1"
 
-    /// One-shot migration that fixes downloaded tracks saved with a `.mpeg` extension.
+    /// One-time repair of downloads saved with a `.mpeg` extension.
     ///
-    /// Root cause: the original DownloadService derived the file extension from the HTTP
-    /// Content-Type header. `audio/mpeg` → `.mpeg`, which AVPlayer maps to a video UTI
-    /// (public.mpeg) instead of public.mp3, causing silent playback failure for MP3 files.
+    /// Early downloads took their extension from the HTTP Content-Type, so `audio/mpeg` became
+    /// `.mpeg`. AVPlayer reads that as a video type (public.mpeg) rather than public.mp3, and MP3s
+    /// silently failed to play.
     ///
-    /// This migration:
-    /// 1. Purges the ephemeral CacheService (all entries may carry .mpeg).
-    /// 2. Renames permanent downloaded files from .mpeg to the correct extension using
-    ///    the server-declared `suffix` stored in DownloadedTrack, falling back to a
-    ///    MIME-type map when suffix is absent.
-    /// 3. Updates the SwiftData filePath records for each successfully renamed file.
+    /// Steps, in order:
+    /// 1. Empty the ephemeral audio cache, whose entries may all use `.mpeg`.
+    /// 2. Rename each downloaded `.mpeg` file using the server's `suffix` saved on the
+    ///    DownloadedTrack, or a MIME-type lookup when there is no suffix.
+    /// 3. Point the SwiftData records of every renamed file at its new path.
     static func migrateAudioExtensionsIfNeeded(
         modelContainer: ModelContainer,
         cacheService: any CacheServiceProtocol
@@ -143,159 +155,180 @@ extension AppContainer {
         await cacheService.clearAll()
         Logger.migration.info("[ExtMigration] Ephemeral audio cache cleared")
 
-        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        let downloadsDir = docs.appendingPathComponent("app.luma/audio", isDirectory: true)
+        let audioFolder = downloadedAudioFolder
+        let context = ModelContext(modelContainer)
+        let downloads = (try? context.fetch(FetchDescriptor<DownloadedTrack>())) ?? []
 
-        let ctx = ModelContext(modelContainer)
-        let tracks = (try? ctx.fetch(FetchDescriptor<DownloadedTrack>())) ?? []
+        var renamed = 0
+        var skipped = 0
+        for track in downloads {
+            guard let repairedPath = correctedAudioPath(for: track) else { continue }
+            let previousPath = track.filePath
+            let source = audioFolder.appendingPathComponent(previousPath)
+            let destination = audioFolder.appendingPathComponent(repairedPath)
 
-        var renamedCount = 0
-        var skippedCount = 0
-
-        for track in tracks {
-            guard track.filePath.hasSuffix(".mpeg") else { continue }
-            let desiredExt: String
-            if let s = track.suffix, !s.isEmpty {
-                desiredExt = s
-            } else {
-                desiredExt = Self.audioExtFromMime(track.mimeType)
-            }
-            guard desiredExt != "mpeg" else { continue }
-
-            let oldPath = track.filePath
-            let newPath = String(oldPath.dropLast(".mpeg".count)) + ".\(desiredExt)"
-            let oldURL = downloadsDir.appendingPathComponent(oldPath)
-            let newURL = downloadsDir.appendingPathComponent(newPath)
-
-            guard FileManager.default.fileExists(atPath: oldURL.path) else {
-                Logger.migration.warning("[ExtMigration] File missing, skipping: '\(oldPath, privacy: .public)'")
-                skippedCount += 1
+            guard FileManager.default.fileExists(atPath: source.path) else {
+                Logger.migration.warning("[ExtMigration] File missing, skipping: '\(previousPath, privacy: .public)'")
+                skipped += 1
                 continue
             }
             do {
-                if FileManager.default.fileExists(atPath: newURL.path) {
-                    try FileManager.default.removeItem(at: newURL)
+                try moveFile(at: source, replacing: destination)
+                track.filePath = repairedPath
+                for copy in cachedCopies(of: track, storedAt: previousPath, in: context) {
+                    copy.filePath = repairedPath
                 }
-                try FileManager.default.moveItem(at: oldURL, to: newURL)
-                track.filePath = newPath
-                let songID = track.songId, serverID = track.serverId
-                let assets = (try? ctx.fetch(FetchDescriptor<CachedTrack>(predicate: #Predicate {
-                    $0.songId == songID && $0.serverId == serverID
-                }))) ?? []
-                for asset in assets where asset.filePath == oldPath { asset.filePath = newPath }
-                renamedCount += 1
-                Logger.migration.info("[ExtMigration] '\(oldPath, privacy: .public)' → '\(newPath, privacy: .public)'")
+                renamed += 1
+                Logger.migration.info("[ExtMigration] '\(previousPath, privacy: .public)' → '\(repairedPath, privacy: .public)'")
             } catch {
-                Logger.migration.error("[ExtMigration] Rename failed '\(oldPath, privacy: .public)': \(error, privacy: .public)")
-                skippedCount += 1
+                Logger.migration.error("[ExtMigration] Rename failed '\(previousPath, privacy: .public)': \(error.logSummary, privacy: .public)")
+                skipped += 1
             }
         }
 
-        try? ctx.save()
+        try? context.save()
         UserDefaults.standard.set(true, forKey: audioExtMigrationKey)
-        Logger.migration.info("[ExtMigration] Complete: \(renamedCount) renamed, \(skippedCount) skipped")
+        Logger.migration.info("[ExtMigration] Complete: \(renamed) renamed, \(skipped) skipped")
     }
 
-    // v3: v2 was burned on installs that ran it against an EMPTY download set (fresh install) —
-    // it set the done-flag on a clean-but-empty pass, so the scan→remux path was never exercised.
-    // The version bump re-runs the migration; both keys bump together so the attempt counter resets.
+    // v3: v2 was spent on fresh installs, where it ran over an empty download set, called that a
+    // clean pass and set its done flag, so the scan-and-remux path never actually ran. Bumping the
+    // version runs it again; the attempt counter's key moves with it so the count starts over.
     private static let m4aFaststartMigrationKey = "luma.m4aFaststartMigration_v3"
     private static let m4aFaststartAttemptsKey = "luma.m4aFaststartMigration_v3_attempts"
     private static let m4aFaststartMaxAttempts = 3
 
-    /// Migration that faststart-remuxes already-downloaded m4a tracks so they play offline through
-    /// AudioStreaming (which cannot open non-faststart M4A). Fire-and-forget at boot.
+    /// Rewrites already-downloaded m4a files into faststart order so AudioStreaming, which cannot
+    /// open non-faststart M4A, can play them offline. Started at launch without being awaited.
     ///
-    /// Retry-safe (unlike v1): the done-flag is set ONLY on a clean pass — save succeeded AND no
-    /// track failed to remux. Failed tracks (e.g. a transient export failure at boot) are retried
-    /// on the next launch, up to `m4aFaststartMaxAttempts` passes, after which it gives up so a
-    /// genuinely irrecoverable file can't trigger an eternal boot-time retry.
+    /// Safe to retry: the done flag is set only after a clean pass, meaning the save succeeded and
+    /// no remux failed. Files that failed (a transient export error at launch, say) are tried
+    /// again on later launches, at most `m4aFaststartMaxAttempts` passes in total, so a file that
+    /// can never be fixed does not cause a retry on every launch forever.
     ///
-    /// Detection is CONTENT-based (`ftyp` sniff), not extension-based, so a mis-served m4a that an
-    /// earlier migration renamed `.mp3` is still caught. A remux REWRITES the bytes, so
-    /// `DownloadedTrack.fileSize` is refreshed from the remuxed file (with the same `?? 0` fallback
-    /// as the download path, so `downloadedURL`'s `fileSize == 0` escape covers a size-read miss
-    /// instead of persisting a stale, mismatched size). Scope: DownloadedTrack only (CachedTrack = Phase 2).
+    /// Files are recognised by their bytes (`ftyp`), not their extension, which also catches an
+    /// m4a that the extension repair above renamed to `.mp3`. Because a remux changes the bytes,
+    /// `DownloadedTrack.fileSize` is refreshed from the new file, falling back to 0 like the
+    /// download path does, so `downloadedURL`'s `fileSize == 0` escape covers a failed size read
+    /// rather than storing a stale size. Only DownloadedTrack is scanned; CachedTrack is phase 2.
     static func migrateM4AFaststartIfNeeded(modelContainer: ModelContainer) async {
         guard !UserDefaults.standard.bool(forKey: m4aFaststartMigrationKey) else { return }
 
-        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        let downloadsDir = docs.appendingPathComponent("app.luma/audio", isDirectory: true)
-
-        let ctx = ModelContext(modelContainer)
-        let tracks = (try? ctx.fetch(FetchDescriptor<DownloadedTrack>())) ?? []
+        let audioFolder = downloadedAudioFolder
+        let context = ModelContext(modelContainer)
+        let downloads = (try? context.fetch(FetchDescriptor<DownloadedTrack>())) ?? []
         let remuxer = AudioFaststartRemuxer()
 
-        var remuxedCount = 0
-        var failedCount = 0
-        var m4aCount = 0
-        for track in tracks {
-            let fileURL = downloadsDir.appendingPathComponent(track.filePath)
-            guard FileManager.default.fileExists(atPath: fileURL.path) else { continue }
-            // Content sniff, not extension — catches a container with a wrong/renamed extension.
-            guard AudioFaststartRemuxer.isM4AContainer(atPath: fileURL.path) else { continue }
-            m4aCount += 1
+        var remuxed = 0
+        var failed = 0
+        var containers = 0
+        for track in downloads {
+            let fileURL = audioFolder.appendingPathComponent(track.filePath)
+            // Judge the container by content so a wrong or renamed extension does not hide it.
+            guard FileManager.default.fileExists(atPath: fileURL.path),
+                  AudioFaststartRemuxer.isM4AContainer(atPath: fileURL.path) else { continue }
+            containers += 1
             ManagedAudioStore.shared.acquire(fileURL)
             defer { ManagedAudioStore.shared.release(fileURL) }
-            switch await remuxer.remuxToFaststartIfNeeded(at: fileURL) {
+            let outcome = await remuxer.remuxToFaststartIfNeeded(at: fileURL)
+            switch outcome {
             case .remuxed:
-                // Bytes changed — refresh fileSize from the remuxed file (?? 0 mirrors the
-                // download path, where downloadedURL's `== 0` escape tolerates a read miss).
-                let newSize = FileStat.read(fileURL)?.size ?? 0
-                track.fileSize = newSize
-                let songID = track.songId, serverID = track.serverId
-                let assets = (try? ctx.fetch(FetchDescriptor<CachedTrack>(predicate: #Predicate {
-                    $0.songId == songID && $0.serverId == serverID
-                }))) ?? []
-                for asset in assets where asset.filePath == track.filePath {
-                    asset.fileSize = newSize
-                    asset.transferIdentity = nil
+                // New bytes, new size. A failed read stores 0, which downloadedURL tolerates.
+                let refreshedSize = FileStat.read(fileURL)?.size ?? 0
+                track.fileSize = refreshedSize
+                for copy in cachedCopies(of: track, storedAt: track.filePath, in: context) {
+                    copy.fileSize = refreshedSize
+                    copy.transferIdentity = nil
                 }
-                remuxedCount += 1
+                remuxed += 1
                 Logger.migration.info("[M4AFaststart] faststart-remuxed '\(track.songId, privacy: .public)'")
             case .failed:
-                failedCount += 1
+                failed += 1
                 Logger.migration.warning("[M4AFaststart] export failed '\(track.songId, privacy: .public)' — will retry next boot")
             case .skipped:
-                break   // already faststart or not an MP4 container — nothing to do
+                break   // already faststart, or not an MP4 container after all
             }
         }
 
-        // Persist the fileSize updates; only mark done on a clean pass so failures are retried.
-        var saveOK = true
+        // Persist the size changes. Only a clean pass is marked done, so failures get retried.
+        let saved: Bool
         do {
-            try ctx.save()
+            try context.save()
+            saved = true
         } catch {
-            saveOK = false
-            Logger.migration.error("[M4AFaststart] save failed: \(error, privacy: .public) — not marking done, will retry")
+            saved = false
+            Logger.migration.error("[M4AFaststart] save failed: \(error.logSummary, privacy: .public) — not marking done, will retry")
         }
 
-        let attempts = UserDefaults.standard.integer(forKey: m4aFaststartAttemptsKey) + 1
-        UserDefaults.standard.set(attempts, forKey: m4aFaststartAttemptsKey)
-        let giveUp = attempts >= m4aFaststartMaxAttempts
-        if saveOK && (failedCount == 0 || giveUp) {
+        let attempt = UserDefaults.standard.integer(forKey: m4aFaststartAttemptsKey) + 1
+        UserDefaults.standard.set(attempt, forKey: m4aFaststartAttemptsKey)
+        let outOfAttempts = attempt >= m4aFaststartMaxAttempts
+        if saved, failed == 0 || outOfAttempts {
             UserDefaults.standard.set(true, forKey: m4aFaststartMigrationKey)
-            if failedCount > 0 {
-                Logger.migration.warning("[M4AFaststart] giving up after \(attempts) attempts with \(failedCount) still failing")
+            if failed > 0 {
+                Logger.migration.warning("[M4AFaststart] giving up after \(attempt) attempts with \(failed) still failing")
             }
         }
-        Logger.migration.info("[M4AFaststart] Complete: \(remuxedCount) remuxed, \(failedCount) failed of \(m4aCount) m4a (\(tracks.count) total), attempt \(attempts)")
+        Logger.migration.info("[M4AFaststart] Complete: \(remuxed) remuxed, \(failed) failed of \(containers) m4a (\(downloads.count) total), attempt \(attempt)")
     }
 
-    private static func audioExtFromMime(_ mimeType: String) -> String {
-        switch mimeType.lowercased() {
-        case "audio/mpeg", "audio/mp3":        return "mp3"
-        case "audio/flac", "audio/x-flac":     return "flac"
-        case "audio/aac", "audio/x-aac",
-             "audio/aacp":                      return "aac"
-        case "audio/mp4", "audio/m4a",
-             "audio/x-m4a":                     return "m4a"
-        case "audio/ogg":                       return "ogg"
-        case "audio/opus":                      return "opus"
-        case "audio/wav", "audio/x-wav":       return "wav"
-        case "audio/aiff", "audio/x-aiff":     return "aiff"
-        case "audio/eac3", "audio/ec3", "audio/ac3": return "ec3"
-        default:                                return "mpeg"
+    // MARK: Shared helpers
+
+    private static var migrationDocumentsFolder: URL {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+    }
+
+    private static var downloadedAudioFolder: URL {
+        migrationDocumentsFolder.appendingPathComponent("app.luma/audio", isDirectory: true)
+    }
+
+    /// The path a `.mpeg` download should be renamed to, or nil when the track is not affected or
+    /// no better extension is known.
+    private static func correctedAudioPath(for track: DownloadedTrack) -> String? {
+        let legacyExtension = ".mpeg"
+        guard track.filePath.hasSuffix(legacyExtension) else { return nil }
+        let declared = track.suffix ?? ""
+        let replacement = declared.isEmpty ? fileExtension(forMimeType: track.mimeType) : declared
+        guard replacement != "mpeg" else { return nil }
+        return String(track.filePath.dropLast(legacyExtension.count)) + ".\(replacement)"
+    }
+
+    /// Moves `source` to `destination`, deleting whatever already occupies the destination.
+    private static func moveFile(at source: URL, replacing destination: URL) throws {
+        let manager = FileManager.default
+        if manager.fileExists(atPath: destination.path) {
+            try manager.removeItem(at: destination)
         }
+        try manager.moveItem(at: source, to: destination)
+    }
+
+    /// Cache records of the same song and server that reference the file at `path`.
+    private static func cachedCopies(
+        of track: DownloadedTrack, storedAt path: String, in context: ModelContext
+    ) -> [CachedTrack] {
+        let songID = track.songId
+        let serverID = track.serverId
+        let sameSong = FetchDescriptor<CachedTrack>(predicate: #Predicate {
+            $0.songId == songID && $0.serverId == serverID
+        })
+        let records = (try? context.fetch(sameSong)) ?? []
+        return records.filter { $0.filePath == path }
+    }
+
+    private static let extensionsByMimeType: [String: String] = [
+        "audio/mpeg": "mp3", "audio/mp3": "mp3",
+        "audio/flac": "flac", "audio/x-flac": "flac",
+        "audio/aac": "aac", "audio/x-aac": "aac", "audio/aacp": "aac",
+        "audio/mp4": "m4a", "audio/m4a": "m4a", "audio/x-m4a": "m4a",
+        "audio/ogg": "ogg",
+        "audio/opus": "opus",
+        "audio/wav": "wav", "audio/x-wav": "wav",
+        "audio/aiff": "aiff", "audio/x-aiff": "aiff",
+        "audio/eac3": "ec3", "audio/ec3": "ec3", "audio/ac3": "ec3",
+    ]
+
+    /// Extension for a MIME type, matched case-insensitively; `mpeg` when the type is unknown.
+    private static func fileExtension(forMimeType mimeType: String) -> String {
+        extensionsByMimeType[mimeType.lowercased()] ?? "mpeg"
     }
 }

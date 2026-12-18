@@ -1,6 +1,17 @@
+// Luma — Music client for Subsonic/OpenSubsonic servers
+// Copyright holders: see COPYRIGHT and NOTICE in the project root.
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 import AppIntents
 import Foundation
 import SwiftSonic
+
+// `@AppIntent(.tool)` is available with the iOS 27.3 SDK. Xcode 27.0–27.2 add
+// `LUMA_SIRI_TOOL_TRAITS_UNAVAILABLE`, so those builds omit the Siri AI tools.
+#if !LUMA_SIRI_TOOL_TRAITS_UNAVAILABLE
 
 @available(iOS 27.3, macOS 27.3, *)
 enum LumaLyricsToolAction: String, AppEnum {
@@ -118,3 +129,4 @@ struct LumaLyricsToolIntent: AppIntent {
         return String(format: "%d:%02d", total / 60, total % 60)
     }
 }
+#endif

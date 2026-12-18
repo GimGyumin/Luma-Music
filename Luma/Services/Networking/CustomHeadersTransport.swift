@@ -41,7 +41,9 @@ struct CustomHeadersTransport: HTTPTransport, Sendable {
         config.httpAdditionalHeaders = headers
         let diagnostics = NetworkTaskDiagnostics()
         self.diagnosticSessionID = diagnostics.sessionID
-        self.base = URLSessionTransport(session: URLSession(configuration: config, delegate: diagnostics, delegateQueue: nil))
+        self.base = OwnedURLSessionTransport(
+            session: URLSession(configuration: config, delegate: diagnostics, delegateQueue: nil)
+        )
         self.headers = headers
     }
 
@@ -86,5 +88,32 @@ struct CustomHeadersTransport: HTTPTransport, Sendable {
             Logger.httpTransport.notice("[HTTP] run=\(RuntimeDiagnostics.sessionID, privacy: .public) session=\(diagnosticSessionID, privacy: .public) request=\(requestID, privacy: .public) endpoint=\(endpoint, privacy: .public) event=\(outcome, privacy: .public) domain=\(domain, privacy: .public) code=\((error as NSError).code, privacy: .public) duration_ms=\(elapsed, privacy: .public)")
             throw error
         }
+    }
+}
+
+/// Owns the delegate-backed URLSession made by `CustomHeadersTransport.init(headers:)`.
+///
+/// URLSession keeps a strong reference to its delegate until it is invalidated. The
+/// transport is built per client, per connection test, per album copyright lookup and
+/// per cover upload, so without this owner every one of those left a session, its
+/// `NetworkTaskDiagnostics` delegate and its idle connection pool alive for the rest of
+/// the process. The session is invalidated once the last transport copy goes away; a
+/// request in flight keeps this object alive, so `finishTasksAndInvalidate` never cuts
+/// one short.
+nonisolated private final class OwnedURLSessionTransport: HTTPTransport, Sendable {
+    private let session: URLSession
+    private let base: URLSessionTransport
+
+    init(session: URLSession) {
+        self.session = session
+        self.base = URLSessionTransport(session: session)
+    }
+
+    deinit {
+        session.finishTasksAndInvalidate()
+    }
+
+    func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        try await base.data(for: request)
     }
 }

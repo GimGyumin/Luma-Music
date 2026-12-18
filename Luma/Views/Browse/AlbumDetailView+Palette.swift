@@ -32,7 +32,8 @@ extension AlbumDetailContentView {
         if await AlbumCoverPreloadService.prepareTheme(
             for: coverArtId,
             artworkImageCache: artworkImageCache,
-            dominantColorExtractor: colorExtractor, allowNetwork: isOnline, retryVisibleArtwork: true
+            dominantColorExtractor: colorExtractor, allowNetwork: isOnline, retryVisibleArtwork: true,
+            scope: container?.serverState.activeServer?.id
         ), !Task.isCancelled, viewModel?.acceptsPresentationUpdates != false,
            paletteIdentity == identity, albumCoverId == coverArtId,
            let palette = artworkImageCache.preparedPalette(for: coverArtId) {
@@ -44,7 +45,7 @@ extension AlbumDetailContentView {
         if coverArtId != albumId {
             artworkImageCache.storePreparedPalette(palette, for: albumId)
         }
-        colorExtractor.storePreparedBackground(palette.packedBackground, for: coverArtId)
+        colorExtractor.storePreparedBackground(palette.packedBackground, for: coverArtId, scope: container?.serverState.activeServer?.id.uuidString)
         // One state update gives artwork, canvas, ink, and controls a consistent decision.
         var transaction = Transaction()
         transaction.disablesAnimations = true

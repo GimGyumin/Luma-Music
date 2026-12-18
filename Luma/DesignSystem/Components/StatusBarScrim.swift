@@ -4,9 +4,7 @@
 // See LICENSE file in the project root for full license information.
 
 import SwiftUI
-#if os(iOS)
 import UIKit
-#endif
 
 /// Dark top gradient so light status-bar icons stay readable over dark immersive art
 /// that bleeds under the safe area. Skipped on light pages (dark status icons).
@@ -55,6 +53,17 @@ extension View {
         }
     }
 
+    /// Hides the status bar. From iOS 27 the status bar is a toolbar placement,
+    /// and `toolbarVisibility(_:for: .statusBar)` replaces `statusBarHidden()`.
+    @ViewBuilder
+    func lumaHiddenStatusBar() -> some View {
+        if #available(iOS 27.0, *) {
+            toolbarVisibility(.hidden, for: .statusBar)
+        } else {
+            statusBarHidden()
+        }
+    }
+
     /// Applies status-bar / nav chrome color scheme for immersive detail pages.
     ///
     /// Modern systems own the bar background and soft edge. Older systems retain
@@ -69,21 +78,13 @@ extension View {
     ) -> some View {
         let statusScheme = statusBarColorScheme ?? colorScheme
         let navigationScheme = navigationBarColorScheme ?? statusScheme
-        #if os(iOS)
         if #available(iOS 26.0, *) {
             self
                 .toolbarBackgroundVisibility(floatingOverArtwork && scrolledChromeProgress == 0 ? .hidden : .automatic, for: .navigationBar)
                 // The navigation controller owns status-bar appearance. Match its
                 // scheme to the visible top artwork, independently of page content.
                 .toolbarColorScheme(navigationScheme, for: .navigationBar)
-                .background {
-                    if let statusScheme {
-                        StatusBarStyleBridge(style: statusScheme == .light ? .darkContent : .lightContent)
-                            .frame(width: 0, height: 0)
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
-                    }
-                }
+                .statusBarStyle(for: statusScheme)
         } else {
             let isLight = colorScheme == .light
             let isDark = colorScheme == .dark
@@ -102,22 +103,26 @@ extension View {
                 .toolbarBackground(showBar ? .visible : .hidden, for: .navigationBar)
                 .toolbarBackground(fill, for: .navigationBar)
                 .toolbarColorScheme(navigationScheme, for: .navigationBar)
-                .background {
-                    if let statusScheme {
-                        StatusBarStyleBridge(style: statusScheme == .light ? .darkContent : .lightContent)
-                            .frame(width: 0, height: 0)
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
-                    }
-                }
+                .statusBarStyle(for: statusScheme)
         }
-        #else
-        self
-        #endif
     }
 }
 
-#if os(iOS)
+private extension View {
+    /// The hidden controller that asks the navigation controller for `scheme`'s status-bar icons.
+    @ViewBuilder
+    func statusBarStyle(for scheme: ColorScheme?) -> some View {
+        background {
+            if let scheme {
+                StatusBarStyleBridge(style: scheme == .light ? .darkContent : .lightContent)
+                    .frame(width: 0, height: 0)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+}
+
 /// Best-effort status-bar style nudge when the hosting navigation controller asks children.
 private struct StatusBarStyleBridge: UIViewControllerRepresentable {
     var style: UIStatusBarStyle
@@ -153,4 +158,3 @@ private final class StatusBarHostingController: UIViewController {
         navigationController?.setNeedsStatusBarAppearanceUpdate()
     }
 }
-#endif

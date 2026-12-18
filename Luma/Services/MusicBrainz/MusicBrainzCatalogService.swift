@@ -12,14 +12,14 @@ actor MusicBrainzCatalogService {
 
     private let session: URLSession
     private var isrcCache: [String: String] = [:]
-    private var nextRequestAt: Date = .distantPast
     private var blockedUntil: Date = .distantPast
     private var lookupCooldown: [String: Date] = [:]
-    private let requestInterval: TimeInterval
+    private let requestGate: MusicBrainzRequestGate
     private let retryBaseDelay: TimeInterval
 
     init(session: URLSession? = nil, requestInterval: TimeInterval = 1.1, retryBaseDelay: TimeInterval = 0.8) {
-        self.requestInterval = requestInterval
+        requestGate = session == nil && requestInterval == 1.1
+            ? .shared : MusicBrainzRequestGate(interval: requestInterval)
         self.retryBaseDelay = retryBaseDelay
         // Dedicated session — avoids sharing a flaky connection pool with other hosts.
         if let session {
@@ -30,7 +30,7 @@ actor MusicBrainzCatalogService {
             config.timeoutIntervalForResource = 30
             config.waitsForConnectivity = true
             config.httpAdditionalHeaders = [
-                "User-Agent": "Luma/1.0",
+                "User-Agent": LumaURLs.metadataUserAgent,
                 "Accept": "application/json",
             ]
             self.session = URLSession(configuration: config)
@@ -69,8 +69,8 @@ actor MusicBrainzCatalogService {
                 }
             }
         } catch {
-            guard !Task.isCancelled, PlaybackFailure.classify(error).kind != .cancelled else { return nil }
-            Logger.library.warning("MusicBrainz ISRC lookup failed: \(String(describing: error), privacy: .public)")
+            guard !Task.isCancelled, !UserFacingError.isCancellation(error) else { return nil }
+            Logger.library.warning("MusicBrainz ISRC lookup failed: \(error.logSummary, privacy: .public)")
         }
         lookupCooldown = lookupCooldown.filter { $0.value > Date() }
         if lookupCooldown.count >= 256 { lookupCooldown.removeAll(keepingCapacity: true) }
@@ -91,19 +91,24 @@ actor MusicBrainzCatalogService {
 
         let data = try await getWithRetry(url)
         let page = try JSONDecoder().decode(MBRecordingSearch.self, from: data)
-        let ranked = (page.recordings ?? []).sorted {
-            Self.score($0, title: title, artist: artist) > Self.score($1, title: title, artist: artist)
+        // Rank only hits that MusicBrainz and the local title/artist agree on; a lower-ranked
+        // same-titled cover would otherwise donate its ISRC to this song.
+        let accepted = (page.recordings ?? []).compactMap { recording -> (MBRecording, Int)? in
+            let candidate = Self.candidate(recording)
+            guard MusicBrainzMatchPolicy.accepts(candidate, title: title, artist: artist) else { return nil }
+            return (recording, MusicBrainzMatchPolicy.localScore(candidate, title: title, artist: artist))
         }
-        for recording in ranked {
-            if let isrc = recording.isrcs?.first(where: { !$0.isEmpty }) {
+        for (recording, _) in accepted.sorted(by: { $0.1 > $1.1 }) {
+            if let isrc = recording.isrcs?.first(where: MusicBrainzMatchPolicy.isValidISRC) {
                 Logger.library.debug(
-                    "MusicBrainz ISRC ok isrc=\(isrc, privacy: .public) title=\(recording.title ?? "", privacy: .public)"
+                    "MusicBrainz ISRC ok isrc=\(isrc, privacy: .private) title=\(recording.title ?? "", privacy: .private)"
                 )
                 return isrc
             }
-            if let id = recording.id, let isrc = try await fetchISRCs(recordingID: id).first {
+            if let id = recording.id, MusicBrainzMatchPolicy.isValidMBID(id),
+               let isrc = try await fetchISRCs(recordingID: id).first(where: MusicBrainzMatchPolicy.isValidISRC) {
                 Logger.library.debug(
-                    "MusicBrainz ISRC ok (detail) isrc=\(isrc, privacy: .public) id=\(id, privacy: .public)"
+                    "MusicBrainz ISRC ok (detail) isrc=\(isrc, privacy: .private) id=\(id, privacy: .public)"
                 )
                 return isrc
             }
@@ -124,11 +129,10 @@ actor MusicBrainzCatalogService {
         var lastError: Error?
         for attempt in 0..<3 {
             do {
-                try await throttle()
                 return try await get(url)
             } catch {
                 lastError = error
-                if Task.isCancelled || PlaybackFailure.classify(error).kind == .cancelled { throw CancellationError() }
+                if Task.isCancelled || UserFacingError.isCancellation(error) { throw CancellationError() }
                 let ns = error as NSError
                 let http = error as? HTTPTransferFailure
                 let retryable = http.map { $0.statusCode == 429 || (500...599).contains($0.statusCode) } ?? (ns.domain == NSURLErrorDomain
@@ -141,9 +145,11 @@ actor MusicBrainzCatalogService {
                         NSURLErrorCannotLoadFromNetwork,
                     ].contains(ns.code))
                 let delay = max(retryBaseDelay * pow(2, Double(attempt)), http?.retryAfter ?? 0)
-                if retryable { blockedUntil = max(blockedUntil, Date().addingTimeInterval(delay)) }
+                if retryable {
+                    blockedUntil = max(blockedUntil, Date().addingTimeInterval(delay))
+                    await requestGate.deferRequests(for: delay)
+                }
                 guard retryable, attempt < 2 else { throw error }
-                try await Task.sleep(for: .seconds(delay))
             }
         }
         throw lastError ?? URLError(.unknown)
@@ -151,26 +157,20 @@ actor MusicBrainzCatalogService {
 
     private func get(_ url: URL) async throws -> Data {
         var request = URLRequest(url: url)
-        request.setValue("Luma/1.0", forHTTPHeaderField: "User-Agent")
+        request.setValue(LumaURLs.metadataUserAgent, forHTTPHeaderField: "User-Agent")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
-        let (data, response) = try await session.data(for: request)
-        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
-            throw HTTPTransferFailure(response: response, stage: "MusicBrainz lookup")
+        return try await requestGate.data(for: request) { [session] in
+            try await session.data(for: $0)
         }
-        return data
     }
 
-    private func throttle() async throws {
-        while true {
-            try Task.checkCancellation()
-            let now = Date()
-            let readyAt = max(nextRequestAt, blockedUntil)
-            if readyAt <= now {
-                nextRequestAt = now.addingTimeInterval(requestInterval)
-                return
-            }
-            try await Task.sleep(for: .seconds(readyAt.timeIntervalSince(now)))
-        }
+    private static func candidate(_ recording: MBRecording) -> MusicBrainzMatchPolicy.Candidate {
+        MusicBrainzMatchPolicy.Candidate(
+            title: recording.title,
+            artistNames: (recording.artistCredit ?? []).compactMap(\.name),
+            hasISRC: recording.isrcs?.isEmpty == false,
+            searchScore: recording.score
+        )
     }
 
     private static func escape(_ value: String) -> String {
@@ -179,24 +179,6 @@ actor MusicBrainzCatalogService {
             .replacingOccurrences(of: "\"", with: "\\\"")
     }
 
-    private static func score(_ recording: MBRecording, title: String, artist: String?) -> Int {
-        var score = 0
-        if let t = recording.title {
-            if t.localizedCaseInsensitiveCompare(title) == .orderedSame { score += 5 }
-            else if t.localizedCaseInsensitiveContains(title) || title.localizedCaseInsensitiveContains(t) {
-                score += 3
-            }
-        }
-        if let artist,
-           recording.artistCredit?.contains(where: {
-               ($0.name ?? "").localizedCaseInsensitiveContains(artist)
-                   || artist.localizedCaseInsensitiveContains($0.name ?? "")
-           }) == true {
-            score += 3
-        }
-        if recording.isrcs?.isEmpty == false { score += 2 }
-        return score
-    }
 }
 
 // MARK: - DTOs
@@ -212,9 +194,11 @@ nonisolated private struct MBRecording: Decodable, Sendable {
     let title: String?
     let isrcs: [String]?
     let artistCredit: [MBArtistCredit]?
+    /// MusicBrainz's own relevance score for the hit (0–100).
+    let score: Int?
 
     enum CodingKeys: String, CodingKey {
-        case id, title, isrcs
+        case id, title, isrcs, score
         case artistCredit = "artist-credit"
     }
 }

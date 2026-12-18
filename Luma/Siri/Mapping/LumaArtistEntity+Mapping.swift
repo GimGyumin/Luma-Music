@@ -33,7 +33,7 @@ extension LumaArtistEntity {
     init(artist: ArtistID3, serverId: UUID) {
         self.init(
             id: LumaEntityID(serverId: serverId, localId: artist.id).rawValue,
-            name: artist.name
+            name: LocalizedTitleIndex.artist(artist.name)
         )
     }
 }

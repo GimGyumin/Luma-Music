@@ -42,9 +42,36 @@ final class RemoteMp4Restructure {
 
     func clear() {
         mp4Restructure.clear()
-        audioData = Data()
-        task?.cancel()
+        cancelPendingRequest()
+    }
+
+    /// Stops the probe/scan stream without resetting the restructure state that
+    /// `seekAdjusted(offset:)` still needs. Called when the owning source closes:
+    /// before this, a skipped track's scan stream stayed registered in the
+    /// `NetworkingClient` and, since the session finishes (not cancels) its tasks,
+    /// could keep downloading the rest of the file in the background.
+    func cancelPendingRequest() {
+        // Detach the stream on the caller's queue (as `clear()` always did), so a request
+        // started right after this cannot be cancelled by it. Cancel and unregister are
+        // lock-protected; `audioData` is only touched on the network queue, where the scan
+        // callbacks append to it, and this block runs before any later stream's callbacks.
+        let pending = task
         task = nil
+        networking.networkQueue.async { [weak self] in
+            if let pending {
+                pending.cancel()
+                self?.networking.remove(task: pending)
+            }
+            self?.audioData = Data()
+        }
+    }
+
+    private func stopStreaming() {
+        guard let task else { return }
+        ignoreFailureDueToCancel = true
+        task.cancel()
+        networking.remove(task: task)
+        self.task = nil
     }
 
     /// Adjust the seekOffset of subtracting the moovAtomSize
@@ -64,6 +91,9 @@ final class RemoteMp4Restructure {
     /// [ftyp][moov][mdat]
     ///
     func optimizeIfNeeded(completion: @escaping (Result<RestructuredData?, Error>) -> Void) {
+        // A stream stopped by `stopStreaming()` is unregistered, so its cancellation error
+        // never arrives to reset this flag; a stale value must not hide a real failure here.
+        ignoreFailureDueToCancel = false
         task = networking.stream(request: urlForPartialContent(with: url, offset: 0))
             .responseStream { [weak self] event in
                 guard let self else { return }
@@ -83,21 +113,21 @@ final class RemoteMp4Restructure {
                             break // keep streaming until decision can be made
                         case .optimized:
                             self.audioData = Data()
-                            self.ignoreFailureDueToCancel = true
-                            self.task?.cancel()
-                            self.task = nil
+                            self.stopStreaming()
                             completion(.success(nil))
                         case let .needsRestructure(moovOffset):
                             guard response.response?.statusCode == 206 else {
                                 Logger.error("⛔️ mp4 error: no moov before mdat and the stream is not seekable", category: .networking)
+                                // Stop here: the stream used to keep downloading, growing
+                                // `audioData`, and every later chunk reported this failure again.
+                                self.audioData = Data()
+                                self.stopStreaming()
                                 completion(.failure(Mp4RestructureError.nonOptimizedMp4AndServerCannotSeek))
                                 return
                             }
                             // stop request, fetch moov and restructure
                             self.audioData = Data()
-                            self.ignoreFailureDueToCancel = true
-                            self.task?.cancel()
-                            self.task = nil
+                            self.stopStreaming()
                             self.fetchAndRestructureMoovAtom(offset: moovOffset) { result in
                                 switch result {
                                 case let .success(value):

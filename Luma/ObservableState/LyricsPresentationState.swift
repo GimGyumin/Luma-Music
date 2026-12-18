@@ -15,6 +15,30 @@ import Foundation
 /// translation settings or per-song lyrics data.
 @MainActor
 final class LyricsPresentationState {
-    var areTranslationsVisible = false
-    var arePronunciationsVisible = false
+    private var translationsVisible: Bool?
+    private var pronunciationsVisible: Bool?
+    private var serverSelection: (serverID: UUID, songID: String, language: String?)?
+
+    func capture(from model: LyricsViewModel) {
+        if let choice = model.translationVisibilityPreference ?? (model.isShowingTranslation ? true : nil) {
+            translationsVisible = choice
+        }
+        // Only an explicit user choice is carried over. A reading that appeared on
+        // its own must not turn pronunciation on for every later lyrics screen.
+        if let choice = model.pronunciationVisibilityPreference {
+            pronunciationsVisible = choice
+        }
+        if model.hasExplicitServerTranslationSelection {
+            serverSelection = (model.serverId, model.songId, model.selectedServerTranslationLang)
+        }
+    }
+
+    func prepare(_ model: LyricsViewModel) {
+        model.translationVisibilityPreference = translationsVisible
+        model.pronunciationVisibilityPreference = pronunciationsVisible
+        if let serverSelection, serverSelection.serverID == model.serverId, serverSelection.songID == model.songId {
+            model.hasExplicitServerTranslationSelection = true
+            model.selectedServerTranslationLang = serverSelection.language
+        }
+    }
 }

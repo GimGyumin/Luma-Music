@@ -32,10 +32,17 @@ nonisolated final class AudioStreamingPlayerEngine: AudioStreamingPlaybackEngine
     private let configuration: AudioPlayerConfiguration
     private weak var callbackDelegate: AudioPlayerDelegate?
     private var needsReplacement = false
+    /// A stopped player kept for a moment so its queued cleanup can run and so the next
+    /// player is never allocated at the same address (`playerIdentity` must change).
+    private var retiredPlayer: AudioPlayer?
     private var filters: [String: FilterCallback] = [:]
     private var pendingNodes: [AVAudioNode] = []
     private var storedVolume: Float = 1
+    private var trackGain: Float = 1
     private var visualizationRevision: UInt64 = 0
+    /// The beat meter's mixer tap is the only frame filter; it is installed only while a
+    /// visible view listens (`PlaybackBeatMeter.analysisActivityChanged`).
+    private var beatMeterTapEnabled = false
 
     var analysisClock: PlaybackAnalysisClock? {
         playerLock.withLock {
@@ -47,6 +54,16 @@ nonisolated final class AudioStreamingPlayerEngine: AudioStreamingPlaybackEngine
     }
 
     var playerIdentity: ObjectIdentifier? { playerLock.withLock { storedPlayer.map(ObjectIdentifier.init) } }
+    var isMixingTransition: Bool { playerLock.withLock { storedPlayer?.isMixingTransition == true } }
+    var inputBitrateKbps: Int? {
+        guard let (_, bits) = playerLock.withLock({ storedPlayer?.playingInputFormat }) else { return nil }
+        return AVPlayerPlaybackEngine.kbps(bits)
+    }
+
+    var actualDeliveryFormat: AudioDeliveryFormat? {
+        guard let (format, bits) = playerLock.withLock({ storedPlayer?.playingInputFormat }) else { return nil }
+        return AudioDeliveryFormat(format: format, bitRateKbps: AVPlayerPlaybackEngine.kbps(bits))
+    }
 
     init(configuration: AudioPlayerConfiguration = AudioStreamingPlayerEngine.defaultConfiguration) {
         self.configuration = configuration
@@ -58,16 +75,33 @@ nonisolated final class AudioStreamingPlayerEngine: AudioStreamingPlaybackEngine
         if let storedPlayer { return storedPlayer }
         let player = AudioPlayer(configuration: configuration)
         player.volume = storedVolume
-        player.frameFiltering.add(entry: PlaybackBeatMeter.filterName) { [weak mixer = player.mainMixerNode] buffer, when in
-            PlaybackBeatMeter.enqueue(buffer: buffer, when: when, outputLatency: mixer?.outputPresentationLatency ?? 0)
-        }
+        installBeatMeterFilterLocked(on: player)
         for (name, filter) in filters { player.frameFiltering.add(entry: name, filter: filter) }
         if !pendingNodes.isEmpty { player.attach(nodes: pendingNodes) }
         pendingNodes.removeAll()
         player.delegate = callbackDelegate
         storedPlayer = player
+        retiredPlayer = nil
         needsReplacement = false
         return player
+    }
+
+    private func installBeatMeterFilterLocked(on player: AudioPlayer) {
+        guard beatMeterTapEnabled else { return }
+        player.frameFiltering.add(entry: PlaybackBeatMeter.filterName) { [weak mixer = player.mainMixerNode] buffer, when in
+            PlaybackBeatMeter.enqueue(buffer: buffer, when: when, outputLatency: mixer?.outputPresentationLatency ?? 0)
+        }
+    }
+
+    /// Adds or removes the beat meter's mixer tap on the live player.
+    func setBeatMeterTapEnabled(_ enabled: Bool) {
+        playerLock.withLock {
+            guard enabled != beatMeterTapEnabled else { return }
+            beatMeterTapEnabled = enabled
+            guard let player = storedPlayer else { return }
+            player.frameFiltering.remove(entry: PlaybackBeatMeter.filterName)
+            installBeatMeterFilterLocked(on: player)
+        }
     }
 
     /// Engine callbacks (state changes, EOF, errors). Owned here, wired by `PlayerService`.
@@ -103,9 +137,7 @@ nonisolated final class AudioStreamingPlayerEngine: AudioStreamingPlaybackEngine
         old.frameFiltering.remove(entry: PlaybackBeatMeter.filterName)
         let replacement = AudioPlayer(configuration: configuration)
         replacement.volume = volume
-        replacement.frameFiltering.add(entry: PlaybackBeatMeter.filterName) { [weak mixer = replacement.mainMixerNode] buffer, when in
-            PlaybackBeatMeter.enqueue(buffer: buffer, when: when, outputLatency: mixer?.outputPresentationLatency ?? 0)
-        }
+        installBeatMeterFilterLocked(on: replacement)
         for (name, filter) in filters { replacement.frameFiltering.add(entry: name, filter: filter) }
         if !nodes.isEmpty { replacement.attach(nodes: nodes) }
         replacement.delegate = callbackDelegate
@@ -126,10 +158,15 @@ nonisolated final class AudioStreamingPlayerEngine: AudioStreamingPlaybackEngine
     }
 
     func play(url: URL, headers: [String: String]) {
+        play(url: url, headers: headers, capturesTransitionAnalysis: false)
+    }
+
+    func play(url: URL, headers: [String: String], capturesTransitionAnalysis: Bool) {
         playerLock.withLock {
             visualizationRevision &+= 1
             if needsReplacement || storedPlayer?.state == .error { replacePlayer(preserveNodes: true) }
-            playerForPlaybackLocked().play(url: url, headers: headers)
+            playerForPlaybackLocked().play(url: url, headers: headers, playbackGain: trackGain,
+                                           capturesTransitionAnalysis: capturesTransitionAnalysis)
         }
     }
 
@@ -137,18 +174,80 @@ nonisolated final class AudioStreamingPlayerEngine: AudioStreamingPlaybackEngine
         playerLock.withLock { playerForPlaybackLocked().queue(url: url, headers: headers) }
     }
 
+    func queue(url: URL, headers: [String: String], transition: PCMTransition?, gain: Float,
+               capturesTransitionAnalysis: Bool = false) {
+        playerLock.withLock {
+            playerForPlaybackLocked().queue(url: url, headers: headers, transition: transition, playbackGain: gain,
+                                            capturesTransitionAnalysis: capturesTransitionAnalysis)
+        }
+    }
+
+    func overlappedHeadDuration(for url: URL) -> TimeInterval {
+        playerLock.withLock { storedPlayer?.overlappedHeadDuration(for: url) ?? 0 }
+    }
+
+    func setTransitionAnalysisEnabled(_ enabled: Bool, expectedURL: URL) {
+        playerLock.withLock { storedPlayer?.setPlayingTransitionAnalysisEnabled(enabled, expectedURL: expectedURL) }
+    }
+
+    func transitionAnalysis(outgoingURL: URL, incomingURL: URL) -> PCMTransitionAnalysis? {
+        playerLock.withLock {
+            storedPlayer?.transitionAnalysis(outgoingURL: outgoingURL, incomingURL: incomingURL)
+        }
+    }
+
+    func applyAnalyzedTransition(_ transition: PCMTransition, outgoingID: AudioEntryId, incomingID: AudioEntryId) -> Bool {
+        playerLock.withLock {
+            storedPlayer?.applyAnalyzedTransition(transition, outgoingID: outgoingID, incomingID: incomingID) ?? false
+        }
+    }
+
+    func setTrackGain(_ gain: Float, updateCurrent: Bool) {
+        playerLock.withLock {
+            trackGain = gain
+            if updateCurrent { storedPlayer?.updatePlayingGain(gain) }
+        }
+    }
+
     func removeFromQueue(url: URL) {
         playerLock.withLock { storedPlayer?.removeFromQueue(url: url) }
     }
 
+    /// Retires the stopped player at once instead of at the next streaming `play`. Otherwise,
+    /// after one streamed track, the 30 s PCM ring (~10 MB), the AVAudioEngine graph and the
+    /// networking session stayed alive through native playback, idle time and browsing.
+    /// `play` / `queue` build a fresh player (with these nodes, filters and volume) on demand.
     func stop() {
         playerLock.withLock {
             guard !needsReplacement else { return }
             needsReplacement = true
-            storedPlayer?.delegate = nil
-            storedPlayer?.stop()
+            guard let old = storedPlayer else { return }
+            old.delegate = nil
+            old.stop()
+            let nodes = old.customAttachedNodes
+            for node in nodes { old.detach(node: node) }
+            pendingNodes = nodes + pendingNodes.filter { pending in !nodes.contains { $0 === pending } }
+            old.frameFiltering.remove(entry: PlaybackBeatMeter.filterName)
+            storedVolume = old.volume
+            storedPlayer = nil
+            retiredPlayer = old
+            let retiredID = ObjectIdentifier(old)
+            old.sourceQueue.asyncAfter(deadline: .now() + 2) { [weak self] in
+                self?.releaseRetiredPlayer(retiredID)
+            }
         }
     }
+    private func releaseRetiredPlayer(_ id: ObjectIdentifier) {
+        // Take it out under the lock, but let its deinit (which stops the output unit) run
+        // after the lock is released.
+        let released: AudioPlayer? = playerLock.withLock {
+            guard let retired = retiredPlayer, ObjectIdentifier(retired) == id else { return nil }
+            retiredPlayer = nil
+            return retired
+        }
+        withExtendedLifetime(released) {}
+    }
+
     func pause() { playerLock.withLock { visualizationRevision &+= 1; storedPlayer?.pause() } }
     func resume() { playerLock.withLock { storedPlayer?.resume() } }
     func seek(to time: Double) { playerLock.withLock { visualizationRevision &+= 1; storedPlayer?.seek(to: time) } }

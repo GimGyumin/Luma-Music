@@ -6,228 +6,256 @@
 import Foundation
 import Observation
 
-nonisolated enum ScrobblingConnectionState: Equatable, Sendable {
+nonisolated enum ScrobblingConnectionState: Sendable, Equatable {
     case idle
     case validating
     case connected(username: String?)
     case failed(message: String)
 }
 
+/// Drives the ListenBrainz settings screen: the username used for recommendations and the
+/// token used for scrobbling. All changes go through `ListenBrainzService`; this type mirrors
+/// the service's snapshots and turns its errors into messages for the user.
 @Observable
 @MainActor
 final class ListenBrainzSettingsViewModel {
 
     // MARK: - Recommendations state
 
-    var snapshot: ListenBrainzSnapshot = ListenBrainzSnapshot(isEnabled: false, username: nil, validationStatus: .unknown)
-    var usernameInput: String = ""
-    var isProcessing: Bool = false
+    var snapshot = ListenBrainzSnapshot(isEnabled: false, username: nil, validationStatus: .unknown)
+    var usernameInput = ""
+    var isProcessing = false
     var userFacingError: String?
     var usernameInputValidationError: String?
 
     // MARK: - Scrobbling state
 
-    var scrobblingSnapshot: ScrobblingSnapshot = ScrobblingSnapshot(
-        isEnabled: false,
-        username: nil,
-        serverRootURL: ListenBrainzService.defaultScrobblingServerURL,
-        validationStatus: .unknown
-    )
-    var isScrobblingToggleOn: Bool = false
-    var tokenInput: String = ""
-    var serverURLInput: String = ListenBrainzService.defaultScrobblingServerURL
-    var scrobblingConnectionState: ScrobblingConnectionState = .idle
-    var isScrobblingProcessing: Bool = false
+    var scrobblingSnapshot = ScrobblingSnapshot(isEnabled: false, username: nil, serverRootURL: ListenBrainzService.defaultScrobblingServerURL, validationStatus: .unknown)
+    var isScrobblingToggleOn = false
+    var tokenInput = ""
+    var serverURLInput = ListenBrainzService.defaultScrobblingServerURL
+    var scrobblingConnectionState = ScrobblingConnectionState.idle
+    var isScrobblingProcessing = false
 
-    private let service: ListenBrainzService
+    private let listenBrainz: ListenBrainzService
 
     init(service: ListenBrainzService) {
-        self.service = service
+        listenBrainz = service
     }
 
     // MARK: - Recommendations actions
 
     func refreshSnapshot() async {
-        snapshot = await service.currentSnapshot()
+        snapshot = await listenBrainz.currentSnapshot()
     }
 
+    /// Checks the username field as the user types, without any network request.
+    /// An empty field is not reported as an error.
     func validateUsernameInputLocally() {
-        guard !usernameInput.isEmpty else {
-            usernameInputValidationError = nil
-            return
-        }
-        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")
-        let isValid = (1...40).contains(usernameInput.count) &&
-                      usernameInput.unicodeScalars.allSatisfy { allowed.contains($0) }
-        usernameInputValidationError = isValid
+        let acceptable = usernameInput.isEmpty || ListenBrainzUsernameRule.accepts(usernameInput)
+        usernameInputValidationError = acceptable
             ? nil
             : "Username contains invalid characters. Use letters, numbers, dashes, or underscores."
     }
 
     func connect() async {
-        guard !isProcessing else { return }
-        isProcessing = true
-        userFacingError = nil
-        defer { isProcessing = false }
-        do {
-            try await service.enable(username: usernameInput)
-        } catch let error as ListenBrainzError {
-            userFacingError = userFacingMessage(for: error)
-        } catch {
-            userFacingError = "An unexpected error occurred. Please try again."
+        await runExclusively {
+            try await self.listenBrainz.enable(username: self.usernameInput)
         }
-        snapshot = await service.currentSnapshot()
     }
 
     func disconnect() async {
-        isProcessing = true
-        defer { isProcessing = false }
-        await service.disable()
-        snapshot = await service.currentSnapshot()
+        await withProcessingFlag {
+            await self.listenBrainz.disable()
+        }
     }
 
     func revalidate() async {
-        guard !isProcessing else { return }
-        isProcessing = true
-        userFacingError = nil
-        defer { isProcessing = false }
-        do {
-            try await service.revalidate()
-        } catch let error as ListenBrainzError {
-            userFacingError = userFacingMessage(for: error)
-        } catch {
-            userFacingError = "An unexpected error occurred. Please try again."
+        await runExclusively {
+            try await self.listenBrainz.revalidate()
         }
-        snapshot = await service.currentSnapshot()
     }
 
     func resetCredentials() async {
-        isProcessing = true
+        usernameInput.removeAll()
         userFacingError = nil
-        usernameInput = ""
+        await withProcessingFlag {
+            await self.listenBrainz.clearCredentials()
+        }
+    }
+
+    /// Runs a recommendations call unless another one is still going. Any earlier error is
+    /// cleared before it starts, a thrown error is turned into `userFacingError`, and the
+    /// snapshot is fetched again whether the call worked or not.
+    private func runExclusively(_ operation: @MainActor () async throws -> Void) async {
+        if isProcessing { return }
+        userFacingError = nil
+        isProcessing = true
         defer { isProcessing = false }
-        await service.clearCredentials()
-        snapshot = await service.currentSnapshot()
+        do {
+            try await operation()
+        } catch {
+            userFacingError = recommendationsFailureText(error)
+        }
+        await refreshSnapshot()
+    }
+
+    /// Raises `isProcessing` for as long as `work` and the snapshot reload that follows it take.
+    private func withProcessingFlag(_ work: @MainActor () async -> Void) async {
+        isProcessing = true
+        defer { isProcessing = false }
+        await work()
+        await refreshSnapshot()
     }
 
     // MARK: - Scrobbling actions
 
     func refreshScrobblingSnapshot() async {
-        let snap = await service.scrobblingSnapshot()
-        scrobblingSnapshot = snap
-        serverURLInput = snap.serverRootURL
-        isScrobblingToggleOn = snap.isEnabled
-        if let username = snap.username {
-            scrobblingConnectionState = .connected(username: username)
-            isScrobblingToggleOn = snap.isEnabled
+        let latest = await listenBrainz.scrobblingSnapshot()
+        scrobblingSnapshot = latest
+        serverURLInput = latest.serverRootURL
+        isScrobblingToggleOn = latest.isEnabled
+        if let account = latest.username {
+            scrobblingConnectionState = .connected(username: account)
         }
     }
 
     func toggleScrobbling(_ on: Bool) async {
         isScrobblingToggleOn = on
-        if on {
-            if case .connected = scrobblingConnectionState {
-                await service.enableScrobbling()
-                scrobblingSnapshot = await service.scrobblingSnapshot()
-            }
-            // else: form will appear — no UserDefaults write until validated
-        } else {
-            await service.disableScrobbling()
-            scrobblingSnapshot = await service.scrobblingSnapshot()
+        switch (on, scrobblingConnectionState) {
+        case (false, _):
+            await listenBrainz.disableScrobbling()
+        case (true, .connected):
+            await listenBrainz.enableScrobbling()
+        default:
+            // No token yet: the view shows the token form, and nothing is stored until the check passes.
+            return
         }
+        await reloadScrobblingSnapshot()
     }
 
     func validateScrobblingToken() async {
-        guard !tokenInput.isEmpty, !isScrobblingProcessing else { return }
-        isScrobblingProcessing = true
-        scrobblingConnectionState = .validating
-        defer { isScrobblingProcessing = false }
-
-        let rawURL = serverURLInput.isEmpty ? ListenBrainzService.defaultScrobblingServerURL : serverURLInput
-        let normalized = ListenBrainzService.normalizeServerURL(rawURL)
-        guard let url = URL(string: normalized), url.scheme != nil else {
-            scrobblingConnectionState = .failed(message: "Invalid server URL. Use a full URL, e.g. https://api.listenbrainz.org")
-            return
-        }
-        do {
-            try await service.validateAndSaveScrobblingToken(tokenInput, rootURL: url)
-            let snap = await service.scrobblingSnapshot()
-            scrobblingSnapshot = snap
-            scrobblingConnectionState = .connected(username: snap.username)
-            tokenInput = ""
-        } catch let error as ListenBrainzError {
-            scrobblingConnectionState = .failed(message: userFacingScrobblingMessage(for: error))
-        } catch {
-            scrobblingConnectionState = .failed(message: "An unexpected error occurred. Please try again.")
+        guard !isScrobblingProcessing, !tokenInput.isEmpty else { return }
+        await withScrobblingFlag {
+            self.scrobblingConnectionState = .validating
+            self.scrobblingConnectionState = await self.connectionStateAfterTokenCheck()
         }
     }
 
     func startTokenReplacement() {
-        scrobblingConnectionState = .idle
-        tokenInput = ""
-        isScrobblingToggleOn = true
-    }
-
-    func disableScrobbling() async {
-        await service.disableScrobbling()
-        scrobblingSnapshot = await service.scrobblingSnapshot()
-        isScrobblingToggleOn = false
+        resetTokenForm(keepToggleOn: true)
     }
 
     func resetScrobblingToken() async {
+        await withScrobblingFlag {
+            await self.listenBrainz.clearScrobblingToken()
+            await self.reloadScrobblingSnapshot()
+            self.serverURLInput = ListenBrainzService.defaultScrobblingServerURL
+            self.resetTokenForm(keepToggleOn: false)
+        }
+    }
+
+    /// Checks the token from the form against the entered server and describes the result.
+    /// When the token is accepted, the scrobbling snapshot is refreshed and the field is emptied.
+    private func connectionStateAfterTokenCheck() async -> ScrobblingConnectionState {
+        guard let rootURL = enteredServerURL() else {
+            return .failed(message: localizedText("Enter a full server URL, such as https://api.listenbrainz.org."))
+        }
+        do {
+            try await listenBrainz.validateAndSaveScrobblingToken(tokenInput, rootURL: rootURL)
+        } catch let failure as ListenBrainzError {
+            return .failed(message: scrobblingMessage(for: failure))
+        } catch {
+            return .failed(message: localizedText("Couldn’t check the token. Try again."))
+        }
+        let saved = await listenBrainz.scrobblingSnapshot()
+        scrobblingSnapshot = saved
+        tokenInput.removeAll()
+        return .connected(username: saved.username)
+    }
+
+    /// Raises `isScrobblingProcessing` for as long as `work` takes.
+    private func withScrobblingFlag(_ work: @MainActor () async -> Void) async {
         isScrobblingProcessing = true
         defer { isScrobblingProcessing = false }
-        await service.clearScrobblingToken()
-        scrobblingSnapshot = await service.scrobblingSnapshot()
+        await work()
+    }
+
+    private func reloadScrobblingSnapshot() async {
+        scrobblingSnapshot = await listenBrainz.scrobblingSnapshot()
+    }
+
+    /// The server URL from the form (or the default when the field is empty), normalized.
+    /// `nil` when the result is not an absolute URL.
+    private func enteredServerURL() -> URL? {
+        let typed = serverURLInput.isEmpty ? ListenBrainzService.defaultScrobblingServerURL : serverURLInput
+        guard let parsed = URL(string: ListenBrainzService.normalizeServerURL(typed)), parsed.scheme != nil else {
+            return nil
+        }
+        return parsed
+    }
+
+    private func resetTokenForm(keepToggleOn: Bool) {
+        tokenInput.removeAll()
+        isScrobblingToggleOn = keepToggleOn
         scrobblingConnectionState = .idle
-        tokenInput = ""
-        serverURLInput = ListenBrainzService.defaultScrobblingServerURL
-        isScrobblingToggleOn = false
     }
 
-    // MARK: - Error mapping (recommendations)
+    // MARK: - Messages
 
-    private func userFacingMessage(for error: ListenBrainzError) -> String {
-        switch error {
-        case .invalidUsername:
-            return "Username contains invalid characters. Use letters, numbers, dashes, or underscores."
-        case .userNotFound:
-            return "No ListenBrainz user found with this username."
-        case .rateLimited(let retryAfter):
-            if let seconds = retryAfter {
-                return "Too many requests. Please try again in \(Int(seconds)) seconds."
-            }
-            return "Too many requests. Please try again in a moment."
-        case .network:
-            return "Couldn't reach ListenBrainz. Check your connection and try again."
-        case .unauthorized:
-            return "Authentication failed."
-        case .httpError(let code):
-            return "ListenBrainz returned an unexpected error (\(code))."
-        case .decoding:
-            return "Couldn't parse response from ListenBrainz."
-        }
+    /// Looks `key` up in the string catalog for the selected UI language and fills in any
+    /// format arguments.
+    private func localizedText(_ key: String, _ arguments: CVarArg...) -> String {
+        let catalogKey = String.LocalizationValue(key)
+        let template = String(localized: catalogKey, bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
+        return String(format: template, arguments: arguments)
     }
 
-    // MARK: - Error mapping (scrobbling)
-
-    private func userFacingScrobblingMessage(for error: ListenBrainzError) -> String {
-        switch error {
-        case .unauthorized:
-            return "Token is invalid or has been revoked. Check your ListenBrainz account settings."
-        case .network:
-            return "Couldn't reach the server. Check your connection and URL."
-        case .rateLimited(let retryAfter):
-            if let seconds = retryAfter {
-                return "Too many requests. Please try again in \(Int(seconds)) seconds."
-            }
-            return "Too many requests. Please try again in a moment."
-        case .httpError(let code):
-            return "Server returned an unexpected error (\(code))."
-        case .decoding:
-            return "Couldn't parse the server response."
-        default:
-            return "Validation failed. Please check the token and URL."
+    private func rateLimitMessage(retryAfter: TimeInterval?) -> String {
+        guard let retryAfter else {
+            return localizedText("Too many requests. Try again in a moment.")
         }
+        return localizedText("Too many requests. Try again in %lld seconds.", Int(retryAfter))
+    }
+
+    private func recommendationsFailureText(_ error: any Error) -> String {
+        guard let failure = error as? ListenBrainzError else {
+            return localizedText("Couldn’t reach ListenBrainz. Check the connection and try again.")
+        }
+        return recommendationsMessage(for: failure)
+    }
+
+    /// Message for a failed recommendations call. Cases with a value to show format it here;
+    /// every other case only picks the catalog key.
+    private func recommendationsMessage(for failure: ListenBrainzError) -> String {
+        let key: String
+        switch failure {
+        case .rateLimited(let wait):
+            return rateLimitMessage(retryAfter: wait)
+        case .httpError(let code):
+            return localizedText("ListenBrainz returned an error (%lld). Try again.", code)
+        case .invalidUsername: key = "Use letters, numbers, dashes, or underscores in the username."
+        case .userNotFound: key = "No ListenBrainz account uses this username."
+        case .network: key = "Couldn’t reach ListenBrainz. Check the connection and try again."
+        case .unauthorized: key = "ListenBrainz rejected the request. Check the account settings."
+        case .decoding: key = "Couldn’t read the response from ListenBrainz."
+        }
+        return localizedText(key)
+    }
+
+    /// Message for a failed token check, built the same way as `recommendationsMessage(for:)`.
+    private func scrobblingMessage(for failure: ListenBrainzError) -> String {
+        let key: String
+        switch failure {
+        case .rateLimited(let wait):
+            return rateLimitMessage(retryAfter: wait)
+        case .httpError(let code):
+            return localizedText("The server returned an error (%lld). Try again.", code)
+        case .unauthorized: key = "The token is invalid or was revoked. Check the ListenBrainz account settings."
+        case .network: key = "Couldn’t reach the server. Check the connection and URL."
+        case .decoding: key = "Couldn’t read the server response."
+        case .invalidUsername, .userNotFound: key = "Couldn’t validate the token. Check the token and URL."
+        }
+        return localizedText(key)
     }
 }

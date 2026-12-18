@@ -9,6 +9,10 @@ extension ShareExpiration: SettingsChoiceItem {
     var choiceTitle: String { title }
 }
 
+extension ShareQuality: SettingsChoiceItem {
+    var choiceTitle: String { title }
+}
+
 extension ShareDescriptionMode: SettingsChoiceItem {
     var choiceTitle: String { title }
 }
@@ -25,8 +29,12 @@ struct SharingSettingsView: View {
                     SettingsRowTitle("Allow Downloads")
                 }
 
-                Toggle(isOn: $settings.shareOriginalFormat) {
-                    SettingsRowTitle("Share in Original Quality")
+                SettingsNavigationRow("Audio Quality", value: settings.quality.title) {
+                    SettingsChoiceList(
+                        navigationTitle: "Audio Quality",
+                        items: ShareQuality.allCases,
+                        selection: $settings.quality
+                    )
                 }
 
                 SettingsNavigationRow("Link Expiration", value: settings.expiration.title) {
@@ -53,8 +61,6 @@ struct SharingSettingsView: View {
         .formStyle(.grouped)
         .modifier(SettingsSubpageStyle())
         .navigationTitle(Text("Sharing"))
-        #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
-        #endif
     }
 }

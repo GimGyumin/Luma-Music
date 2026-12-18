@@ -5,7 +5,6 @@
 
 import SwiftUI
 
-#if os(iOS)
 /// UIKit UIActivityViewController bridge for presenting the system share sheet.
 struct ActivityShareSheet: UIViewControllerRepresentable {
     let activityItems: [Any]
@@ -16,4 +15,3 @@ struct ActivityShareSheet: UIViewControllerRepresentable {
 
     func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
 }
-#endif

@@ -6,42 +6,45 @@
 import Foundation
 import SwiftSonic
 
-/// User-selectable ordering for album collections, shared by the artist discography and the global album
-/// list. String-backed so it persists via `@AppStorage("luma.albumSort")`. Sorting is client-side on an
-/// already-fetched array, so a single ordering works identically everywhere.
+/// How an album grid is ordered. One setting drives both an artist's discography and the library's album
+/// list; its raw value is what `@AppStorage("luma.albumSort")` stores. Ordering is applied locally to albums
+/// that have already been fetched, so every screen orders them by exactly the same rule.
 nonisolated enum AlbumSort: String, CaseIterable, Sendable {
     case recentlyAdded
     case releaseYear
     case name
 
-    var label: String {
+    /// Menu title for this ordering.
+    var label: String { menuAppearance.title }
+
+    /// SF Symbol shown beside `label`.
+    var systemImage: String { menuAppearance.symbol }
+
+    private var menuAppearance: (title: String, symbol: String) {
         switch self {
-        case .recentlyAdded: return "Recently Added"
-        case .releaseYear: return "Release Year"
-        case .name: return "Name"
+        case .recentlyAdded: ("Recently Added", "clock")
+        case .releaseYear: ("Release Year", "calendar")
+        case .name: ("Name", "textformat")
         }
     }
 
-    var systemImage: String {
-        switch self {
-        case .recentlyAdded: return "clock"
-        case .releaseYear: return "calendar"
-        case .name: return "textformat"
-        }
-    }
-
-    /// Orders an already-fetched album array. Missing fields (no `created`, no `year`) sort last.
+    /// Returns `albums` in this ordering. Albums lacking the relevant field (`created` or `year`) end up last.
     func sorted(_ albums: [AlbumID3]) -> [AlbumID3] {
         switch self {
         case .recentlyAdded:
-            return albums.sorted { ($0.created ?? .distantPast) > ($1.created ?? .distantPast) }
+            let addedOn: (AlbumID3) -> Date = { $0.created ?? .distantPast }
+            return albums.sorted { addedOn($0) > addedOn($1) }
         case .releaseYear:
-            return albums.sorted { ($0.year ?? Int.min) > ($1.year ?? Int.min) }
+            let releasedIn: (AlbumID3) -> Int = { $0.year ?? .min }
+            return albums.sorted { releasedIn($0) > releasedIn($1) }
         case .name:
-            return albums.sorted { sortKey($0).localizedStandardCompare(sortKey($1)) == .orderedAscending }
+            return albums.sorted(by: Self.titleComesFirst)
         }
     }
 
-    /// Prefer the server's canonical `sortName` (drops articles like "The") when present, else the name.
-    private func sortKey(_ album: AlbumID3) -> String { album.sortName ?? album.name }
+    /// Alphabetical comparison on `localizedSortName`, which favours the server's article-free `sortName`
+    /// (so "The …" files under its main word) and falls back to the plain title.
+    private static func titleComesFirst(_ lhs: AlbumID3, _ rhs: AlbumID3) -> Bool {
+        lhs.localizedSortName.localizedStandardCompare(rhs.localizedSortName) == .orderedAscending
+    }
 }

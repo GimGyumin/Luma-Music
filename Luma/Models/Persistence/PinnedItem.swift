@@ -13,11 +13,11 @@ nonisolated enum PinnedItemType: String, CaseIterable, Sendable {
     case artist
 }
 
-/// Persists an item pinned to HomeView. Stores a metadata snapshot so the
-/// pinned grid renders immediately at launch without a network round-trip.
+/// Something the user pinned to Home. A copy of its title, subtitle and cover is stored with it, so the
+/// pinned grid can be drawn at launch before any request completes.
 @Model
 final class PinnedItem {
-    @Attribute(.unique) var id: String  // "{serverId}:{type}:{itemId}"; legacy IDs remain readable.
+    @Attribute(.unique) var id: String  // server UUID, type and item id joined by ":"; older formats still load.
     var itemType: String
     var itemId: String
     var pinnedDate: Date
@@ -36,14 +36,19 @@ final class PinnedItem {
         serverId: UUID,
         sortOrder: Int
     ) {
+        self.id = Self.scopedIdentifier(serverId: serverId, type: itemType, itemId: itemId)
         self.itemType = itemType.rawValue
         self.itemId = itemId
-        self.id = "\(serverId.uuidString):\(itemType.rawValue):\(itemId)"
         self.displayName = displayName
         self.displaySubtitle = displaySubtitle
         self.coverArtId = coverArtId
         self.serverId = serverId
         self.sortOrder = sortOrder
-        self.pinnedDate = Date()
+        self.pinnedDate = .now
+    }
+
+    /// Unique row id; including the server keeps the same item pinned on two servers apart.
+    nonisolated private static func scopedIdentifier(serverId: UUID, type: PinnedItemType, itemId: String) -> String {
+        [serverId.uuidString, type.rawValue, itemId].joined(separator: ":")
     }
 }

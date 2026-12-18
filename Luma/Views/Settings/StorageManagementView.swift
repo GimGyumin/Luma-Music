@@ -6,81 +6,59 @@
 import Combine
 import SwiftUI
 
-/// iPhone Settings → General → iPhone Storage–style cache management.
+/// What Luma keeps on this device, how much room it takes, and how to free it. Modeled on
+/// Settings > General > iPhone Storage.
 struct StorageManagementView: View {
     @Environment(\.appContainer) private var container
     @State private var viewModel: StorageManagementViewModel?
     @State private var categoryToClear: StorageCategorySnapshot?
-    @State private var showResetConfirmation = false
+    @State private var confirmsReset = false
     @AppStorage(BulkArtworkPreference.key) private var autoDownloadFullCovers = false
 
     var body: some View {
         Group {
             if let viewModel {
-                content(viewModel)
+                sections(viewModel)
             } else {
-                ProgressView()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .navigationTitle(String(localized: "Storage", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
-        #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
-        #endif
         .task {
             guard viewModel == nil, let container else { return }
-            let vm = StorageManagementViewModel(
+            let model = StorageManagementViewModel(
                 storageService: container.storageManagementService,
                 onResetAll: { await container.resetCachesAndAppSettings() }
             )
-            viewModel = vm
-            await vm.refresh()
+            viewModel = model
+            await model.refresh()
         }
-        .onAppear {
-            guard viewModel != nil else { return }
-            Task { await viewModel?.refresh() }
-        }
-        .refreshable {
-            await viewModel?.refresh()
-        }
-        .onChange(of: autoDownloadFullCovers) { _, enabled in
-            guard let preload = container?.albumCoverPreloadService else { return }
-            if enabled {
-                Task {
-                    await preload.downloadAllCovers()
-                    await viewModel?.refresh()
-                }
-            } else {
-                preload.pauseAutomaticDownloads()
-            }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .lumaDownloadCompleted)
-            .debounce(for: .milliseconds(300), scheduler: RunLoop.main)) { _ in
+        .onAppear { Task { await viewModel?.refresh() } }
+        .refreshable { await viewModel?.refresh() }
+        .onChange(of: autoDownloadFullCovers) { _, enabled in setAutomaticCoverDownloads(enabled) }
+        .onReceive(
+            NotificationCenter.default.publisher(for: .lumaDownloadCompleted)
+                .debounce(for: .milliseconds(300), scheduler: RunLoop.main)
+        ) { _ in
             Task { await viewModel?.refresh() }
         }
         .confirmationDialog(
             String(localized: "Clear this data?", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
-            isPresented: Binding(
-                get: { categoryToClear != nil },
-                set: { if !$0 { categoryToClear = nil } }
-            ),
+            isPresented: Binding(get: { categoryToClear != nil }, set: { if !$0 { categoryToClear = nil } }),
             titleVisibility: .visible,
             presenting: categoryToClear
         ) { category in
             Button(String(localized: "Clear", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale), role: .destructive) {
-                let kind = category.kind
-                categoryToClear = nil
-                Task { await viewModel?.clear(kind) }
+                Task { await viewModel?.clear(category.kind) }
             }
-            Button(String(localized: "Cancel", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale), role: .cancel) {
-                categoryToClear = nil
-            }
+            Button(String(localized: "Cancel", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale), role: .cancel) {}
         } message: { category in
             Text(category.title)
         }
         .confirmationDialog(
             String(localized: "Reset all cache and settings?", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
-            isPresented: $showResetConfirmation,
+            isPresented: $confirmsReset,
             titleVisibility: .visible
         ) {
             Button(String(localized: "Reset", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale), role: .destructive) {
@@ -92,294 +70,322 @@ struct StorageManagementView: View {
         }
     }
 
-    @ViewBuilder
-    private func content(_ viewModel: StorageManagementViewModel) -> some View {
+    private func sections(_ model: StorageManagementViewModel) -> some View {
         List {
-            Section {
-                VStack(alignment: .leading, spacing: 16) {
-                    HStack {
-                        Text("Luma").font(.title3)
-                        Spacer()
-                        if viewModel.isLoading { ProgressView() }
-                        else { Text(viewModel.totalFormatted).foregroundStyle(.secondary).monospacedDigit() }
-                    }
-                    GeometryReader { geometry in
-                        HStack(spacing: 1) {
-                            ForEach(viewModel.categories.filter { $0.byteCount > 0 }) { category in
-                                Rectangle().fill(category.storageColor)
-                                    .frame(width: max(0, (geometry.size.width - CGFloat(max(0, viewModel.categories.filter { $0.byteCount > 0 }.count - 1))) * CGFloat(category.byteCount) / CGFloat(max(1, viewModel.totalBytes))))
-                            }
-                        }
-                    }
-                    .frame(height: 24)
-                    .clipShape(RoundedRectangle(cornerRadius: 4))
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(Text("Luma"))
-                    .accessibilityValue(Text(viewModel.totalFormatted))
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), alignment: .leading)], alignment: .leading, spacing: 10) {
-                        ForEach(viewModel.categories.filter { $0.byteCount > 0 }) { category in
-                            Label {
-                                Text(category.title).font(.caption).foregroundStyle(.secondary)
-                            } icon: {
-                                Circle().fill(category.storageColor).frame(width: 9, height: 9)
-                            }
-                        }
-                    }
-                }
-                .padding(.vertical, 12)
-            } footer: {
-                Text(String(localized: "Manage cached data used by Luma on this device.", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
-            }
-
-            Section {
-                SettingsNavigationRow("Downloaded Music") {
-                    DownloadedMusicManagementView()
-                }
-            } header: {
-                SettingsSectionHeader("Music")
-            } footer: {
-                SettingsSectionFooter("Review songs by artist or album and remove music you no longer need on this device.")
-            }
-
-            if viewModel.reclaimableAudioBytes > 0 {
-                Section(String(localized: "Recommendations", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)) {
-                    Button {
-                        categoryToClear = viewModel.categories.first { $0.kind == .audioCache }
-                    } label: {
-                        Label {
-                            VStack(alignment: .leading, spacing: 8) {
-                                Text(String(localized: "Clear automatic music storage", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
-                                Text(ByteCountFormatter.string(fromByteCount: viewModel.reclaimableAudioBytes, countStyle: .file))
-                                    .foregroundStyle(.secondary).monospacedDigit()
-                                Text(String(localized: "Saved music is kept. Other tracks can be streamed again.", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
-                                    .font(.footnote).foregroundStyle(.secondary)
-                            }
-                        } icon: {
-                            SettingsIcon(systemImage: "music.note", color: .red)
-                        }
-                    }
-                    .disabled(viewModel.clearingKind != nil)
-                }
-            }
-
-            Section {
-                ForEach(viewModel.sortedCategories) { category in
-                    categoryRow(category, viewModel: viewModel)
-                }
-            } header: {
-                HStack {
-                    Text(String(localized: "Categories", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
-                    Spacer()
-                    Menu {
-                        Button(String(localized: "Largest first", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)) { viewModel.largestFirst = true }
-                        Button(String(localized: "Smallest first", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)) { viewModel.largestFirst = false }
-                    } label: {
-                        Label(String(localized: "Size", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale), systemImage: "arrow.up.arrow.down")
-                    }
-                    .textCase(nil)
-                }
-            }
-
-            if let preload = container?.albumCoverPreloadService {
-                Section {
-                    Toggle(isOn: $autoDownloadFullCovers) {
-                        Text(String(localized: "Automatically download all covers", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
-                    }
-                    if !preload.state.isComplete {
-                        HStack(alignment: .center, spacing: LumaSpacing.m) {
-                            SettingsIcon(systemImage: "photo.on.rectangle.angled", color: .indigo)
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(String(localized: "Download all album covers", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
-                                    .font(.body)
-                                Text(String(localized: "Store high-resolution artwork for your whole library.", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer(minLength: LumaSpacing.s)
-                            if preload.state.isAnalyzingColors {
-                                ProgressView()
-                            } else if preload.state.isDownloading {
-                                if preload.state.isResolvingInventory || preload.state.libraryTotal == 0 {
-                                    ProgressView()
-                                } else {
-                                    ProgressView(value: preload.state.fraction)
-                                        .frame(width: 48)
-                                }
-                            } else {
-                                Button(String(localized: "Download", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)) {
-                                    Task {
-                                        await preload.downloadAllCovers()
-                                        await viewModel.refresh()
-                                    }
-                                }
-                                .font(.subheadline.weight(.semibold))
-                                .buttonStyle(.borderless)
-                            }
-                        }
-                        .padding(.vertical, 2)
-                    }
-                    if preload.state.isAnalyzingColors {
-                        Text(String(localized: "Analyzing cover colors…", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                    if let error = preload.state.errorMessage {
-                        Text(error)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    if !preload.state.isResolvingInventory && preload.state.libraryTotal > 0 {
-                        Text("\(preload.state.availableCompleted) / \(preload.state.libraryTotal)")
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                    }
-                    if preload.state.failed > 0 {
-                        Text(String(localized: "\(preload.state.failed) covers failed", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                } header: {
-                    Text(String(localized: "Album Covers", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
-                } footer: {
-                    Text(String(localized: "Covers you view load as needed. Downloading the whole library uses additional storage and network data.", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
-                }
-            }
-
-            Section {
-                Button(role: .destructive) {
-                    showResetConfirmation = true
-                } label: {
-                    Label {
-                        HStack(spacing: LumaSpacing.s) {
-                            Text(String(localized: "Clear All Cache & Reset Settings", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
-                            if viewModel.isResettingAll {
-                                ProgressView()
-                                    .scaleEffect(0.85)
-                            }
-                        }
-                    } icon: {
-                        SettingsIcon(systemImage: "trash.fill", color: .red)
-                    }
-                }
-                .disabled(viewModel.isResettingAll)
-            } footer: {
-                Text(String(localized: "Removes temporary caches and resets app preferences. Does not delete offline downloads or remove your server account.", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
-            }
+            usageSection(model)
+            downloadedMusicSection
+            if model.reclaimableAudioBytes > 0 { recommendationSection(model) }
+            categoriesSection(model)
+            if let covers = container?.albumCoverPreloadService { albumCoversSection(covers) }
+            resetSection(model)
         }
         .modifier(SettingsSubpageStyle())
-        #if os(iOS)
         .listStyle(.insetGrouped)
-        #endif
     }
 
-    @ViewBuilder
-    private func categoryRow(
-        _ category: StorageCategorySnapshot,
-        viewModel: StorageManagementViewModel
-    ) -> some View {
-        NavigationLink {
-            Form {
-                Section {
-                    LabeledContent(String(localized: "Size", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale), value: category.formattedSize)
-                    if let count = category.itemCount {
-                        LabeledContent(String(localized: "Items", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale), value: count.formatted())
+    // MARK: - Sections
+
+    private func usageSection(_ model: StorageManagementViewModel) -> some View {
+        Section {
+            StorageUsageSummary(
+                categories: model.categories.filter { $0.byteCount > 0 },
+                totalBytes: model.totalBytes,
+                totalLabel: model.totalFormatted,
+                isLoading: model.isLoading
+            )
+        } footer: {
+            Text(String(localized: "Manage cached data used by Luma on this device.", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
+        }
+    }
+
+    private var downloadedMusicSection: some View {
+        Section {
+            SettingsNavigationRow("Downloaded Music") { DownloadedMusicManagementView() }
+        } header: {
+            SettingsSectionHeader("Music")
+        } footer: {
+            SettingsSectionFooter("Review songs by artist or album and remove music you no longer need on this device.")
+        }
+    }
+
+    private func recommendationSection(_ model: StorageManagementViewModel) -> some View {
+        Section(String(localized: "Recommendations", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)) {
+            Button {
+                categoryToClear = model.categories.first { $0.kind == .audioCache }
+            } label: {
+                Label {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(String(localized: "Clear automatic music storage", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
+                        Text(ByteCountFormatter.string(fromByteCount: model.reclaimableAudioBytes, countStyle: .file))
+                            .foregroundStyle(.secondary).monospacedDigit()
+                        Text(String(localized: "Saved music is kept. Other tracks can be streamed again.", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
+                            .font(.footnote).foregroundStyle(.secondary)
                     }
-                }
-                if category.kind == .audioCache {
-                    Section {
-                        NavigationLink(String(localized: "Saved Music", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)) {
-                            DownloadedMusicManagementView()
-                        }
-                    }
-                    CacheSectionView()
-                }
-                if category.kind != .audioCache {
-                    Section {
-                        Button(String(localized: "Clear", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale), role: .destructive) {
-                            categoryToClear = category
-                        }
-                        .disabled(viewModel.clearingKind != nil || (category.kind == .audioCache ? viewModel.reclaimableAudioBytes == 0 : category.byteCount == 0))
-                    }
+                } icon: {
+                    SettingsIcon(systemImage: "music.note", color: .red)
                 }
             }
-            .formStyle(.grouped)
-            .modifier(SettingsSubpageStyle())
-            .navigationTitle(category.title)
-        } label: {
-            StorageCategoryRow(category: category)
+            .disabled(model.clearingKind != nil)
         }
     }
 
-}
-
-private struct StorageCategoryRow: View {
-    let category: StorageCategorySnapshot
-
-    private var icon: (String, Color) {
-        switch category.kind {
-        case .audioCache: return ("waveform", .green)
-        case .lyrics: return ("music.note.list", .teal)
-        case .artwork: return ("photo.on.rectangle.angled", .purple)
-        case .descriptions: return ("text.book.closed", .orange)
-        case .translations: return ("character.book.closed", .blue)
-        case .discover: return ("sparkles", .pink)
-        case .downloads: return ("arrow.down.circle.fill", Color.lumaAccent)
-        }
-    }
-
-    var body: some View {
-        HStack(alignment: .center, spacing: LumaSpacing.m) {
-            SettingsIcon(systemImage: icon.0, color: icon.1)
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text(category.title)
-                    .font(.body)
-                if let subtitle = category.subtitle {
-                    Text(subtitle)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
+    private func categoriesSection(_ model: StorageManagementViewModel) -> some View {
+        Section {
+            ForEach(model.sortedCategories) { category in
+                NavigationLink { categoryPage(category, model: model) } label: { StorageCategoryRow(category: category) }
+            }
+        } header: {
+            HStack {
+                Text(String(localized: "Categories", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
+                Spacer()
+                Menu {
+                    Button(String(localized: "Largest first", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)) { model.largestFirst = true }
+                    Button(String(localized: "Smallest first", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)) { model.largestFirst = false }
+                } label: {
+                    Label(String(localized: "Size", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale), systemImage: "arrow.up.arrow.down")
                 }
+                .textCase(nil)
+            }
+        }
+    }
+
+    private func resetSection(_ model: StorageManagementViewModel) -> some View {
+        Section {
+            Button(role: .destructive) { confirmsReset = true } label: {
+                Label {
+                    HStack(spacing: LumaSpacing.s) {
+                        Text(String(localized: "Clear All Cache & Reset Settings", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
+                        if model.isResettingAll { ProgressView().scaleEffect(0.85) }
+                    }
+                } icon: {
+                    SettingsIcon(systemImage: "trash.fill", color: .red)
+                }
+            }
+            .disabled(model.isResettingAll)
+        } footer: {
+            Text(String(localized: "Removes temporary caches and resets app preferences. Does not delete offline downloads or remove your server account.", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
+        }
+    }
+
+    /// The music cache has its own controls; every other category only offers Clear.
+    private func categoryPage(_ category: StorageCategorySnapshot, model: StorageManagementViewModel) -> some View {
+        Form {
+            Section {
+                LabeledContent(String(localized: "Size", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale), value: category.formattedSize)
                 if let count = category.itemCount {
-                    Text(itemCountLabel(count))
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
+                    LabeledContent(String(localized: "Items", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale), value: count.formatted())
                 }
             }
+            if category.kind == .audioCache {
+                CacheSectionView()
+            } else {
+                Section {
+                    Button(String(localized: "Clear", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale), role: .destructive) { categoryToClear = category }
+                        .disabled(model.clearingKind != nil || category.byteCount == 0)
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .modifier(SettingsSubpageStyle())
+        .navigationTitle(category.title)
+    }
 
+    // MARK: - Album covers
+
+    private func albumCoversSection(_ covers: AlbumCoverPreloadService) -> some View {
+        let state = covers.state
+        return Section {
+            Toggle(isOn: $autoDownloadFullCovers) {
+                Text(String(localized: "Automatically download all covers", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
+            }
+            if !state.isComplete { coverDownloadRow(covers) }
+            if let title = state.colorPreparationTitle { coverNote(Text(title)) }
+            if let error = state.errorMessage { coverNote(Text(error)) }
+            if !state.isResolvingInventory, state.libraryTotal > 0 {
+                coverNote(Text("\(state.availableCompleted) / \(state.libraryTotal)").monospacedDigit())
+            }
+            if state.failed > 0 {
+                coverNote(Text(String(localized: "\(state.failed) covers failed", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)))
+            }
+        } header: {
+            Text(String(localized: "Album Covers", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
+        } footer: {
+            Text(String(localized: "Covers you view load as needed. Downloading the whole library uses additional storage and network data.", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
+        }
+    }
+
+    private func coverNote(_ text: Text) -> some View {
+        text.font(.caption).foregroundStyle(.secondary)
+    }
+
+    private func coverDownloadRow(_ covers: AlbumCoverPreloadService) -> some View {
+        HStack(spacing: LumaSpacing.m) {
+            SettingsIcon(systemImage: "photo.on.rectangle.angled", color: .indigo)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(String(localized: "Download all album covers", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
+                    .font(.body)
+                Text(String(localized: "Store high-resolution artwork for your whole library.", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             Spacer(minLength: LumaSpacing.s)
-
-            Text(category.formattedSize)
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(.secondary)
-                .monospacedDigit()
-
-
+            coverDownloadStatus(covers)
         }
         .padding(.vertical, 2)
     }
 
-    private func itemCountLabel(_ count: Int) -> String {
+    /// A button until the download starts, a spinner while its size is unknown, then a bar.
+    @ViewBuilder
+    private func coverDownloadStatus(_ covers: AlbumCoverPreloadService) -> some View {
+        let state = covers.state
+        if state.colorPreparationTitle != nil {
+            ProgressView()
+        } else if !state.isDownloading {
+            Button(String(localized: "Download", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)) { downloadAllCovers(covers) }
+                .font(.subheadline.weight(.semibold))
+                .buttonStyle(.borderless)
+        } else if state.isResolvingInventory || state.libraryTotal == 0 {
+            ProgressView()
+        } else {
+            ProgressView(value: state.fraction).frame(width: 48)
+        }
+    }
+
+    private func downloadAllCovers(_ covers: AlbumCoverPreloadService) {
+        Task {
+            await covers.downloadAllCovers()
+            await viewModel?.refresh()
+        }
+    }
+
+    private func setAutomaticCoverDownloads(_ enabled: Bool) {
+        guard let covers = container?.albumCoverPreloadService else { return }
+        if enabled { downloadAllCovers(covers) } else { covers.pauseAutomaticDownloads() }
+    }
+}
+
+// MARK: - Usage summary
+
+/// Total size, a bar split by category and its legend. Empty categories are left out by the caller.
+private struct StorageUsageSummary: View {
+    let categories: [StorageCategorySnapshot]
+    let totalBytes: Int64
+    let totalLabel: String
+    let isLoading: Bool
+
+    private static let segmentGap: CGFloat = 1
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                Text(verbatim: LumaAppIdentity.bundleDisplayName).font(.title3)
+                Spacer()
+                if isLoading {
+                    ProgressView()
+                } else {
+                    Text(totalLabel).foregroundStyle(.secondary).monospacedDigit()
+                }
+            }
+            bar
+            legend
+        }
+        .padding(.vertical, 12)
+    }
+
+    private var bar: some View {
+        GeometryReader { geometry in
+            let gaps = Self.segmentGap * CGFloat(max(0, categories.count - 1))
+            let pointsPerByte = (geometry.size.width - gaps) / CGFloat(max(1, totalBytes))
+            HStack(spacing: Self.segmentGap) {
+                ForEach(categories) { category in
+                    Rectangle()
+                        .fill(category.storageColor)
+                        .frame(width: max(0, pointsPerByte * CGFloat(category.byteCount)))
+                }
+            }
+        }
+        .frame(height: 24)
+        .clipShape(RoundedRectangle(cornerRadius: 4))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: LumaAppIdentity.bundleDisplayName))
+        .accessibilityValue(Text(totalLabel))
+    }
+
+    private var legend: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), alignment: .leading)], alignment: .leading, spacing: 10) {
+            ForEach(categories) { category in
+                Label {
+                    Text(category.title).font(.caption).foregroundStyle(.secondary)
+                } icon: {
+                    Circle().fill(category.storageColor).frame(width: 9, height: 9)
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Category row
+
+private struct StorageCategoryRow: View {
+    let category: StorageCategorySnapshot
+
+    var body: some View {
+        HStack(spacing: LumaSpacing.m) {
+            icon
+            VStack(alignment: .leading, spacing: 3) {
+                Text(category.title).font(.body)
+                if let subtitle = category.subtitle {
+                    Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                }
+                if let itemCountLabel {
+                    Text(itemCountLabel).font(.caption2).foregroundStyle(.tertiary)
+                }
+            }
+            Spacer(minLength: LumaSpacing.s)
+            Text(category.formattedSize)
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+        }
+        .padding(.vertical, 2)
+    }
+
+    private var icon: SettingsIcon {
         switch category.kind {
+        case .audioCache: SettingsIcon(systemImage: "waveform", color: .green)
+        case .lyrics: SettingsIcon(systemImage: "music.note.list", color: .teal)
+        case .artwork: SettingsIcon(systemImage: "photo.on.rectangle.angled", color: .purple)
+        case .descriptions: SettingsIcon(systemImage: "text.book.closed", color: .orange)
+        case .translations: SettingsIcon(systemImage: "character.book.closed", color: .blue)
+        case .discover: SettingsIcon(systemImage: "sparkles", color: .pink)
+        case .downloads: SettingsIcon(systemImage: "arrow.down.circle.fill", color: .lumaAccent)
+        }
+    }
+
+    /// Only music and lyrics have a count that means something to the listener.
+    private var itemCountLabel: String? {
+        guard let count = category.itemCount else { return nil }
+        return switch category.kind {
         case .audioCache, .downloads:
-            return String(localized: "\(count) items", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
+            String(localized: "\(count) items", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
         case .lyrics:
-            return String(localized: "\(count) songs", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
+            String(localized: "\(count) songs", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
         default:
-            return ""
+            nil
         }
     }
 }
 
 private extension StorageCategorySnapshot {
+    /// Color of the category in the usage bar.
     var storageColor: Color {
         switch kind {
-        case .audioCache: .red
+        case .audioCache, .downloads: .red
         case .artwork: .orange
         case .lyrics: .yellow
         case .translations: .green
         case .descriptions: .cyan
         case .discover: .purple
-        case .downloads: .red
         }
     }
 }

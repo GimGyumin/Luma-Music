@@ -16,9 +16,39 @@ enum AudioConvertStatus: Int32 {
 
 struct AudioConvertInfo {
     var done: Bool
+    var endOfPCMInput = false
     let numberOfPackets: UInt32
     var audioBuffer = AudioBuffer()
     let packDescription: UnsafeMutablePointer<AudioStreamPacketDescription>?
+}
+
+/// A local packet table describes the audible interval in the decoder's raw timeline.
+/// Convert its boundaries once, after choosing the common PCM output rate.
+private struct AudiblePCMWindow {
+    let first: Int64
+    let end: Int64
+    private var decoded: Int64 = 0
+    var needsMoreFrames: Bool { decoded < end }
+
+    init?(table: AudioFilePacketTableInfo, inputRate: Double, outputRate: Double) {
+        guard table.mPrimingFrames >= 0, table.mRemainderFrames >= 0,
+              table.mNumberValidFrames > 0, inputRate.isFinite, inputRate > 0,
+              outputRate.isFinite, outputRate > 0 else { return nil }
+        let ratio = outputRate / inputRate
+        let startFrame = (Double(table.mPrimingFrames) * ratio).rounded()
+        let endFrame = ((Double(table.mPrimingFrames) + Double(table.mNumberValidFrames)) * ratio).rounded()
+        guard endFrame > startFrame, endFrame < Double(Int64.max) else { return nil }
+        first = Int64(startFrame)
+        end = Int64(endFrame)
+    }
+
+    mutating func consume(_ frames: UInt32) -> (skip: UInt32, kept: UInt32) {
+        let chunkEnd = decoded + Int64(frames)
+        let start = min(chunkEnd, max(decoded, first))
+        let result = (UInt32(start - decoded), UInt32(max(0, min(end, chunkEnd) - start)))
+        decoded = chunkEnd
+        return result
+    }
 }
 
 enum FileStreamProcessorEffect {
@@ -50,6 +80,8 @@ final class AudioFileStreamProcessor {
 
     var currentFileFormat: String = ""
     let fileFormatsForDelayedConverterCreation: Set = ["fa4m", "f4pm"]
+    private var audiblePCMWindow: AudiblePCMWindow?
+    private var didSeekInFile = false
     
     // Track if we're processing Ogg Vorbis
     private var isProcessingOggVorbis: Bool = false
@@ -92,6 +124,12 @@ final class AudioFileStreamProcessor {
 
     /// Closes the currently open `AudioFileStream` instance, if opened.
     func closeFileStreamIfNeeded() {
+        audiblePCMWindow = nil
+        didSeekInFile = false
+        currentFileFormat = ""
+        // The outgoing PCM stays buffered. The successor starts with its own
+        // converter and cookie, including when both tracks share the same ASBD.
+        disposeAudioConverter()
         if isProcessingOggVorbis {
             isProcessingOggVorbis = false
             oggVorbisProcessor.cleanup()
@@ -146,6 +184,17 @@ final class AudioFileStreamProcessor {
         
         // Call AudioFileStreamParseBytes with 0 bytes and nil data to flush the final packet
         let status = AudioFileStreamParseBytes(stream, 0, nil, [])
+        // ParseBytes flushes the file parser, not AudioConverter. An ordinary
+        // short read means "more packets later"; at real PCM EOF the converter
+        // can still own a partial quantum. Drain it before resetting for B.
+        // A tagged MP3 decoder can also retain valid frames until EOF. Its
+        // packet table bounds the drain so encoder padding never enters the ring.
+        let needsMP3Drain = inputFormat.mFormatID == kAudioFormatMPEGLayer3 &&
+            audiblePCMWindow?.needsMoreFrames == true
+        if status == noErr, inputFormat.mFormatID == kAudioFormatLinearPCM || needsMP3Drain {
+            propertyPacketsProc(inNumberBytes: 0, inNumberPackets: 0, inInputData: nil,
+                                inPacketDescriptions: nil, endOfPCMInput: true)
+        }
         
         if status != noErr {
             Logger.debug("Failed to flush AudioFileStream packets: \(status)", category: .generic)
@@ -208,6 +257,10 @@ final class AudioFileStreamProcessor {
         if let converted = audioConverter {
             AudioConverterReset(converted)
         }
+        // A byte seek starts from a new packet address, whose exact decoder origin
+        // is not the original file's PCM frame zero.
+        audiblePCMWindow = nil
+        didSeekInFile = true
 
         readingEntry.reset()
         readingEntry.seek(at: Int(seekByteOffset))
@@ -329,9 +382,28 @@ final class AudioFileStreamProcessor {
         var packetCount: UInt64 = 0
         var packetCountSize = UInt32(MemoryLayout.size(ofValue: packetCount))
         AudioFileStreamGetProperty(fileStream, kAudioFileStreamProperty_AudioDataPacketCount, &packetCountSize, &packetCount)
+        // Luma patch: an MP4 without iTunSMPB (FFmpeg writes only an edit list) gives no packet
+        // table, so its priming would play as silence at each track boundary. Read the edit
+        // list instead, outside the entry lock. Never used when a packet table exists, so a
+        // file with both is not trimmed twice.
+        var editListTable: AudioFilePacketTableInfo?
+        if audiblePCMWindow == nil, !didSeekInFile, packetTable(fileStream).map({ $0.mNumberValidFrames <= 0 }) ?? true,
+           let url = entry.localFileURL, entry.audioStreamFormat.mFormatID == kAudioFormatMPEG4AAC,
+           ["m4a", "mp4", "m4b"].contains(url.pathExtension.lowercased()),
+           let trim = MP4EditList.trim(url: url, sampleRate: entry.audioStreamFormat.mSampleRate) {
+            editListTable = AudioFilePacketTableInfo(mNumberValidFrames: trim.validFrames,
+                                                     mPrimingFrames: Int32(clamping: trim.primingFrames),
+                                                     mRemainderFrames: Int32(clamping: trim.remainderFrames))
+        }
         entry.lock.lock(); defer { entry.lock.unlock() }
         entry.audioStreamState.dataPacketCount = Double(packetCount)
         let entryFormatID = entry.audioStreamFormat.mFormatID
+        if entry.isLocalFile, entryFormatID == kAudioFormatMPEG4AAC || entryFormatID == kAudioFormatMPEGLayer3,
+           !didSeekInFile, audiblePCMWindow == nil,
+           let table = packetTable(fileStream).flatMap({ $0.mNumberValidFrames > 0 ? $0 : nil }) ?? editListTable {
+            audiblePCMWindow = AudiblePCMWindow(table: table, inputRate: entry.audioStreamFormat.mSampleRate,
+                                                 outputRate: outputAudioFormat.mSampleRate)
+        }
         let isFLAC = entryFormatID == kAudioFormatFLAC
         if entryFormatID != kAudioFormatLinearPCM && !isFLAC {
             discontinuous = true
@@ -422,16 +494,19 @@ final class AudioFileStreamProcessor {
     }
 
     private func processPacketTableInfo(entry: AudioEntry, fileStream: AudioFileStreamID) {
-        var pti = AudioFilePacketTableInfo(mNumberValidFrames: 0,
-                                           mPrimingFrames: 0,
-                                           mRemainderFrames: 0)
-        let status = fileStreamGetProperty(value: &pti, fileStream: fileStream, propertyId: kAudioFileStreamProperty_PacketTableInfo)
-        guard status == noErr else { return }
+        guard let pti = packetTable(fileStream) else { return }
         // Use valid frames to refine duration if present
         entry.lock.lock(); defer { entry.lock.unlock() }
         if pti.mNumberValidFrames > 0 {
             entry.audioStreamState.dataPacketCount = Double(pti.mNumberValidFrames) / Double(max(1, entry.audioStreamFormat.mFramesPerPacket))
         }
+    }
+
+    private func packetTable(_ fileStream: AudioFileStreamID) -> AudioFilePacketTableInfo? {
+        var table = AudioFilePacketTableInfo()
+        let status = fileStreamGetProperty(value: &table, fileStream: fileStream,
+                                           propertyId: kAudioFileStreamProperty_PacketTableInfo)
+        return status == noErr ? table : nil
     }
 
     private func processFormatList(entry: AudioEntry, fileStream: AudioFileStreamID) {
@@ -472,10 +547,11 @@ final class AudioFileStreamProcessor {
     func propertyPacketsProc(
         inNumberBytes: UInt32,
         inNumberPackets: UInt32,
-        inInputData: UnsafeRawPointer,
-        inPacketDescriptions: UnsafeMutablePointer<AudioStreamPacketDescription>?
+        inInputData: UnsafeRawPointer?,
+        inPacketDescriptions: UnsafeMutablePointer<AudioStreamPacketDescription>?,
+        endOfPCMInput: Bool = false
     ) {
-        guard let entry = playerContext.audioReadingEntry else { return }
+        guard let entry = playerContext.audioReadingEntry, !entry.cancelled.value else { return }
         guard entry.audioStreamState.processedDataFormat else { return }
 
         guard let converter = audioConverter else {
@@ -497,15 +573,14 @@ final class AudioFileStreamProcessor {
         discontinuous = false
 
         var convertInfo = AudioConvertInfo(
-            done: false,
+            done: endOfPCMInput,
+            endOfPCMInput: endOfPCMInput,
             numberOfPackets: inNumberPackets,
             packDescription: inPacketDescriptions
         )
         convertInfo.audioBuffer.mData = UnsafeMutableRawPointer(mutating: inInputData)
         convertInfo.audioBuffer.mDataByteSize = inNumberBytes
-        if let playingAudioStreamFormat = playerContext.audioPlayingEntry?.audioStreamFormat {
-            convertInfo.audioBuffer.mNumberChannels = playingAudioStreamFormat.mChannelsPerFrame
-        }
+        convertInfo.audioBuffer.mNumberChannels = inputFormat.mChannelsPerFrame
 
         updateProcessedPackets(
             inPacketDescriptions: inPacketDescriptions,
@@ -513,7 +588,8 @@ final class AudioFileStreamProcessor {
         )
 
         var status: OSStatus = noErr
-        packetProcess: while status == noErr {
+        while status == noErr {
+            guard !entry.cancelled.value else { return }
             rendererContext.lock.lock()
             let bufferContext = rendererContext.bufferContext
             var used = bufferContext.frameUsedCount
@@ -538,6 +614,7 @@ final class AudioFileStreamProcessor {
                     if playerContext.internalState == .disposed
                         || playerContext.internalState == .pendingNext
                         || playerContext.internalState == .stopped
+                        || entry.cancelled.value
                     {
                         return
                     }
@@ -553,141 +630,68 @@ final class AudioFileStreamProcessor {
                     }
 
                     rendererContext.waiting.write { $0 = true }
-                    rendererContext.packetsSemaphore.wait()
+                    if endOfPCMInput {
+                        // EOF flush must not strand the source queue when the device
+                        // is not consuming audio (locked screen, paused route). Drop
+                        // only the inaudible tail after a bounded wait.
+                        if rendererContext.packetsSemaphore.wait(timeout: .now() + 1) == .timedOut {
+                            rendererContext.waiting.write { $0 = false }
+                            return
+                        }
+                    } else {
+                        rendererContext.packetsSemaphore.wait()
+                    }
                     rendererContext.waiting.write { $0 = false }
                 }
             }
 
-            let localBufferList = AudioBufferList.allocate(maximumBuffers: 1)
-            defer { localBufferList.unsafeMutablePointer.deallocate() }
+            // AudioConverter writes one contiguous span. Commit it before finding the
+            // next ring span, since trimming can move the write cursor inside this one.
+            let contiguousFrames = end >= start ? bufferContext.totalFrameCount - end : start - end
+            guard let ringBytes = rendererContext.audioBuffer.mData else { return }
+            let frameBytes = bufferContext.sizeInBytes
+            let destination = ringBytes + Int(end * frameBytes)
+            var buffer = AudioBufferList(mNumberBuffers: 1, mBuffers: AudioBuffer(
+                mNumberChannels: rendererContext.audioBuffer.mNumberChannels,
+                mDataByteSize: contiguousFrames * frameBytes, mData: destination
+            ))
+            var decodedFrames = contiguousFrames
+            status = AudioConverterFillComplexBuffer(converter, _converterCallback, &convertInfo,
+                                                     &decodedFrames, &buffer, nil)
+            if status != noErr, status != AudioConvertStatus.done.rawValue {
+                fileStreamCallback?(.raiseError(.codecError))
+                return
+            }
 
-            if end >= start {
-                var framesAdded: UInt32 = 0
-                var framesToDecode: UInt32 = rendererContext.bufferContext.totalFrameCount - end
-
-                let offset = Int(end * rendererContext.bufferContext.sizeInBytes)
-                prefillLocalBufferList(
-                    bufferList: localBufferList,
-                    dataOffset: offset,
-                    framesToDecode: framesToDecode
-                )
-
-                status = AudioConverterFillComplexBuffer(
-                    converter,
-                    _converterCallback,
-                    &convertInfo,
-                    &framesToDecode,
-                    localBufferList.unsafeMutablePointer,
-                    nil
-                )
-
-                framesAdded = framesToDecode
-
-                if status == AudioConvertStatus.done.rawValue {
-                    fillUsedFrames(framesCount: framesAdded)
-                    return
-                } else if status != 0 {
-                    fileStreamCallback?(.raiseError(.codecError))
-                    return
+            if let window = audiblePCMWindow?.consume(decodedFrames) {
+                if window.skip > 0, window.kept > 0 {
+                    memmove(destination, destination + Int(window.skip * frameBytes), Int(window.kept * frameBytes))
                 }
-
-                framesToDecode = start
-                if framesToDecode == 0 {
-                    fillUsedFrames(framesCount: framesAdded)
-                    continue packetProcess
-                }
-                prefillLocalBufferList(
-                    bufferList: localBufferList,
-                    dataOffset: 0,
-                    framesToDecode: framesToDecode
-                )
-
-                status = AudioConverterFillComplexBuffer(
-                    converter,
-                    _converterCallback,
-                    &convertInfo,
-                    &framesToDecode,
-                    localBufferList.unsafeMutablePointer,
-                    nil
-                )
-
-                framesAdded += framesToDecode
-
-                if status == AudioConvertStatus.done.rawValue {
-                    fillUsedFrames(framesCount: framesAdded)
-                    return
-                } else if status == AudioConvertStatus.processed.rawValue {
-                    fillUsedFrames(framesCount: framesAdded)
-                    continue packetProcess
-                } else if status != 0 {
-                    fileStreamCallback?(.raiseError(.codecError))
-                    return
-                }
+                publishDecodedFrames(window.kept, at: destination, entry: entry)
             } else {
-                var framesAdded: UInt32 = 0
-                var framesToDecode: UInt32 = start - end
-
-                let offset = Int(end * rendererContext.bufferContext.sizeInBytes)
-                prefillLocalBufferList(
-                    bufferList: localBufferList,
-                    dataOffset: offset,
-                    framesToDecode: framesToDecode
-                )
-
-                status = AudioConverterFillComplexBuffer(
-                    converter,
-                    _converterCallback,
-                    &convertInfo,
-                    &framesToDecode,
-                    localBufferList.unsafeMutablePointer,
-                    nil
-                )
-
-                framesAdded = framesToDecode
-                if status == AudioConvertStatus.done.rawValue {
-                    fillUsedFrames(framesCount: framesAdded)
-                    return
-                } else if status == AudioConvertStatus.processed.rawValue {
-                    fillUsedFrames(framesCount: framesAdded)
-                    continue packetProcess
-                } else if status != 0 {
-                    fileStreamCallback?(.raiseError(.codecError))
-                    return
-                }
+                publishDecodedFrames(decodedFrames, at: destination, entry: entry)
+            }
+            if status == AudioConvertStatus.done.rawValue || (endOfPCMInput && decodedFrames < contiguousFrames) {
+                return
             }
         }
-    }
-
-    /// Fills the `AudioBuffer` with data as required
-    ///
-    /// - parameter list: An `UnsafeMutableAudioBufferListPointer` object representing the buffer list be filled with data
-    /// - parameter dataOffset: An `Int` value indicating any offset to be applied to the buffer data
-    /// - parameter framesToDecode: An `UInt32` value indicating the frames to be decoded, used in calculating the data size of the buffer.
-    @inline(__always)
-    private func prefillLocalBufferList(
-        bufferList: UnsafeMutableAudioBufferListPointer,
-        dataOffset: Int,
-        framesToDecode: UInt32
-    ) {
-        if let mData = rendererContext.audioBuffer.mData {
-            bufferList[0].mData = dataOffset > 0 ? mData + dataOffset : mData
-        }
-        bufferList[0].mDataByteSize = framesToDecode * rendererContext.bufferContext.sizeInBytes
-        bufferList[0].mNumberChannels = rendererContext.audioBuffer.mNumberChannels
     }
 
     /// Advances the processed frames for buffer and reading entry
     ///
     /// - parameter frameCount: An `UInt32` value to be added to the used count of the buffers.
     @inline(__always)
-    private func fillUsedFrames(framesCount: UInt32) {
+    private func publishDecodedFrames(_ framesCount: UInt32, at destination: UnsafeMutableRawPointer, entry: AudioEntry) {
+        if let capture = entry.analysisCapture, framesCount > 0 {
+            let start = entry.lock.withLock { entry.framesState.queued }
+            capture.append(stereo: destination.assumingMemoryBound(to: Float.self),
+                           startFrame: start, count: Int(framesCount))
+        }
         rendererContext.lock.lock()
         rendererContext.bufferContext.frameUsedCount += framesCount
         rendererContext.lock.unlock()
 
-        playerContext.audioReadingEntry?.lock.lock()
-        playerContext.audioReadingEntry?.framesState.queued += Int(framesCount)
-        playerContext.audioReadingEntry?.lock.unlock()
+        entry.lock.withLock { entry.framesState.queued += Int(framesCount) }
     }
 
     @inline(__always)
@@ -754,7 +758,7 @@ private func _converterCallback(
     // we need to tell the converter to stop converting after it should stop converting
     if convertInfo.pointee.done {
         ioNumberDataPackets.pointee = 0
-        return AudioConvertStatus.done.rawValue
+        return convertInfo.pointee.endOfPCMInput ? noErr : AudioConvertStatus.done.rawValue
     }
     // calculate the input buffer
     ioData.pointee.mNumberBuffers = 1

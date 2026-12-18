@@ -6,39 +6,58 @@
 import Foundation
 import OSLog
 
+/// Asks recommendation providers in priority order and returns the first non-empty answer.
+/// A provider that throws stops the search and the error reaches the caller.
 actor RecommendationService {
-    private let providers: [any RecommendationProvider]
+    private let chain: [any RecommendationProvider]
 
     init(providers: [any RecommendationProvider]) {
-        self.providers = providers
+        chain = providers
     }
 
     func similarArtists(to artistID: String, limit: Int = 20) async throws -> [SimilarArtistRecommendation] {
-        Logger.recommendations.debug("[RS] similarArtists start artistID=\(artistID, privacy: .public) limit=\(limit, privacy: .public) providers=\(self.providers.count, privacy: .public)")
-        for provider in providers {
-            let providerName = String(describing: type(of: provider))
-            let t0 = Date()
-            Logger.recommendations.debug("[RS] → \(providerName, privacy: .public).similarArtists")
-            let results = try await provider.similarArtists(toArtistID: artistID, limit: limit)
-            let elapsed = Date().timeIntervalSince(t0)
-            Logger.recommendations.debug("[RS] ← \(providerName, privacy: .public) returned \(results.count, privacy: .public) result(s) in \(String(format: "%.2f", elapsed), privacy: .public)s")
-            if !results.isEmpty {
-                return results
-            }
+        guard limit > 0 else { return [] }
+        try Task.checkCancellation()
+
+        let providerCount = chain.count
+        Logger.recommendations.debug("[RS] similarArtists start artistID=\(artistID, privacy: .public) limit=\(limit, privacy: .public) providers=\(providerCount, privacy: .public)")
+        for provider in chain {
+            let name = displayName(of: provider)
+            let startedAt = Date()
+            Logger.recommendations.debug("[RS] → \(name, privacy: .public).similarArtists")
+
+            let found = try await provider.similarArtists(toArtistID: artistID, limit: limit)
+            try Task.checkCancellation()
+
+            let seconds = String(format: "%.2f", Date().timeIntervalSince(startedAt))
+            Logger.recommendations.debug("[RS] ← \(name, privacy: .public) returned \(found.count, privacy: .public) result(s) in \(seconds, privacy: .public)s")
+            if !found.isEmpty { return found }
         }
+
         Logger.recommendations.info("[RS] similarArtists: all providers empty artistID=\(artistID, privacy: .public)")
         return []
     }
 
     func freshReleases(limit: Int = 20, daysWindow: Int = 90) async throws -> [AlbumRecommendation] {
-        for provider in providers {
-            let results = try await provider.freshReleases(limit: limit, daysWindow: daysWindow)
-            if !results.isEmpty {
-                Logger.recommendations.debug("freshReleases: \(results.count) result(s) from \(String(describing: type(of: provider)), privacy: .public)")
-                return results
-            }
+        guard limit > 0 else { return [] }
+        try Task.checkCancellation()
+
+        for provider in chain {
+            let found = try await provider.freshReleases(limit: limit, daysWindow: daysWindow)
+            try Task.checkCancellation()
+            guard !found.isEmpty else { continue }
+
+            let name = displayName(of: provider)
+            Logger.recommendations.debug("freshReleases: \(found.count) result(s) from \(name, privacy: .public)")
+            return found
         }
+
         Logger.recommendations.debug("freshReleases: all providers returned empty")
         return []
+    }
+
+    /// The concrete type name of a provider, used only in log messages.
+    private func displayName(of provider: any RecommendationProvider) -> String {
+        String(describing: type(of: provider))
     }
 }

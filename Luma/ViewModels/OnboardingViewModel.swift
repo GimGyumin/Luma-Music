@@ -14,11 +14,15 @@ nonisolated enum JellyfinLoginStatus: Equatable, Sendable {
 }
 
 nonisolated enum JellyfinQuickConnectLoginState: Equatable, Sendable {
-    case idle
-    case starting
+    /// Nothing requested yet, or a code is being requested from the server.
+    case idle, starting
     case awaitingApproval(code: String)
     case completing
-    case failed(message: String)
+    case suspended
+    case expired
+    case cancelled
+    /// The attempt ended: signed in, or stopped with a message for the user.
+    case authenticated, failed(message: String)
 }
 
 nonisolated enum JellyfinLANDiscoveryState: Equatable, Sendable {
@@ -33,11 +37,11 @@ nonisolated enum JellyfinLANDiscoveryState: Equatable, Sendable {
 @Observable
 @MainActor
 final class OnboardingViewModel {
-    var serverURL: String = ""
-    var username: String = ""
-    var password: String = ""
-    var customHeaders: [CustomHeaderEntry] = []
-    var isLoading: Bool = false
+    var serverURL = ""
+    var username = ""
+    var password = ""
+    var customHeaders = [CustomHeaderEntry]()
+    var isLoading = false
     var connectionError: ConnectionTestError?
     var jellyfinStatus: JellyfinLoginStatus = .idle
     var jellyfinPublicUsers: [JellyfinUser] = []
@@ -63,9 +67,8 @@ final class OnboardingViewModel {
     }
 
     var canSubmit: Bool {
-        hasEnteredServerURL &&
-        !username.trimmingCharacters(in: .whitespaces).isEmpty &&
-        !password.isEmpty
+        guard hasEnteredServerURL, !password.isEmpty else { return false }
+        return !username.trimmingCharacters(in: .whitespaces).isEmpty
     }
 
     var isHTTP: Bool {
@@ -76,15 +79,69 @@ final class OnboardingViewModel {
     private let serverService: any ServerServiceProtocol
     private let jellyfinService: JellyfinService?
     private let jellyfinDiscoveryService: JellyfinLANDiscoveryService?
+    private let quickConnect: QuickConnectCoordinator?
 
     init(
         serverService: any ServerServiceProtocol,
         jellyfinService: JellyfinService? = nil,
-        jellyfinDiscoveryService: JellyfinLANDiscoveryService? = nil
+        jellyfinDiscoveryService: JellyfinLANDiscoveryService? = nil,
+        quickConnect: QuickConnectCoordinator? = nil
     ) {
         self.serverService = serverService
         self.jellyfinService = jellyfinService
         self.jellyfinDiscoveryService = jellyfinDiscoveryService
+        self.quickConnect = quickConnect
+        quickConnect?.addStateObserver(self) { [weak self] state in
+            self?.applyQuickConnectState(state)
+        }
+    }
+
+    /// Production uses the view-independent coordinator. Tests and previews
+    /// without a coordinator keep the legacy in-task path.
+    var usesDetachedQuickConnect: Bool { quickConnect != nil }
+
+    var hasPendingQuickConnect: Bool { quickConnect?.hasPendingSession == true }
+
+    func applyQuickConnectState(_ coordinatorState: QuickConnectCoordinatorState) {
+        switch coordinatorState {
+        case .idle:
+            quickConnectState = .idle
+            isLoading = false
+        case .preparing:
+            quickConnectState = .starting
+            isLoading = true
+        case .awaitingApproval(let code, _):
+            quickConnectState = .awaitingApproval(code: code)
+            isLoading = true
+        case .authenticating:
+            quickConnectState = .completing
+            isLoading = true
+        case .authenticated(let username):
+            if self.username.isEmpty { self.username = username }
+            quickConnectState = .authenticated
+            isLoading = false
+        case .suspended:
+            quickConnectState = .suspended
+            isLoading = false
+        case .expired:
+            quickConnectState = .expired
+            isLoading = false
+        case .cancelled:
+            quickConnectState = .cancelled
+            isLoading = false
+        case .failed(let message):
+            quickConnectState = .failed(message: message)
+            isLoading = false
+        }
+    }
+
+    func resumeQuickConnect() {
+        guard let quickConnect, quickConnect.hasPendingSession else { return }
+        if let serverURL = quickConnect.pendingServerURL {
+            self.serverURL = serverURL.absoluteString
+        }
+        applyQuickConnectState(quickConnect.state)
+        quickConnect.resume()
     }
 
     var jellyfinProbeKey: Int {
@@ -108,12 +165,9 @@ final class OnboardingViewModel {
         jellyfinStatus = .checking
         do {
             try await Task.sleep(for: .milliseconds(450))
-            try Task.checkCancellation()
-            let capability = try await jellyfinService.probeLoginEndpoint(
-                serverBaseURL: baseURL,
-                customHeaders: headersDict()
-            )
-            try Task.checkCancellation()
+            if Task.isCancelled { throw CancellationError() }
+            let capability = try await jellyfinService.probeLoginEndpoint(serverBaseURL: baseURL, customHeaders: namedHeaders())
+            if Task.isCancelled { throw CancellationError() }
             guard probeKey == jellyfinProbeKey else { return }
             jellyfinStatus = .available(
                 serverName: capability.serverName,
@@ -130,11 +184,6 @@ final class OnboardingViewModel {
         }
     }
 
-    func selectPublicUser(_ user: JellyfinUser) {
-        guard let name = user.name, !name.isEmpty else { return }
-        username = name
-    }
-
     /// Finds compatible servers on the local network.
     ///
     /// Always on — there is no user-facing switch for it. The sign-in surface searches as soon as it
@@ -148,7 +197,7 @@ final class OnboardingViewModel {
         discoveryState = .searching
         do {
             let servers = try await jellyfinDiscoveryService.discover()
-            try Task.checkCancellation()
+            if Task.isCancelled { throw CancellationError() }
             discoveredServers = servers
             discoveryState = .finished
         } catch is CancellationError {
@@ -170,53 +219,76 @@ final class OnboardingViewModel {
 
     @discardableResult
     func signInWithQuickConnect() async -> Bool {
-        guard !isLoading,
-              let jellyfinService,
+        if let quickConnect {
+            guard !isLoading,
+                  let normalizedAddress = ServerEndpointNormalizer.normalizedOpenSubsonicAddress(from: serverURL),
+                  let baseURL = URL(string: normalizedAddress) else { return false }
+            beginAttempt(startingQuickConnect: true)
+            quickConnectGeneration += 1
+            let generation = quickConnectGeneration
+            let started = await quickConnect.start(
+                serverURL: baseURL,
+                displayName: jellyfinServerDisplayName(fallback: normalizedAddress),
+                customHeaders: namedHeaders()
+            )
+            // Reset or retried while waiting: this result is no longer shown.
+            guard generation == quickConnectGeneration else { return false }
+            if !started {
+                isLoading = false
+                if case .failed = quickConnectState {} else {
+                    quickConnectState = .failed(
+                        message: String(localized: "The server did not return a Quick Connect code. Try again.", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
+                    )
+                }
+            }
+            return started
+        }
+
+        let state = serverService.state
+        guard !isLoading, let jellyfinService,
               let normalizedAddress = ServerEndpointNormalizer.normalizedOpenSubsonicAddress(from: serverURL),
               let baseURL = URL(string: normalizedAddress) else { return false }
+        guard state.beginSignIn() else {
+            quickConnectState = .failed(
+                message: String(localized: "Quick Connect could not be completed.", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
+            )
+            return false
+        }
+        defer { state.finishSignIn() }
         quickConnectGeneration += 1
         let generation = quickConnectGeneration
         let probeKey = jellyfinProbeKey
-        connectionError = nil
-        quickConnectState = .starting
-        isLoading = true
+        beginAttempt(startingQuickConnect: true)
         defer { if generation == quickConnectGeneration { isLoading = false } }
         func checkCurrentAttempt() throws {
-            try Task.checkCancellation()
-            guard generation == quickConnectGeneration, probeKey == jellyfinProbeKey else {
+            guard !Task.isCancelled, state.canPersistServer, generation == quickConnectGeneration, probeKey == jellyfinProbeKey else {
                 throw CancellationError()
             }
         }
 
-        let headers = headersDict()
+        let quickConnectHeaders = namedHeaders()
         do {
-            let session = try await jellyfinService.initiateQuickConnect(
-                serverBaseURL: baseURL,
-                customHeaders: headers
-            )
+            let session = try await jellyfinService.initiateQuickConnect(serverBaseURL: baseURL, customHeaders: quickConnectHeaders)
             try checkCurrentAttempt()
             quickConnectState = .awaitingApproval(code: session.code)
             let result = try await jellyfinService.waitForQuickConnect(session)
             try checkCurrentAttempt()
             quickConnectState = .completing
-            guard let username = result.user?.name, !username.isEmpty else {
+            guard let approvedName = result.user?.name, !approvedName.isEmpty else {
                 throw JellyfinClientError.missingAuthenticatedUser
             }
-            self.username = username
+            username = approvedName
             try await serverService.addServerWithJellyfinToken(
                 displayName: jellyfinServerDisplayName(fallback: normalizedAddress),
                 baseURL: normalizedAddress,
-                username: username,
+                username: approvedName,
                 jellyfinAccessToken: result.accessToken,
-                customHeaders: headers
+                customHeaders: quickConnectHeaders
             )
-            guard let server = serverService.state.servers.last(where: {
-                $0.baseURL == normalizedAddress && $0.username == username
-            }) else {
-                throw LumaError.serverNotConfigured
-            }
+            guard let server = state.activeServer, server.baseURL == normalizedAddress, server.username == approvedName else { throw LumaError.serverNotConfigured }
+            let identity = try state.requestIdentity(for: server.id)
             try? await jellyfinService.storeLoginToken(result.accessToken, serverID: server.id)
-            return true
+            return state.requestIsCurrent(identity)
         } catch {
             guard generation == quickConnectGeneration else { return false }
             if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled {
@@ -232,12 +304,23 @@ final class OnboardingViewModel {
         if quickConnectState != .idle { isLoading = false }
         quickConnectGeneration += 1
         quickConnectState = .idle
+        if let quickConnect {
+            Task { await quickConnect.cancel(clearState: false) }
+        }
+    }
+
+    /// Stops an initialization that never returned from the network.
+    func failQuickConnect(message: String) {
+        isLoading = false
+        quickConnectState = .failed(message: message)
+        if let quickConnect {
+            Task { await quickConnect.cancel(clearState: false) }
+        }
     }
 
     func testConnection() async {
-        guard !isLoading else { return }
-        connectionError = nil
-        isLoading = true
+        if isLoading { return }
+        beginAttempt()
         defer { isLoading = false }
 
         guard let normalizedURL = ServerEndpointNormalizer.normalizedOpenSubsonicAddress(from: serverURL) else {
@@ -246,17 +329,9 @@ final class OnboardingViewModel {
         }
 
         do {
-            try await serverService.testConnection(
-                url: normalizedURL,
-                username: username,
-                password: password,
-                customHeaders: headersDict()
-            )
-        } catch let error as ConnectionTestError {
-            connectionError = error
+            try await serverService.testConnection(url: normalizedURL, username: username, password: password, customHeaders: namedHeaders())
         } catch {
-            let e = error as NSError
-            connectionError = .unknown(domain: e.domain, code: e.code)
+            recordConnectionFailure(error)
         }
     }
 
@@ -265,101 +340,94 @@ final class OnboardingViewModel {
     /// submit while the first request is running must not advance onboarding.
     @discardableResult
     func addServer() async -> Bool {
-        guard !isLoading, canSubmit else { return false }
-        connectionError = nil
-        isLoading = true
+        let state = serverService.state
+        guard !isLoading, canSubmit, state.beginSignIn() else { return false }
+        defer { state.finishSignIn() }
+        beginAttempt()
         defer { isLoading = false }
 
         guard let trimmedURL = ServerEndpointNormalizer.normalizedOpenSubsonicAddress(from: serverURL) else {
             connectionError = .invalidURL
             return false
         }
-        let headers = headersDict()
+        let signInHeaders = namedHeaders()
 
         do {
-            try await serverService.testConnection(
-                url: trimmedURL,
-                username: username,
-                password: password,
-                customHeaders: headers
-            )
-        } catch let error as ConnectionTestError {
-            connectionError = error
-            return false
+            try await serverService.testConnection(url: trimmedURL, username: username, password: password, customHeaders: signInHeaders)
         } catch {
-            let e = error as NSError
-            connectionError = .unknown(domain: e.domain, code: e.code)
+            // A sign-out or cancellation while the test ran leaves the screen untouched.
+            guard state.canPersistServer, !Task.isCancelled else { return false }
+            recordConnectionFailure(error)
             return false
         }
 
         do {
-            try await serverService.addServer(
-                displayName: derivedDisplayName,
-                baseURL: trimmedURL,
-                username: username,
-                password: password,
-                customHeaders: headers
-            )
-            guard serverService.state.activeServer != nil else {
-                throw LumaError.serverNotConfigured
+            guard state.canPersistServer, !Task.isCancelled else { return false }
+            try await serverService.addServer(displayName: derivedDisplayName, baseURL: trimmedURL,
+                username: username, password: password, customHeaders: signInHeaders)
+            guard let server = state.activeServer else {
+                if state.canPersistServer { throw LumaError.serverNotConfigured }
+                return false
             }
-            await configureJellyfinIfAvailable(
-                baseURL: trimmedURL,
-                username: username,
-                password: password,
-                headers: headers
-            )
-            return true
+            let identity = try state.requestIdentity(for: server.id)
+            await configureJellyfinIfAvailable(at: trimmedURL, user: username, secret: password, headers: signInHeaders)
+            return state.requestIsCurrent(identity)
+        } catch is CancellationError {
+            return false
         } catch {
-            let e = error as NSError
-            connectionError = .unknown(domain: e.domain, code: e.code)
+            recordUnexpectedFailure(error)
             return false
         }
     }
 
     func addCustomHeader() {
-        customHeaders.append(CustomHeaderEntry())
+        customHeaders += [CustomHeaderEntry()]
     }
 
-    func removeCustomHeader(id: UUID) {
-        customHeaders.removeAll { $0.id == id }
+    func removeCustomHeader(id rowID: UUID) {
+        customHeaders.removeAll(where: { $0.id == rowID })
     }
 
     // MARK: - Private
 
-    var redactedDescription: String {
-        "OnboardingViewModel(username: \(username), password: [REDACTED], customHeaders: [REDACTED])"
+    /// Clears the previous failure and marks the screen busy before a network attempt.
+    private func beginAttempt(startingQuickConnect: Bool = false) {
+        connectionError = nil
+        if startingQuickConnect { quickConnectState = .starting }
+        isLoading = true
     }
 
-    private func headersDict() -> [String: String] {
-        var dict: [String: String] = [:]
-        for pair in customHeaders where !pair.key.isEmpty {
-            dict[pair.key] = pair.value
+    /// Shows a failed connection test: typed failures as they are, anything else by domain and code.
+    private func recordConnectionFailure(_ error: any Error) {
+        guard let typed = error as? ConnectionTestError else {
+            recordUnexpectedFailure(error)
+            return
         }
-        return dict
+        connectionError = typed
     }
 
-    private func configureJellyfinIfAvailable(
-        baseURL: String,
-        username: String,
-        password: String,
-        headers: [String: String]
-    ) async {
+    /// Keeps only the domain and code of an error that has no connection-test meaning.
+    private func recordUnexpectedFailure(_ error: any Error) {
+        let bridged = error as NSError
+        connectionError = .unknown(domain: bridged.domain, code: bridged.code)
+    }
+
+    /// Header rows that have a name, as a dictionary; a later row wins when two share a name.
+    private func namedHeaders() -> [String: String] {
+        customHeaders.reduce(into: [:]) { result, row in
+            if !row.key.isEmpty { result[row.key] = row.value }
+        }
+    }
+
+    private func configureJellyfinIfAvailable(at baseURL: String, user username: String, secret password: String, headers: [String: String]) async {
         guard let jellyfinService,
               let url = URL(string: baseURL),
               let server = serverService.state.servers.last(where: {
                   $0.baseURL == baseURL && $0.username == username
               }) else { return }
         do {
-            let capability = try await jellyfinService.probeLoginEndpoint(
-                serverBaseURL: url,
-                customHeaders: headers
-            )
-            _ = try await jellyfinService.authenticateLogin(
-                server: server,
-                password: password,
-                customHeaders: headers
-            )
+            let capability = try await jellyfinService.probeLoginEndpoint(serverBaseURL: url, customHeaders: headers)
+            _ = try await jellyfinService.authenticateLogin(server: server, password: password, customHeaders: headers)
             jellyfinStatus = .available(
                 serverName: capability.serverName,
                 version: capability.version,
@@ -380,8 +448,8 @@ final class OnboardingViewModel {
         return URL(string: fallback)?.host ?? fallback
     }
 
-    private func quickConnectErrorMessage(_ error: Error) -> String {
-        switch error {
+    private func quickConnectErrorMessage(_ failure: any Error) -> String {
+        switch failure {
         case JellyfinClientError.quickConnectDisabled:
             return String(localized: "Quick Connect is disabled on this server.", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
         case JellyfinClientError.quickConnectTimedOut:

@@ -7,33 +7,36 @@ import Foundation
 import SwiftSonic
 import OSLog
 
+/// Recommendations backed by ListenBrainz: personal fresh releases (cached per username and
+/// day window) and similar artists, matched against the local library by name.
 actor ListenBrainzRecommendationProvider: RecommendationProvider {
-    private let client: ListenBrainzClient
-    private let service: ListenBrainzService
-    private let libraryService: any LibraryServiceProtocol
-    private let cacheTTL: TimeInterval
+    private let api: ListenBrainzClient
+    private let settings: ListenBrainzService
+    private let library: any LibraryServiceProtocol
+    private let cacheLifetime: TimeInterval
 
-    private struct CacheKey: Hashable {
+    private struct ReleaseCacheKey: Hashable {
         let username: String
-        let daysWindow: Int
+        let window: Int
     }
 
-    private struct CacheEntry {
-        let data: [AlbumRecommendation]
-        let expiresAt: Date
+    private struct CachedReleases {
+        let albums: [AlbumRecommendation]
+        let validUntil: Date
     }
 
-    private var cache: [CacheKey: CacheEntry] = [:]
+    private var releaseCache: [ReleaseCacheKey: CachedReleases] = [:]
 
-    // force-unwrap safe: compile-time string constant
-    nonisolated private static let coverArtArchiveBase = URL(string: "https://coverartarchive.org")!
+    // The literal is a valid URL, so the force unwrap cannot fail.
+    nonisolated private static let coverArchiveRoot = URL(string: "https://coverartarchive.org")!
 
-    nonisolated private static let releaseDateFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.dateFormat = "yyyy-MM-dd"
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.timeZone = TimeZone(secondsFromGMT: 0)
-        return f
+    /// Parses ListenBrainz release dates ("yyyy-MM-dd") as UTC days, independent of the device locale.
+    nonisolated private static let releaseDayParser: DateFormatter = {
+        let parser = DateFormatter()
+        parser.locale = Locale(identifier: "en_US_POSIX")
+        parser.timeZone = TimeZone(secondsFromGMT: 0)
+        parser.dateFormat = "yyyy-MM-dd"
+        return parser
     }()
 
     init(
@@ -42,134 +45,143 @@ actor ListenBrainzRecommendationProvider: RecommendationProvider {
         libraryService: any LibraryServiceProtocol,
         cacheTTL: TimeInterval = 6 * 3600
     ) {
-        self.client = client
-        self.service = service
-        self.libraryService = libraryService
-        self.cacheTTL = cacheTTL
+        api = client
+        settings = service
+        library = libraryService
+        cacheLifetime = cacheTTL
     }
 
     // MARK: - RecommendationProvider
 
     func freshReleases(limit: Int, daysWindow: Int) async throws -> [AlbumRecommendation] {
-        let snapshot = await service.currentSnapshot()
-        guard snapshot.isEnabled, let username = snapshot.username else { return [] }
+        let state = await settings.currentSnapshot()
+        guard state.isEnabled, let username = state.username else { return [] }
 
-        let key = CacheKey(username: username, daysWindow: daysWindow)
-        if let entry = cache[key], Date() < entry.expiresAt {
-            return Array(entry.data.prefix(limit))
+        let key = ReleaseCacheKey(username: username, window: daysWindow)
+        if let cached = releaseCache[key], cached.validUntil > Date() {
+            return Array(cached.albums.prefix(limit))
         }
 
-        let dtos: [LBFreshReleaseDTO]
+        let releases: [LBFreshReleaseDTO]
         do {
-            dtos = try await client.freshReleases(forUser: username, daysWindow: daysWindow)
+            releases = try await api.freshReleases(forUser: username, daysWindow: daysWindow)
         } catch ListenBrainzError.userNotFound {
             Logger.listenBrainz.warning("freshReleases: LB user not found — returning empty (stale username?)")
             return []
         }
 
-        let mapped = dtos.map { map($0) }
-        let sorted = mapped.sorted { a, b in
-            switch (a.releaseDate, b.releaseDate) {
-            case let (lhs?, rhs?): return lhs > rhs
-            case (_?, nil):        return true
-            case (nil, _?):        return false
-            case (nil, nil):       return false
+        // Newest first; releases without a date go to the end.
+        let newestFirst = releases
+            .map { album(from: $0) }
+            .sorted { earlier, later in
+                guard let earlierDate = earlier.releaseDate else { return false }
+                guard let laterDate = later.releaseDate else { return true }
+                return earlierDate > laterDate
             }
-        }
-        cache[key] = CacheEntry(data: sorted, expiresAt: Date().addingTimeInterval(cacheTTL))
-        let ttl = Int(cacheTTL)
-        Logger.listenBrainz.debug("freshReleases: cached \(sorted.count, privacy: .public) releases for daysWindow=\(daysWindow, privacy: .public) (TTL \(ttl, privacy: .public)s)")
-        return Array(sorted.prefix(limit))
+
+        releaseCache[key] = CachedReleases(albums: newestFirst, validUntil: Date().addingTimeInterval(cacheLifetime))
+        let lifetimeSeconds = Int(cacheLifetime)
+        Logger.listenBrainz.debug("freshReleases: cached \(newestFirst.count, privacy: .public) releases for daysWindow=\(daysWindow, privacy: .public) (TTL \(lifetimeSeconds, privacy: .public)s)")
+        return Array(newestFirst.prefix(limit))
     }
 
     func similarArtists(toArtistID artistID: String, limit: Int) async throws -> [SimilarArtistRecommendation] {
-        // Resolve Subsonic artist ID → MBID via getArtistInfo2
-        let mbid: String
-        do {
-            guard let resolved = try await libraryService.getArtistMBID(forArtistID: artistID) else {
-                Logger.listenBrainz.debug("similarArtists: no MBID for artistID=\(artistID, privacy: .public)")
-                return []
-            }
-            mbid = resolved
-        } catch {
-            Logger.listenBrainz.warning("similarArtists: MBID lookup failed for artistID=\(artistID, privacy: .public)")
-            return []
-        }
+        guard let mbid = await musicBrainzID(forArtistID: artistID) else { return [] }
 
-        // Fetch from LB (up to 18, pre-sorted by score desc)
-        let dtos: [LBSimilarArtistDTO]
+        // ListenBrainz returns at most 18 artists, already ordered by score.
+        let candidates: [LBSimilarArtistDTO]
         do {
-            dtos = try await client.similarArtists(mbid: mbid)
+            candidates = try await api.similarArtists(mbid: mbid)
         } catch {
             Logger.listenBrainz.warning("similarArtists: LB fetch failed for mbid=\(mbid, privacy: .public)")
             return []
         }
 
-        // Enrich with inLibrary flag using name-based lookup against the local artist index
-        let limited = Array(dtos.prefix(limit))
-        var results: [SimilarArtistRecommendation] = []
-        results.reserveCapacity(limited.count)
-
-        for dto in limited {
-            if let libraryArtist = await libraryService.findArtist(byName: dto.name) {
-                results.append(SimilarArtistRecommendation(
-                    id: libraryArtist.id,
-                    name: dto.name,
-                    coverArt: libraryArtist.coverArt,
-                    inLibrary: true,
-                    mbid: dto.artistMbid
-                ))
-            } else {
-                results.append(SimilarArtistRecommendation(
-                    id: dto.artistMbid,
-                    name: dto.name,
-                    coverArt: nil,
-                    inLibrary: false,
-                    mbid: dto.artistMbid
-                ))
-            }
+        let kept = candidates.prefix(limit)
+        var recommendations: [SimilarArtistRecommendation] = []
+        recommendations.reserveCapacity(kept.count)
+        for candidate in kept {
+            let entry = await recommendation(for: candidate)
+            recommendations.append(entry)
         }
 
-        let inLibraryCount = results.filter { $0.inLibrary }.count
-        Logger.listenBrainz.debug("similarArtists: \(results.count, privacy: .public) results (\(inLibraryCount, privacy: .public) in library) for mbid=\(mbid, privacy: .public)")
-        return results
+        let ownedCount = recommendations.reduce(into: 0) { count, item in
+            if item.inLibrary { count += 1 }
+        }
+        Logger.listenBrainz.debug("similarArtists: \(recommendations.count, privacy: .public) results (\(ownedCount, privacy: .public) in library) for mbid=\(mbid, privacy: .public)")
+        return recommendations
     }
 
-    // MARK: - Mapping
+    // MARK: - Similar artist helpers
 
-    private func map(_ dto: LBFreshReleaseDTO) -> AlbumRecommendation {
-        let releaseDate: Date?
-        if let dateStr = dto.releaseDate {
-            releaseDate = Self.releaseDateFormatter.date(from: dateStr)
-            if releaseDate == nil {
-                Logger.listenBrainz.warning("freshReleases: unparseable release_date '\(dateStr, privacy: .public)'")
-            }
-        } else {
-            releaseDate = nil
+    /// Looks up the MusicBrainz ID of a Subsonic artist (via getArtistInfo2). Any failure,
+    /// including a missing ID, yields `nil`.
+    private func musicBrainzID(forArtistID artistID: String) async -> String? {
+        let found: String?
+        do {
+            found = try await library.getArtistMBID(forArtistID: artistID)
+        } catch {
+            Logger.listenBrainz.warning("similarArtists: MBID lookup failed for artistID=\(artistID, privacy: .public)")
+            return nil
         }
-
-        let coverArtURL: URL?
-        if let caaId = dto.caaId, let caaReleaseMbid = dto.caaReleaseMbid {
-            coverArtURL = Self.coverArtArchiveBase
-                .appendingPathComponent("release")
-                .appendingPathComponent(caaReleaseMbid)
-                .appendingPathComponent("\(caaId)-250.jpg")
-        } else if let rgMbid = dto.releaseGroupMbid {
-            coverArtURL = Self.coverArtArchiveBase
-                .appendingPathComponent("release-group")
-                .appendingPathComponent(rgMbid)
-                .appendingPathComponent("front-250")
-        } else {
-            coverArtURL = nil
+        if found == nil {
+            Logger.listenBrainz.debug("similarArtists: no MBID for artistID=\(artistID, privacy: .public)")
         }
+        return found
+    }
 
-        return AlbumRecommendation(
-            id: dto.releaseGroupMbid,
-            title: dto.releaseName,
-            artistName: dto.artistCreditName,
-            releaseDate: releaseDate,
-            coverArtURL: coverArtURL,
+    /// Builds the recommendation for one ListenBrainz artist. When the library has an artist
+    /// with the same name, its Subsonic ID and cover art are used; otherwise the MBID stands in
+    /// as the ID and there is no cover.
+    private func recommendation(for candidate: LBSimilarArtistDTO) async -> SimilarArtistRecommendation {
+        let owned = await library.findArtist(byName: candidate.name)
+        return SimilarArtistRecommendation(
+            id: owned?.id ?? candidate.artistMbid,
+            name: candidate.name,
+            coverArt: owned?.coverArt,
+            inLibrary: owned != nil,
+            mbid: candidate.artistMbid
+        )
+    }
+
+    // MARK: - Fresh release mapping
+
+    private func album(from release: LBFreshReleaseDTO) -> AlbumRecommendation {
+        AlbumRecommendation(
+            id: release.releaseGroupMbid,
+            title: release.releaseName,
+            artistName: release.artistCreditName,
+            releaseDate: day(from: release.releaseDate),
+            coverArtURL: coverURL(for: release),
             inLibrary: false
         )
+    }
+
+    /// Parses a release date, logging (but tolerating) values that do not match "yyyy-MM-dd".
+    private func day(from text: String?) -> Date? {
+        guard let text else { return nil }
+        let parsed = Self.releaseDayParser.date(from: text)
+        if parsed == nil {
+            Logger.listenBrainz.warning("freshReleases: unparseable release_date '\(text, privacy: .public)'")
+        }
+        return parsed
+    }
+
+    /// Prefers the exact Cover Art Archive image of the release; falls back to the release
+    /// group's front cover, and to no cover when neither is known.
+    private func coverURL(for release: LBFreshReleaseDTO) -> URL? {
+        if let imageID = release.caaId, let hostRelease = release.caaReleaseMbid {
+            return archiveURL(["release", hostRelease, "\(imageID)-250.jpg"])
+        }
+        if let group = release.releaseGroupMbid {
+            return archiveURL(["release-group", group, "front-250"])
+        }
+        return nil
+    }
+
+    private func archiveURL(_ segments: [String]) -> URL {
+        segments.reduce(Self.coverArchiveRoot) { url, segment in
+            url.appendingPathComponent(segment)
+        }
     }
 }

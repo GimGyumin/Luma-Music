@@ -7,66 +7,63 @@ import SwiftUI
 import SwiftSonic
 import SwiftData
 import AppIntents
+import ImageIO
 import OSLog
-#if os(iOS)
 import UniformTypeIdentifiers
-#endif
 
 struct PlaylistDetailView: View {
     let playlistId: String
     let initialName: String
     let coverArtId: String?
     let generatedSource: GeneratedPlaylistSource?
-    private let initialDominantColor: Color
+    private let openingTint: Color
     let initialCoverImage: PlatformImage?
-    private let zoomSourceId: String?
-    private let zoomNamespace: Namespace.ID?
+    private let zoomSourceKey: String?
+    private let zoomScope: Namespace.ID?
 
     init(playlist: Playlist, coverArtId: String? = nil, initialDominantColor: Color = .clear, initialCoverImage: PlatformImage? = nil, zoomSourceId: String? = nil, zoomNamespace: Namespace.ID? = nil) {
-        playlistId = playlist.id
-        initialName = playlist.name
-        self.coverArtId = coverArtId
-        self.generatedSource = GeneratedPlaylistSource.fromLocalPlaylistID(playlist.id)
-        self.initialDominantColor = initialDominantColor
-        self.initialCoverImage = initialCoverImage
-        self.zoomSourceId = zoomSourceId
-        self.zoomNamespace = zoomNamespace
-        let pid = playlist.id
-        _downloadedPlaylistMatches = Query(filter: #Predicate<DownloadedPlaylist> { $0.playlistId == pid })
-        _dominantColor = State(initialValue: initialDominantColor)
-    }
-
-    init(playlist: DownloadedPlaylist, coverArtId: String? = nil, initialDominantColor: Color = .clear, initialCoverImage: PlatformImage? = nil, zoomSourceId: String? = nil, zoomNamespace: Namespace.ID? = nil) {
-        playlistId = playlist.playlistId
-        initialName = playlist.name
-        self.coverArtId = coverArtId
-        self.generatedSource = GeneratedPlaylistSource.fromLocalPlaylistID(playlist.playlistId)
-        self.initialDominantColor = initialDominantColor
-        self.initialCoverImage = initialCoverImage
-        self.zoomSourceId = zoomSourceId
-        self.zoomNamespace = zoomNamespace
-        let pid = playlist.playlistId
-        _downloadedPlaylistMatches = Query(filter: #Predicate<DownloadedPlaylist> { $0.playlistId == pid })
-        _dominantColor = State(initialValue: initialDominantColor)
+        // A server playlist row: the generated source, if any, comes from its id.
+        self.init(
+            playlistId: playlist.id,
+            name: playlist.name,
+            coverArtId: coverArtId,
+            initialDominantColor: initialDominantColor,
+            initialCoverImage: initialCoverImage,
+            zoomSourceId: zoomSourceId,
+            zoomNamespace: zoomNamespace,
+            generatedSource: nil
+        )
     }
 
     init(playlistId: String, name: String, coverArtId: String? = nil, initialDominantColor: Color = .clear, initialCoverImage: PlatformImage? = nil, zoomSourceId: String? = nil, zoomNamespace: Namespace.ID? = nil, generatedSource: GeneratedPlaylistSource? = nil) {
         self.playlistId = playlistId
-        self.initialName = name
+        initialName = name
         self.coverArtId = coverArtId
-        self.generatedSource = generatedSource ?? GeneratedPlaylistSource.fromLocalPlaylistID(playlistId)
-        self.initialDominantColor = initialDominantColor
+        if let generatedSource {
+            self.generatedSource = generatedSource
+        } else {
+            self.generatedSource = GeneratedPlaylistSource.fromLocalPlaylistID(playlistId)
+        }
+        openingTint = initialDominantColor
         self.initialCoverImage = initialCoverImage
-        self.zoomSourceId = zoomSourceId
-        self.zoomNamespace = zoomNamespace
-        let pid = playlistId
-        _downloadedPlaylistMatches = Query(filter: #Predicate<DownloadedPlaylist> { $0.playlistId == pid })
+        zoomSourceKey = zoomSourceId
+        zoomScope = zoomNamespace
+        _downloadRecords = Self.downloadRecordQuery(playlistID: playlistId)
         _dominantColor = State(initialValue: initialDominantColor)
     }
 
     init(generatedSource: GeneratedPlaylistSource) {
         self.init(playlistId: generatedSource.id, name: generatedSource.title,
-                  initialDominantColor: Color(hex: "#24283E"), generatedSource: generatedSource)
+                  initialDominantColor: Self.generatedPageTint, generatedSource: generatedSource)
+    }
+
+    /// Page tint used for generated collections, whose covers are drawn locally.
+    private static var generatedPageTint: Color { Color(hex: "#24283E") }
+
+    /// Download records for one playlist id, across servers; the active server is
+    /// picked at read time because it isn't known yet at init.
+    private static func downloadRecordQuery(playlistID: String) -> Query<DownloadedPlaylist, [DownloadedPlaylist]> {
+        Query(filter: #Predicate<DownloadedPlaylist> { record in record.playlistId == playlistID })
     }
 
     @Environment(\.appContainer) var container
@@ -74,22 +71,24 @@ struct PlaylistDetailView: View {
     /// Lets Siri AI resolve “this playlist” while the playlist page is on screen.
     private var onscreenEntityIdentifier: EntityIdentifier? {
         guard #available(iOS 27.0, macOS 27.0, *) else { return nil }
-        return OnscreenEntityAnnotation.playlistIdentifier(
-            id: playlistId,
-            title: initialName,
-            trackCount: 0,
-            serverId: container?.serverState.activeServer?.id
-        )
+        let activeServerID = container?.serverState.activeServer?.id
+        return OnscreenEntityAnnotation.playlistIdentifier(id: playlistId, title: initialName, trackCount: 0, serverId: activeServerID)
     }
     @Environment(\.dismiss) var dismiss
     @Environment(DominantColorExtractor.self) var colorExtractor
     @Environment(\.colorScheme) var colorScheme
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     private var usesDesktopDetail: Bool {
         LumaWideLayout.usesDesktopDetail(horizontalSizeClass: horizontalSizeClass)
+    }
+
+    /// iPhone Duo inner display: cover and actions on one side of the fold, the
+    /// song list on the other (see `LumaExpandedDetailSplit`).
+    private var usesExpandedPhonePlaylist: Bool {
+        LumaDashboardLayout.isExpandedPhoneCanvas(horizontal: horizontalSizeClass, vertical: verticalSizeClass)
     }
     @State var viewModel: PlaylistDetailViewModel?
     @State private var viewModelAccountID: UUID?
@@ -106,12 +105,18 @@ struct PlaylistDetailView: View {
     @State var showDeleteAlert = false
     @State var showAddMusic = false
     @State var songToAddToPlaylist: DisplayableSong?
+    /// More → Add to Playlist: every song in this playlist.
+    @State var showAddPlaylistToPlaylist = false
+    /// Pull-down search (see PlaylistDetailView+Search).
+    @State var search = PlaylistSearchModel()
+    /// Song order shown on this page (see PlaylistSongSort).
+    @State var songSort = PlaylistSongSort()
+    @State var sortCache = PlaylistSortCache()
 
     @State var coverRefreshID = UUID()
 
-    // MARK: In-place edit mode (iOS only — macOS keeps EditPlaylistSheet). The detail view becomes the editor:
-    // hero → editable cover carousel, title/description → fields, track list (Gate 2) → reorder + multi-select.
-    // Reuses the validated PlaylistCoverCarousel + the mutation committer — only the CONTAINER changes.
+    // MARK: Edit sheet. Like Music, editing opens a sheet (cover carousel, title, description,
+    // visibility, reorder + multi-select) over the playlist; nothing is written until ✓.
     @State var isEditing = false
     @State var editName: String = ""
     @State var editComment: String = ""
@@ -120,39 +125,51 @@ struct PlaylistDetailView: View {
     /// the commit does ONE atomic full-list replace (Gate 3) if it differs from the loaded songs.
     @State var editSongs: [DisplayableSong] = []
     @State var selectedSongIds: Set<String> = []
-    @State var selectedGradient: PlaylistGradientShape?
+    @State var selectedGradient: PlaylistGradientSpec?
+    /// Generated covers offered in the editor; recoloured from the playlist's artwork.
+    @State var editGradientOptions: [PlaylistGradientSpec] = PlaylistCoverSuggestions.fallback
+    /// The user-picked generated cover in effect when editing began, if any.
+    @State var editStoredSpec: PlaylistGradientSpec?
+    /// The existing photo/server cover is the selected card.
+    @State var currentCoverSelected = false
+    @State var showEditorAddMusic = false
     @State var photoIsCover = false
     @State var coverDirty = false
     @State var showDeletePlaylistConfirm = false
     @State var showRemoveSongsConfirm = false
     @State var showPinLimitAlert = false
     @State var isSaving = false
-    #if os(iOS)
     @State var pendingImage: UIImage?
     @State var showImageOptions = false
-    @State private var showImagePicker = false
-    @State private var showCamera = false
-    @State private var showFilePicker = false
     @State var imageToCrop: CroppableImage?
-    #endif
+    @State var showImagePicker = false
+    @State var showCamera = false
+    @State var showFilePicker = false
 
     // Immersive hero geometry (captured from the view; tunable). `heroHeight` = the cover region height; the
     // cover lives in the first SCROLLING row and bleeds under the nav bar via ignoresSafeArea.
     @State var heroHeight: CGFloat = 680
 
-    // View-level offline backstop: sources the song list straight from SwiftData when the
-    // view model produced nothing (empty-success or error). Mirrors AlbumDetailView's
-    // downloaded fallback so a downloaded playlist stays readable independent of the
-    // network, the VM, and connectivity detection. Keyed on playlistId here; serverId is
-    // applied at read time since it isn't known at init.
-    @Query private var downloadedPlaylistMatches: [DownloadedPlaylist]
-    @Query private var allDownloadedTracks: [DownloadedTrack]
-
+    // Offline backstop owned by the view: when the view model has nothing to show
+    // (an empty success or an error), the rows come straight from SwiftData, like
+    // AlbumDetailView's downloaded fallback. A downloaded playlist then stays
+    // readable whatever the network, the view model or connectivity detection say.
+    // Filtered by playlist id here; the server is matched when the rows are read.
+    @Query private var downloadRecords: [DownloadedPlaylist]
+    /// Offline backstop rows, fetched for this playlist's downloaded song IDs only when
+    /// the view model has nothing to show. An unscoped `@Query` loaded every server's
+    /// downloads and re-rendered the page on each download save.
+    @State private var downloadedFallback: [DisplayableSong] = []
 
     /// The cover id actually displayed: the server cover, else the playlist id — under which a generated
     /// gradient cover is cached (`{playlistId}@{tier}`). Drives BOTH the cover and the theme derivation, so a
     /// gradient playlist (which has no server `coverArt`) is themed from its gradient, not left unthemed.
     var effectiveCoverArtId: String { viewModel?.coverArtId ?? coverArtId ?? playlistId }
+
+    /// Re-runs the theme derivation when the cover id changes *or* the same id gets new
+    /// pixels (a replaced photo cover). Without the refresh component the old dominant
+    /// colour stayed on screen even after the extractor cache was dropped.
+    var themeTaskKey: String { effectiveCoverArtId + "#" + coverRefreshID.uuidString }
 
     /// Cover extract → refined Apple Music atmosphere (gradient page + adaptive chrome).
     var atmosphere: AlbumAtmosphere {
@@ -168,26 +185,21 @@ struct PlaylistDetailView: View {
     var headerTextColor: Color { atmosphere.contentColor }
     var headerSecondaryColor: Color { atmosphere.secondaryContentColor }
 
-    /// Solid row fill (list occludes the gradient). Uses refined page tone.
+    /// Opaque row fill, so the list hides the gradient behind it; follows the page tone.
     var bodyColor: Color {
-        if atmosphere.isThemed { return atmosphere.pageColor }
-        #if canImport(UIKit)
-        return Color(UIColor.systemBackground)
-        #else
-        return Color(NSColor.windowBackgroundColor)
-        #endif
+        atmosphere.isThemed ? atmosphere.pageColor : Color(uiColor: .systemBackground)
     }
 
     /// Header metadata line, Apple-Music style: "N songs · Updated <relative date>".
     func metadataLine(count: Int, updated: Date?) -> String {
-        var parts = [LumaCountLabel.songs(count)]
-        if let updated {
-            parts.append("Updated \(updated.formatted(.relative(presentation: .named)))")
-        }
-        return parts.joined(separator: " · ")
+        let songCount = LumaCountLabel.songs(count)
+        guard let updated else { return songCount }
+        let relativeDate = updated.formatted(.relative(presentation: .named))
+        return "\(songCount) · Updated \(relativeDate)"
     }
     private var heroIconColor: Color {
-        LumaColors.accentForeground(on: dominantColor == .clear ? bodyColor : dominantColor)
+        let backdrop = dominantColor == .clear ? bodyColor : dominantColor
+        return LumaColors.accentForeground(on: backdrop)
     }
     /// Unified (background, glyph/label) for every hero over-cover button — B/W fill with cover-tinted label.
     var heroButtonVariant: (background: Color, foreground: Color) {
@@ -195,53 +207,98 @@ struct PlaylistDetailView: View {
         LumaColors.heroButtonVariant(on: dominantColor, labelTint: nil)
     }
     var isLoadingSkeleton: Bool {
-        viewModel == nil || (viewModel?.isLoading == true && viewModel?.songs.isEmpty == true)
+        guard let viewModel else { return true }
+        return viewModel.isLoading && viewModel.songs.isEmpty
     }
 
-    /// Downloaded tracks reconstructed from SwiftData in playlist order, independent of the
-    /// view model. Used as the offline backstop when `viewModel.songs` is empty.
-    private var downloadedFallbackSongs: [DisplayableSong] {
-        guard let serverId = container?.serverState.activeServer?.id,
-              let record = downloadedPlaylistMatches.first(where: { $0.serverId == serverId })
-        else { return [] }
-        let bySongId = Dictionary(
-            allDownloadedTracks.filter { $0.serverId == serverId }.map { ($0.songId, $0) },
-            uniquingKeysWith: { first, _ in first }
+    // MARK: - Downloaded fallback
+
+    private struct DownloadFallbackKey: Equatable {
+        let serverID: UUID?
+        let orderedSongIDs: [String]
+        let isNeeded: Bool
+    }
+
+    private var fallbackKey: DownloadFallbackKey {
+        let activeServerID = container?.serverState.activeServer?.id
+        let record = downloadRecords.first(where: { $0.serverId == activeServerID })
+        return DownloadFallbackKey(
+            serverID: activeServerID,
+            orderedSongIDs: record?.songIds ?? [],
+            isNeeded: viewModel?.songs.isEmpty ?? true
         )
-        return record.songIds.compactMap { bySongId[$0] }.map { DisplayableSong(from: $0) }
+    }
+
+    private func loadDownloadedFallback(_ key: DownloadFallbackKey) {
+        downloadedFallback = downloadedRows(for: key)
+    }
+
+    /// The downloaded tracks of the record, in playlist order, read straight from
+    /// SwiftData without involving the view model.
+    private func downloadedRows(for key: DownloadFallbackKey) -> [DisplayableSong] {
+        guard key.isNeeded, let serverID = key.serverID, !key.orderedSongIDs.isEmpty,
+              let context = container?.modelContainer.mainContext else { return [] }
+        let wantedIDs = key.orderedSongIDs
+        let descriptor = FetchDescriptor<DownloadedTrack>(
+            predicate: #Predicate<DownloadedTrack> { track in
+                track.serverId == serverID && wantedIDs.contains(track.songId)
+            }
+        )
+        let tracks = (try? context.fetch(descriptor)) ?? []
+        var trackBySongID: [String: DownloadedTrack] = [:]
+        for track in tracks where trackBySongID[track.songId] == nil {
+            trackBySongID[track.songId] = track
+        }
+        return wantedIDs.compactMap { songID in
+            trackBySongID[songID].map { DisplayableSong(from: $0) }
+        }
     }
 
     /// Prefer the view model's list; fall back to the downloaded copy when it is empty.
     func resolvedSongs(_ vm: PlaylistDetailViewModel?) -> [DisplayableSong] {
-        if let songs = vm?.songs, !songs.isEmpty { return songs }
-        return downloadedFallbackSongs
+        let loaded = vm?.songs ?? []
+        return loaded.isEmpty ? downloadedFallback : loaded
     }
 
+    /// The songs in the order shown on the page; playback follows this order.
+    /// Editing keeps using `resolvedSongs`, the playlist's own order.
+    func orderedSongs(_ vm: PlaylistDetailViewModel?) -> [DisplayableSong] {
+        sortCache.songs(resolvedSongs(vm), sortedBy: songSort)
+    }
+
+    /// Any copy of this playlist on the device, as rows or as a download record.
+    private var hasAnyDownloads: Bool {
+        if !downloadRecords.isEmpty { return true }
+        return viewModel?.songs.contains(where: { $0.isDownloaded }) ?? false
+    }
+
+    // MARK: - Presentation
+
     private var playlistPresentation: some View {
+        decoratedChrome(attachingDialogs(to: lifecycleAwareContent))
+    }
+
+    /// The page body with its scrolling behaviour, refresh and transition lifecycle.
+    private var lifecycleAwareContent: some View {
         Group {
-            if usesDesktopDetail {
+            if usesExpandedPhonePlaylist {
+                expandedPhonePlaylistBody
+            } else if usesDesktopDetail {
                 desktopPlaylistBody
             } else {
                 compactPlaylistBody
             }
         }
         .lumaContentReveal(isReady: !isLoadingSkeleton)
-        #if os(iOS)
-        // Edit mode ONLY while editing — nil otherwise. Forcing an editMode binding (even .inactive) in view
-        // mode broke the List's scrolling; nil restores the default (normal scroll) for the read-only view.
-        .environment(\.editMode, isEditing ? Binding.constant(EditMode.active) : nil)
-        #endif
+        .onAppear { songSort = PlaylistSongSort.load(playlistID: playlistId) }
         .lumaSoftTopScrollEdge()
         .lumaStatusBarScrim(isLightPage: atmosphere.isLight)
         .miniPlayerBottomMargin()
         .refreshable { await viewModel?.load(forceRefresh: true) }
-        .onChange(of: scenePhase) { _, phase in
-            guard generatedSource != nil, phase == .active, !presentationSuspended else { return }
-            foregroundRefresh?.cancel()
-            foregroundRefresh = Task { await viewModel?.load(forceRefresh: true) }
+        .onChange(of: AppForeground.shared.isVisible) { _, visible in
+            refreshGeneratedOnForeground(visible: visible)
         }
         .onDisappear { foregroundRefresh?.cancel() }
-        #if os(iOS)
         .background {
             AlbumPresentationLifecycle(
                 pageID: playlistId,
@@ -252,198 +309,206 @@ struct PlaylistDetailView: View {
             .allowsHitTesting(false)
             .accessibilityHidden(true)
         }
-        #endif
-        .lumaDestructiveAlert(
-            "Remove downloaded playlist?",
-            isPresented: $showDeleteAlert,
-            message: "The audio files will be deleted from this device."
-        ) {
-            Task { await viewModel?.deleteDownload() }
-        }
-        .sheet(item: $songToAddToPlaylist) { song in
-            AddToPlaylistSheet(song: song)
-        }
-        #if os(iOS)
-        // In-place edit cover photo flow (mirrors the create/edit sheets: pick → Apple-Photos crop).
-        .confirmationDialog("Cover Art", isPresented: $showImageOptions, titleVisibility: .visible) {
-            Button("Choose from Library") {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { showImagePicker = true }
+    }
+
+    /// Generated collections rebuild when the app returns to the foreground.
+    private func refreshGeneratedOnForeground(visible: Bool) {
+        guard visible, generatedSource != nil, !presentationSuspended else { return }
+        foregroundRefresh?.cancel()
+        foregroundRefresh = Task { await viewModel?.load(forceRefresh: true) }
+    }
+
+    /// Alerts, confirmations and sheets presented from the page itself.
+    private func attachingDialogs(to content: some View) -> some View {
+        content
+            .lumaDestructiveAlert(
+                "Remove downloaded playlist?",
+                isPresented: $showDeleteAlert,
+                message: "The audio files will be deleted from this device."
+            ) {
+                Task { await viewModel?.deleteDownload() }
             }
-            if UIImagePickerController.isSourceTypeAvailable(.camera) {
-                Button("Take a Photo") {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { showCamera = true }
-                }
+            .sheet(item: $songToAddToPlaylist) { picked in
+                AddToPlaylistSheet(song: picked)
+                    .environment(\.colorScheme, colorScheme)
             }
-            Button("Browse Files") {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { showFilePicker = true }
+            .sheet(isPresented: $showAddPlaylistToPlaylist) {
+                AddToPlaylistSheet(songs: resolvedSongs(viewModel))
+                    .environment(\.colorScheme, colorScheme)
             }
-            Button("Cancel", role: .cancel) {}
-        }
-        .fullScreenCover(isPresented: $showImagePicker) {
-            ImagePickerController(sourceType: .photoLibrary, allowsEditing: false, onPick: { presentCrop($0) }, onCancel: {})
-                .ignoresSafeArea()
-        }
-        .fullScreenCover(isPresented: $showCamera) {
-            ImagePickerController(sourceType: .camera, allowsEditing: false, onPick: { presentCrop($0) }, onCancel: {})
-                .ignoresSafeArea()
-        }
-        .fullScreenCover(item: $imageToCrop) { croppable in
-            SquareCropView(image: croppable.image, onCrop: { pendingImage = $0; imageToCrop = nil }, onCancel: { imageToCrop = nil })
-        }
-        .fileImporter(isPresented: $showFilePicker, allowedContentTypes: [.jpeg, .png, .heic, .webP], allowsMultipleSelection: false) { result in
-            guard case .success(let urls) = result, let url = urls.first else { return }
-            let accessed = url.startAccessingSecurityScopedResource()
-            defer { if accessed { url.stopAccessingSecurityScopedResource() } }
-            if let data = try? Data(contentsOf: url), let img = UIImage(data: data) { presentCrop(img) }
-        }
-        #endif
-        .deletePlaylistConfirmation(
-            playlistName: viewModel?.name ?? initialName,
-            isPresented: $showDeletePlaylistConfirm,
-            hasDownloads: (viewModel?.songs.contains { $0.isDownloaded } ?? false) || !downloadedPlaylistMatches.isEmpty
-        ) { purgeDownloads in
-            Task { await deletePlaylistInPlace(purgeDownloads: purgeDownloads) }
-        }
-        .alert(String(localized: "Pin Limit Reached", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale), isPresented: $showPinLimitAlert) {
-            Button(String(localized: "OK", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale), role: .cancel) {}
-        } message: {
-            Text(PinError.limitReached.errorDescription ?? "")
-        }
-        .lumaDestructiveAlert(
-            LumaCountLabel.removeSongsConfirm(selectedSongIds.count),
-            isPresented: $showRemoveSongsConfirm,
-            message: String(localized: "They'll be removed from the playlist when you save.", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
-        ) {
-            removeSelectedTracks()
-        }
-        .sheet(isPresented: $showAddMusic) {
-            if let vm = viewModel, let c = container, let serverId = c.serverState.activeServer?.id {
-                AddMusicSheet(
+            .sheet(isPresented: $isEditing) {
+                playlistEditorSheet
+            }
+            .deletePlaylistConfirmation(
+                playlistName: viewModel?.name ?? initialName,
+                isPresented: $showDeletePlaylistConfirm,
+                hasDownloads: hasAnyDownloads
+            ) { alsoRemoveDownloads in
+                Task { await deletePlaylistInPlace(purgeDownloads: alsoRemoveDownloads) }
+            }
+            .homePinLimitAlert(isPresented: $showPinLimitAlert)
+            .sheet(isPresented: $showAddMusic) {
+                addMusicSheet
+            }
+    }
+
+    @ViewBuilder
+    private var addMusicSheet: some View {
+        if let vm = viewModel, let app = container, let activeServerID = app.serverState.activeServer?.id {
+            AddMusicSheet(
+                playlistName: vm.name,
+                existingTrackIds: resolvedSongs(vm).map(\.id)
+            ) { added in
+                await AddMusicCommitter.commit(
+                    addedSongs: added,
+                    playlistId: playlistId,
+                    serverId: activeServerID,
+                    existingTrackIds: resolvedSongs(vm).map(\.id),
+                    currentComment: vm.playlistDetail?.comment ?? "",
                     playlistName: vm.name,
-                    existingTrackIds: resolvedSongs(vm).map(\.id)
-                ) { added in
-                    await AddMusicCommitter.commit(
-                        addedSongs: added,
-                        playlistId: playlistId,
-                        serverId: serverId,
-                        existingTrackIds: resolvedSongs(vm).map(\.id),
-                        currentComment: vm.playlistDetail?.comment ?? "",
-                        container: c,
-                        colorExtractor: colorExtractor
-                    )
-                    await vm.load()
-                    coverRefreshID = UUID()
+                    container: app,
+                    colorExtractor: colorExtractor
+                )
+                await vm.load()
+                coverRefreshID = UUID()
+            }
+            .environment(colorExtractor)
+            .environment(app.artworkImageCache)
+            .environment(\.appContainer, app)
+            // The page forces its cover's colour scheme; a sheet keeps the system's own.
+            .environment(\.colorScheme, colorScheme)
+        }
+    }
+
+    /// Phone layouts size the hero from the page width; the desktop detail doesn't.
+    private func fitHeroHeight(toWidth width: CGFloat) {
+        guard !usesDesktopDetail else { return }
+        heroHeight = max(520, width * 1.45)
+    }
+
+    /// Atmosphere background, hero sizing, colour scheme and navigation chrome.
+    private func decoratedChrome(_ content: some View) -> some View {
+        content
+            .background {
+                CoverAtmosphereBackground(
+                    top: atmosphere.gradientTop,
+                    mid: atmosphere.gradientMid,
+                    bottom: atmosphere.gradientBottom,
+                    isThemed: atmosphere.isThemed,
+                    isLight: atmosphere.isLight
+                )
+            }
+            .background {
+                GeometryReader { geometry in
+                    Color.clear
+                        .onAppear { fitHeroHeight(toWidth: geometry.size.width) }
+                        .onChange(of: geometry.size.width) { _, newWidth in
+                            fitHeroHeight(toWidth: newWidth)
+                        }
                 }
-                .environment(colorExtractor)
-                .environment(c.artworkImageCache)
-                .environment(\.appContainer, c)
             }
-        }
-        .background {
-            CoverAtmosphereBackground(
-                top: atmosphere.gradientTop,
-                mid: atmosphere.gradientMid,
-                bottom: atmosphere.gradientBottom,
-                isThemed: atmosphere.isThemed,
-                isLight: atmosphere.isLight
-            )
-        }
-        .background {
-            GeometryReader { proxy in
-                Color.clear
-                    .onAppear {
-                        if !usesDesktopDetail { heroHeight = max(520, proxy.size.width * 1.45) }
-                    }
-                    .onChange(of: proxy.size.width) { _, w in
-                        if !usesDesktopDetail { heroHeight = max(520, w * 1.45) }
-                    }
-            }
-        }
-        .lumaContentWidth()
-        .environment(\.lumaPlayingAccent, heroIconColor)
-        .environment(\.colorScheme, atmosphere.preferredColorScheme ?? colorScheme)
-        .chromeAppearance(atmosphere.preferredColorScheme)
-        .navigationTitle("")
-        .navigationBarTitleDisplayModeInline()
-        .toolbarRole(.editor)
-        #if os(iOS)
-        .navigationBarBackButtonHidden(isEditing)
-        #else
-        .navigationBarBackButtonHidden(true)
-        #endif
-        .toolbar { toolbarContent }
-        // Transparent nav bar so the cover floats under it; adapt status-bar style to cover
-        // lightness (black icons on a light cover — toolbarColorScheme alone is ignored when hidden).
-        #if os(iOS)
-        .lumaImmersiveStatusBar(colorScheme: atmosphere.preferredColorScheme)
-        #endif
+            .lumaContentWidth()
+            .environment(\.lumaPlayingAccent, heroIconColor)
+            .environment(\.colorScheme, atmosphere.preferredColorScheme ?? colorScheme)
+            .chromeAppearance(atmosphere.preferredColorScheme)
+            .navigationTitle("")
+            .navigationBarTitleDisplayModeInline()
+            .toolbarRole(.editor)
+            .toolbar { toolbarContent }
+            // Transparent nav bar so the cover floats under it; adapt status-bar style to cover
+            // lightness (black icons on a light cover — toolbarColorScheme alone is ignored when hidden).
+            .lumaImmersiveStatusBar(colorScheme: atmosphere.preferredColorScheme)
+    }
+
+    /// Changes with the active account and with connectivity, so the list reloads
+    /// from the right source when NWPathMonitor flips isOnline.
+    private var connectivityTaskID: String {
+        let accountKey = container?.serverState.activeServer?.id.uuidString ?? ""
+        let reachable = container?.serverState.canUseServer == true
+        return "\(accountKey):\(reachable)"
     }
 
     var body: some View {
         playlistPresentation
         .appEntityIdentifier(onscreenEntityIdentifier)
-        // Keyed on connectivity so the list re-loads from the right source when
-        // NWPathMonitor flips isOnline — same pattern as PlaylistDetailMacOS.
-        .task(id: "\(container?.serverState.activeServer?.id.uuidString ?? ""):\(container?.serverState.isOnline == true)") {
-            guard let c = container, !presentationSuspended else { return }
-            if viewModel == nil || viewModelAccountID != c.serverState.activeServer?.id {
-                viewModel = PlaylistDetailViewModel(
-                    playlistId: playlistId,
-                    libraryService: c.libraryService,
-                    downloadService: c.downloadService,
-                    playlistService: c.playlistService,
-                    toastService: c.toastService,
-                    serverState: c.serverState,
-                    generatedSource: generatedSource,
-                    generatedLoader: { @MainActor @Sendable force in
-                        await generatedSource?.snapshot(in: c, forceRefresh: force)
-                    }
-                )
-                viewModelAccountID = c.serverState.activeServer?.id
-            }
-            // A departure can land while the first view-model creation is still
-            // awaiting its dependencies. Hand the gate to the newly created model
-            // instead of starting a load for a page that is already leaving.
-            guard !presentationSuspended else {
-                viewModel?.suspendPendingLoad()
-                return
-            }
-            await viewModel?.load()
+        // Same pattern as PlaylistDetailMacOS: reload whenever account or connectivity changes.
+        .task(id: connectivityTaskID) { await prepareModelAndLoad() }
+        .onChange(of: fallbackKey, initial: true) { _, key in loadDownloadedFallback(key) }
+        .onReceive(NotificationCenter.default.publisher(for: .lumaDownloadCompleted)) { _ in
+            loadDownloadedFallback(fallbackKey)
         }
-        .task(id: effectiveCoverArtId) {
-            guard generatedSource == nil, !presentationSuspended else { return }
-            // Photo / server cover -> extract the dominant. Gradient playlists are themed from the spec base
-            // color (cover-refresh task), not the JPEG, so gradient + body stay coherent.
-            guard gradientSpec == nil else { return }
-            let artId = effectiveCoverArtId
-            let cached = colorExtractor.dominantColor(for: artId, image: nil)
-            if cached != .clear {
-                dominantColor = cached
-                return
-            }
-            await loadDominantColor(coverArtId: artId)
+        .task(id: themeTaskKey) { await sampleCoverTheme() }
+        .task(id: coverRefreshID) { resolveCoverGradient() }
+        .lumaZoomTransition(sourceID: zoomSourceKey, in: zoomScope)
+    }
+
+    /// Creates the view model for the active account (again after an account switch)
+    /// and loads it, unless the page is already leaving.
+    private func prepareModelAndLoad() async {
+        guard let app = container, !presentationSuspended else { return }
+        let accountID = app.serverState.activeServer?.id
+        if viewModel == nil || viewModelAccountID != accountID {
+            viewModel = PlaylistDetailViewModel(
+                playlistId: playlistId,
+                libraryService: app.libraryService,
+                downloadService: app.downloadService,
+                playlistService: app.playlistService,
+                toastService: app.toastService,
+                serverState: app.serverState,
+                generatedSource: generatedSource,
+                generatedLoader: { @MainActor @Sendable force in
+                    await generatedSource?.snapshot(in: app, forceRefresh: force)
+                }
+            )
+            viewModelAccountID = app.serverState.activeServer?.id
         }
-        .task(id: coverRefreshID) {
-            guard !presentationSuspended else { return }
-            if let generatedSource {
-                let kind = generatedSource.mixKind ?? .essentials
-                dominantColor = Color(hex: "#24283E")
-                gradientSpec = PlaylistGradientSpec(shape: .mesh, baseColor: Color(hex: kind.gradientHexes.top))
-                return
-            }
-            // A user-picked gradient -> render the hero CRISP from the spec (the JPEG stays the
-            // cards/cross-device truth), AND theme the body straight from the (vibrance-boosted) spec base
-            // color so gradient + background + body stay coherent, no JPEG re-extraction. Re-resolves after an
-            // edit (coverRefreshID bumps). Nil -> JPEG/photo path keeps the extractor.
-            guard let container, let serverId = container.serverState.activeServer?.id else { gradientSpec = nil; return }
-            let choice = PlaylistCoverStore(modelContainer: container.modelContainer).choice(playlistId: playlistId, serverId: serverId)
-            let spec = choice?.isUserPicked == true ? choice?.spec : nil
-            gradientSpec = spec
-            if let spec {
-                withAnimation(LumaAnimation.theme) { dominantColor = spec.baseColor }
-            }
+        // A departure may arrive right as the first model is created. Pass the gate
+        // on to that model rather than loading a page that is already leaving.
+        if presentationSuspended {
+            viewModel?.suspendPendingLoad()
+            return
         }
-        .lumaZoomTransition(sourceID: zoomSourceId, in: zoomNamespace)
+        await viewModel?.load()
+    }
+
+    /// Photo and server covers theme the page from their dominant colour. Generated
+    /// pages and user-picked gradients are themed from their spec instead (see
+    /// `resolveCoverGradient`), so the gradient and the body stay coherent.
+    private func sampleCoverTheme() async {
+        guard generatedSource == nil, !presentationSuspended, gradientSpec == nil else { return }
+        let sampledID = effectiveCoverArtId
+        let known = colorExtractor.dominantColor(for: sampledID, image: nil)
+        guard known == .clear else {
+            dominantColor = known
+            return
+        }
+        await loadDominantColor(coverArtId: sampledID)
+    }
+
+    /// Resolves the gradient the hero is drawn from. A user-picked gradient renders
+    /// the hero crisp from its spec (the JPEG remains what cards and other devices
+    /// show) and themes the body from the spec's boosted base colour, with no JPEG
+    /// sampling. Runs again after an edit bumps `coverRefreshID`; with no picked
+    /// gradient the photo path keeps using the extractor.
+    private func resolveCoverGradient() {
+        guard !presentationSuspended else { return }
+        if let generatedSource {
+            let mix = generatedSource.mixKind ?? .essentials
+            dominantColor = Self.generatedPageTint
+            gradientSpec = PlaylistGradientSpec(shape: .mesh, baseColor: Color(hex: mix.gradientHexes.top))
+            return
+        }
+        guard let container, let activeServerID = container.serverState.activeServer?.id else {
+            gradientSpec = nil
+            return
+        }
+        let coverStore = PlaylistCoverStore(modelContainer: container.modelContainer)
+        let stored = coverStore.choice(playlistId: playlistId, serverId: activeServerID)
+        let pickedSpec = stored?.isUserPicked == true ? stored?.spec : nil
+        gradientSpec = pickedSpec
+        if let pickedSpec {
+            withAnimation(LumaAnimation.theme) { dominantColor = pickedSpec.baseColor }
+        }
     }
 
     /// Called by the UIKit transition lifecycle before the interactive pop snapshot

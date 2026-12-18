@@ -5,14 +5,15 @@
 
 import Foundation
 
+/// One editable name/value row in a server's custom header list.
 struct CustomHeaderEntry: Identifiable {
-    let id: UUID
+    /// Stable row identity for SwiftUI lists; regenerated for every new entry.
+    let id = UUID()
     var key: String
     var value: String
 
-    init(key: String = "", value: String = "") {
-        self.id = UUID()
-        self.key = key
-        self.value = value
+    init(key headerName: String = "", value headerValue: String = "") {
+        key = headerName
+        value = headerValue
     }
 }

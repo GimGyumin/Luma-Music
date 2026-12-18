@@ -1,3 +1,10 @@
+// Luma — Music client for Subsonic/OpenSubsonic servers
+// Copyright holders: see COPYRIGHT and NOTICE in the project root.
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 import SwiftUI
 
 struct OnboardingReplayButton: View {
@@ -14,15 +21,11 @@ struct OnboardingReplayButton: View {
                 OnboardingView(isReplay: true, onReplayComplete: { isPresented = false })
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
-                            Button(String(localized: "Close", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)) { isPresented = false }
+                            LumaToolbarCloseButton { isPresented = false }
                         }
                     }
             }
-            #if os(iOS)
             .presentationDetents([.large])
-            #elseif os(macOS)
-            .frame(minWidth: 640, minHeight: 680)
-            #endif
         }
     }
 }

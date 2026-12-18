@@ -3,162 +3,191 @@
 // Licensed under the Mozilla Public License 2.0.
 // See LICENSE file in the project root for full license information.
 
-import SwiftUI
-import SwiftSonic
-import SwiftData
 import OSLog
-#if os(iOS)
-import UniformTypeIdentifiers
-#endif
+import SwiftSonic
+import SwiftUI
 
 extension PlaylistDetailView {
-    // MARK: - Compact / desktop shells
+    // MARK: - Page layouts
 
-    /// Kept as List to preserve PlaylistSongRows' .onDelete (swipe-to-remove).
+    /// iPhone: the header scrolls with the songs. A List, because swipe-to-remove needs `onDelete`.
     var compactPlaylistBody: some View {
-        List(selection: $selectedSongIds) {
-            Group {
-                if isEditing {
-                    editHeader
-                        .transition(.opacity)
-                } else {
-                    playlistHeader(vm: viewModel)
-                        .transition(.opacity)
-                }
-            }
-            .listRowInsets(EdgeInsets())
-            .listRowSeparator(.hidden)
-            .listRowBackground(Color.clear)
-
+        List {
+            playlistHeader(vm: viewModel)
+                .plainPlaylistRow(background: .clear)
             playlistListRows
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .ignoresSafeArea(.container, edges: .top)
+        .onScrollGeometryChange(for: PlaylistSearchModel.Zone.self) { geometry in
+            PlaylistSearchModel.zone(offset: geometry.contentOffset.y + geometry.contentInsets.top)
+        } action: { _, zone in
+            search.scroll(to: zone)
+        }
+        .overlay(alignment: .top) { PlaylistSearchField(search: search) }
     }
 
+    /// iPad: the header stays in a sidebar while the songs scroll.
     var desktopPlaylistBody: some View {
         HStack(alignment: .top, spacing: LumaSpacing.xxl) {
-            if isEditing {
-                editHeader
-                    .frame(width: LumaWideLayout.detailSidebarWidth, alignment: .top)
-                    .padding(.top, LumaSpacing.l)
-            } else {
-                desktopPlaylistSidebar(vm: viewModel)
-                    .frame(width: LumaWideLayout.detailSidebarWidth, alignment: .top)
-                    .padding(.top, LumaSpacing.l)
-            }
-
-            List(selection: $selectedSongIds) {
-                playlistListRows
-            }
-            .listStyle(.plain)
-            .scrollContentBackground(.hidden)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            playlistSidebar()
+                .frame(width: LumaWideLayout.detailSidebarWidth, alignment: .top)
+                .padding(.top, LumaSpacing.l)
+            playlistSongList
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .padding(.horizontal, LumaSpacing.xl)
     }
 
+    /// iPhone Duo inner display (regular width and height on iPhone): the cover, title and play
+    /// actions fill one half, centered as Music does, and the songs scroll beside the fold.
+    var expandedPhonePlaylistBody: some View {
+        LumaExpandedDetailSplit {
+            LumaExpandedHeaderColumn { region in
+                playlistSidebar(coverSize: LumaExpandedCanvas.headerArtworkEdge(for: region), alignment: .center)
+            }
+        } secondary: {
+            playlistSongList.accessibilityIdentifier("playlist.expanded.tracks")
+        }
+    }
+
+    private var playlistSongList: some View {
+        List { playlistListRows }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+    }
+
+    // MARK: - Rows
+
     @ViewBuilder
     private var playlistListRows: some View {
-        if isEditing {
-            editableSongRows
-        } else if let vm = viewModel {
-            let songs = resolvedSongs(vm)
-            if songs.isEmpty, let error = vm.error {
-                EmptyStateView(
-                    systemImage: "exclamationmark.triangle",
-                    title: "Unable to Load Playlist",
-                    subtitle: vm.isGenerated ? String(localized: "Couldn’t build this mix right now.", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale) : error.displayMessage,
-                    action: .init(label: "Retry") { Task { await vm.load() } }
-                )
-                .listRowSeparator(.hidden)
-                .listRowBackground(bodyColor)
-            } else if songs.isEmpty {
-                EmptyStateView(
-                    systemImage: "music.note.list",
-                    title: "Empty Playlist",
-                    subtitle: "This playlist doesn't have any tracks yet."
-                )
-                .listRowSeparator(.hidden)
-                .listRowBackground(bodyColor)
+        if let vm = viewModel {
+            let songs = search.filter(orderedSongs(vm))
+            if songs.isEmpty {
+                playlistPlaceholder(vm)
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(bodyColor)
             } else {
-                let serverId = container?.serverState.activeServer?.id ?? UUID()
-                let removeTrack: ((Int) -> Void)? = (vm.isOffline || vm.isGenerated) ? nil : { index in
-                    Task { await vm.removeTrack(at: index) }
-                }
-                PlaylistSongRows(
-                    songs: songs,
-                    serverId: serverId,
-                    downloadingIds: vm.downloadingIds,
-                    titleColor: headerTextColor,
-                    secondaryColor: headerSecondaryColor,
-                    onTap: { index in
-                        Task {
-                            do {
-                                try await container?.playerService.play(tracks: songs, startIndex: index)
-                            } catch {
-                                Logger.player.error("[PLAYBACK] play failed: \(error, privacy: .public)")
-                            }
-                        }
-                    },
-                    onDownload: (vm.isOffline || vm.isDownloadingPlaylist) ? nil : { songId in
-                        Task { await vm.downloadSong(id: songId) }
-                    },
-                    onRemoveDownload: { songId in
-                        Task { try? await container?.downloadService.remove(songId: songId, serverId: serverId) }
-                    },
-                    onRemove: removeTrack,
-                    onContextRemove: removeTrack,
-                    onAddToPlaylist: { song in songToAddToPlaylist = song },
-                    rowBackground: bodyColor
-                )
-                .transition(.opacity)
-
-                let featured = FeaturedArtist.from(songs)
+                songRows(songs, vm: vm).transition(.opacity)
+                let featured = search.isFiltering ? [] : FeaturedArtist.from(songs)
                 if !featured.isEmpty {
-                    featuredArtistsSection(featured)
-                        .listRowInsets(EdgeInsets())
-                        .listRowSeparator(.hidden)
-                        .listRowBackground(bodyColor)
+                    featuredArtistsSection(featured).plainPlaylistRow(background: bodyColor)
                 }
             }
         }
     }
 
-    private func desktopPlaylistSidebar(vm: PlaylistDetailViewModel?) -> some View {
-        let coverSize = LumaWideLayout.heroCoverArtSize
-        return VStack(alignment: .leading, spacing: LumaSpacing.l) {
-            Group {
-            if let source = generatedSource {
-                PersonalMixArtwork(kind: source.mixKind ?? .essentials)
-            } else {
-            CoverArtView(
-                id: effectiveCoverArtId,
-                size: 600,
-                cornerRadius: LumaCornerRadius.large,
-                initialImage: initialCoverImage,
-                contentMode: .fill
+    /// Why there is nothing to list: no search match, a failed load, or a playlist without songs.
+    @ViewBuilder
+    private func playlistPlaceholder(_ vm: PlaylistDetailViewModel) -> some View {
+        if search.isFiltering {
+            ContentUnavailableView.search(text: search.text)
+        } else if let error = vm.error {
+            LoadFailureView(
+                title: String(localized: "Unable to Load Playlist", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
+                message: vm.isGenerated ? String(localized: "Couldn’t build this mix right now.", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale) : nil,
+                error: error,
+                isPage: false) { await vm.load() }
+        } else {
+            let canAddMusic = !vm.isOffline && !vm.isGenerated && vm.playlistDetail != nil
+            EmptyStateView(
+                systemImage: "music.note.list",
+                title: "Empty Playlist",
+                subtitle: "This playlist doesn't have any tracks yet.",
+                action: canAddMusic ? .init(label: String(localized: "Add Music", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)) { showAddMusic = true } : nil
             )
-            }
-            }
-            .frame(width: coverSize, height: coverSize)
-            .id(coverRefreshID)
-            .shadow(color: .black.opacity(0.35), radius: 24, y: 12)
+        }
+    }
 
-            playlistTitleBlock(vm: vm, alignment: .leading)
-            playlistActionBar(vm: vm, playMaxWidth: .infinity)
+    private func songRows(_ songs: [DisplayableSong], vm: PlaylistDetailViewModel) -> some View {
+        let serverId = container?.serverState.activeServer?.id ?? UUID()
+        let remove = removalAction(for: songs, vm: vm)
+        return PlaylistSongRows(
+            songs: songs,
+            serverId: serverId,
+            downloadingIds: vm.downloadingIds,
+            titleColor: headerTextColor,
+            secondaryColor: headerSecondaryColor,
+            onTap: { index in play(songs, from: index) },
+            onDownload: (vm.isOffline || vm.isDownloadingPlaylist) ? nil : { songId in
+                Task { await vm.downloadSong(id: songId) }
+            },
+            onRemoveDownload: { songId in
+                Task { try? await container?.downloadService.remove(songId: songId, serverId: serverId) }
+            },
+            onRemove: remove,
+            onContextRemove: remove,
+            onAddToPlaylist: { songToAddToPlaylist = $0 },
+            rowBackground: bodyColor
+        )
+    }
 
-            if let vm, vm.isDownloadingPlaylist {
-                let serverId = container?.serverState.activeServer?.id ?? UUID()
+    /// Nil when the songs cannot be removed: offline, in a generated mix, or while a search hides rows.
+    private func removalAction(for songs: [DisplayableSong], vm: PlaylistDetailViewModel) -> ((Int) -> Void)? {
+        guard !vm.isOffline, !vm.isGenerated, !search.isFiltering else { return nil }
+        return { row in
+            guard songs.indices.contains(row) else { return }
+            // The server removes by position in the playlist, which a sorted page does not show.
+            let position = songSort.isPlaylistOrder ? row : resolvedSongs(vm).firstIndex(of: songs[row])
+            guard let position else { return }
+            Task { await vm.removeTrack(at: position) }
+        }
+    }
+
+    private func play(_ songs: [DisplayableSong], from index: Int) {
+        Task {
+            do {
+                try await container?.playerService.play(tracks: songs, startIndex: index)
+            } catch {
+                Logger.player.error("[PLAYBACK] play failed: \(error.logSummary, privacy: .public)")
+            }
+        }
+    }
+
+    // MARK: - Sidebar
+
+    private func playlistSidebar(
+        coverSize: CGFloat = LumaWideLayout.heroCoverArtSize,
+        alignment: HorizontalAlignment = .leading
+    ) -> some View {
+        VStack(alignment: alignment, spacing: LumaSpacing.l) {
+            sidebarCover
+                .frame(width: coverSize, height: coverSize)
+                .id(coverRefreshID)
+                .shadow(color: .black.opacity(0.35), radius: 24, y: 12)
+
+            playlistTitleBlock(vm: viewModel, alignment: alignment)
+            playlistActionBar(vm: viewModel, playMaxWidth: alignment == .leading ? .infinity : LumaAlbumLayout.insetPlayWidth)
+
+            if let vm = viewModel, vm.isDownloadingPlaylist {
                 PlaylistDownloadProgressView(
                     songs: vm.songs,
                     total: vm.songs.count,
-                    serverId: serverId,
+                    serverId: container?.serverState.activeServer?.id ?? UUID(),
                     secondaryColor: headerSecondaryColor
                 )
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: alignment == .leading ? .leading : .center)
+    }
+
+    @ViewBuilder
+    private var sidebarCover: some View {
+        if let source = generatedSource {
+            PersonalMixArtwork(kind: source.mixKind ?? .essentials)
+        } else {
+            CoverArtView(id: effectiveCoverArtId, size: 600, cornerRadius: LumaCornerRadius.large,
+                         initialImage: initialCoverImage, contentMode: .fill)
+        }
+    }
+}
+
+private extension View {
+    /// Edge to edge, without a separator.
+    func plainPlaylistRow(background: Color) -> some View {
+        listRowInsets(EdgeInsets())
+            .listRowSeparator(.hidden)
+            .listRowBackground(background)
     }
 }

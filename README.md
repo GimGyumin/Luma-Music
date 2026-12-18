@@ -7,7 +7,7 @@
 <p align="center">A native, open-source music player for iPhone and iPad.<br>Connect your own server and enjoy your library with timed lyrics, living artwork, and gapless playback.</p>
 
 <p align="center">
-  <a href="https://github.com/GimGyumin/Luma-Music/releases/tag/v1.0.0-rc3"><strong>Download</strong></a>
+  <a href="https://github.com/GimGyumin/Luma-Music/releases/tag/dev-261227"><strong>Download</strong></a>
   &nbsp;&nbsp;·&nbsp;&nbsp;
   <a href="https://gimgyumin.github.io/Luma-Music/en/">Website</a>
   &nbsp;&nbsp;·&nbsp;&nbsp;
@@ -18,7 +18,7 @@
 
 <p align="center"><img src="./Luma-Music-README-Hero.png" alt="Luma Music on iPhone" width="100%" /></p>
 
-<p align="center"><sub>1.0 RC3 (261116) · Public pre-release · iOS and iPadOS 18.6 or later</sub></p>
+<p align="center"><sub>1.0 development build 261227 · Public pre-release · iOS and iPadOS 18.6 or later</sub></p>
 
 ---
 
@@ -35,6 +35,9 @@ Gapless queues, Crossfade, AirPlay 2, lossless and Hi-Res where supported, Dolby
 
 **At home on your device.**
 Offline downloads, Siri, Shortcuts, Spotlight, widgets, Lock Screen controls, VoiceOver, Dynamic Type, and Reduce Motion.
+
+**On your wrist.**
+An Apple Watch companion app is in the source. It is built with Xcode and is not part of the sideload IPA, because sideloading tools cannot sign a watch app.
 
 <p align="center">
   <img src="./assets/screenshots/now-playing.jpg" alt="Now Playing" width="23%" />
@@ -98,7 +101,7 @@ Luma Music has no account of its own and no advertising SDK. Server credentials 
 
 ## What's next
 
-**RC4, the last release candidate, could arrive within a week.** Luma Music 1.0 for iPhone and iPad is targeted for January 2027, distributed through GitHub. An **Apple Watch app** could follow in **early 2027**, together with or shortly after the 1.0 release. TestFlight is planned for later in 2027, the App Store is a goal for late 2027, and a Mac app is planned for 2027. Dates may change. See the [Roadmap](docs/ROADMAP.md).
+**Development build 261227 is out.** It loads lock screen covers sooner, adds the Apple Watch app to the source and replaces the last AGPL-licensed lyric code. See its [release notes](docs/releases/dev-261227.md). A final release candidate is still planned before Luma Music 1.0 for iPhone and iPad, which is targeted for January 2027 and distributed through GitHub. TestFlight is planned for later in 2027, the App Store is a goal for late 2027, and a Mac app is planned for 2027. Dates may change. See the [Roadmap](docs/ROADMAP.md).
 
 If the project keeps growing, more advanced features become possible — TestFlight distribution, iCloud sync and playback history, Apple Music integration. Starring the repository is the simplest way to help that happen.
 
@@ -108,7 +111,7 @@ To hear about new builds, choose **Watch → Custom → Releases** on this repos
 
 ## For developers
 
-[Contributing](CONTRIBUTING.md) · [Architecture](docs/ARCHITECTURE.md) · [Documentation](docs/README.md) · [Release notes](RELEASE_NOTES.md)
+[Contributing](CONTRIBUTING.md) · [Architecture](docs/ARCHITECTURE.md) · [Documentation](docs/README.md) · [Release notes](docs/releases/dev-261227.md)
 
 ---
 
@@ -117,8 +120,8 @@ To hear about new builds, choose **Watch → Custom → Releases** on this repos
 Luma Music is developed from the [Cassette](https://github.com/MathieuDubart/cassette) project by Mathieu Dubart.
 
 - The repository is licensed under the **Mozilla Public License 2.0** (MPL-2.0).
-- Code derived from **Apple Music Like Lyrics (AMLL)** in `Luma/Utilities/AMLL` is licensed under the **GNU AGPL v3.0 only** (AGPL-3.0-only). The root license does not relicense it.
-- Because the app includes AMLL-derived code, distributing the app must also meet the AGPL-3.0 terms, including making the corresponding source available.
+- The AGPL-3.0 port of **Apple Music Like Lyrics (AMLL)** that earlier builds contained is gone. The lyric motion is new code written from a behaviour specification; [IMPLEMENTATION-PROVENANCE.md](IMPLEMENTATION-PROVENANCE.md) records how. Builds before 261227 still carry the AGPL-3.0-only code and its obligations.
+- Files that were rewritten from Cassette keep their MPL-2.0 header and are listed in [MPL-COVERED-FILES.md](MPL-COVERED-FILES.md).
 
 See [LICENSE](LICENSE), [NOTICE](NOTICE), [COPYRIGHT](COPYRIGHT), and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 

@@ -3,7 +3,6 @@
 // Licensed under the Mozilla Public License 2.0.
 // See LICENSE file in the project root for full license information.
 
-#if os(iOS)
 import SwiftUI
 import Observation
 import UIKit
@@ -52,7 +51,10 @@ final class SidebarArtworkStore {
             images = [:]
         }
         let wanted = Set(request.entries)
-        images = images.filter { wanted.contains($0.key) }
+        if images.keys.contains(where: { !wanted.contains($0) }) {
+            images = images.filter { wanted.contains($0.key) }
+        }
+        var batch: [Entry: UIImage] = [:]
         for entry in request.entries where images[entry] == nil {
             guard !Task.isCancelled, container.serverState.requestIsCurrent(identity) else { return }
             // User-picked playlist covers are cached under the playlist id,
@@ -68,18 +70,28 @@ final class SidebarArtworkStore {
             guard !Task.isCancelled, scope == request.scope,
                   container.serverState.requestIsCurrent(identity) else { return }
             if let image {
-                images[entry] = Self.thumbnail(image, isArtist: entry.isArtist, scale: request.scope.displayScale)
+                let thumbnail = await Task.detached(priority: .utility) {
+                    Self.thumbnail(image, isArtist: entry.isArtist, scale: request.scope.displayScale)
+                }.value
+                guard !Task.isCancelled, scope == request.scope,
+                      container.serverState.requestIsCurrent(identity) else { return }
+                batch[entry] = thumbnail
+                if batch.count >= 8 {
+                    images.merge(batch) { _, new in new }
+                    batch.removeAll(keepingCapacity: true)
+                }
             }
         }
+        if !batch.isEmpty { images.merge(batch) { _, new in new } }
     }
 
-    private static func renderer(scale: CGFloat) -> UIGraphicsImageRenderer {
+    private nonisolated static func renderer(scale: CGFloat) -> UIGraphicsImageRenderer {
         let format = UIGraphicsImageRendererFormat()
         format.scale = scale
         return UIGraphicsImageRenderer(size: CGSize(width: 30, height: 30), format: format)
     }
 
-    private static func thumbnail(_ image: UIImage, isArtist: Bool, scale: CGFloat) -> UIImage {
+    private nonisolated static func thumbnail(_ image: UIImage, isArtist: Bool, scale: CGFloat) -> UIImage {
         renderer(scale: scale).image { _ in
             let bounds = CGRect(x: 0, y: 0, width: 30, height: 30)
             let path = isArtist ? UIBezierPath(ovalIn: bounds) : UIBezierPath(roundedRect: bounds, cornerRadius: 3)
@@ -94,4 +106,3 @@ final class SidebarArtworkStore {
     }
 
 }
-#endif

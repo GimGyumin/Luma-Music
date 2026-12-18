@@ -4,9 +4,7 @@
 // See LICENSE file in the project root for full license information.
 
 import SwiftUI
-#if os(iOS)
 import UIKit
-#endif
 
 /// Shared controller that lets a detail page (album/playlist/artist) push its cover-derived
 /// light/dark appearance up to the root chrome — tab bar and mini player — so their text /
@@ -60,7 +58,6 @@ struct TabBarChromeAppearance: ViewModifier {
     @Environment(\.colorScheme) private var colorScheme
 
     func body(content: Content) -> some View {
-        #if os(iOS)
         content.background {
             TabBarChromeBridge(
                 desiredScheme: appearance.overrideColorScheme,
@@ -70,9 +67,6 @@ struct TabBarChromeAppearance: ViewModifier {
             .allowsHitTesting(false)
             .accessibilityHidden(true)
         }
-        #else
-        content
-        #endif
     }
 }
 
@@ -82,30 +76,15 @@ private struct ThemedChromeSchemeModifier: ViewModifier {
     @State private var ownerID = UUID()
 
     func body(content: Content) -> some View {
-        #if os(iOS)
         content.background {
             ChromeAppearanceLifecycle(appearance: chromeAppearance, ownerID: ownerID, scheme: scheme)
                 .frame(width: 0, height: 0)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         }
-        #else
-        content
-            .onAppear { chromeAppearance.appear(id: ownerID, scheme: scheme) }
-            .onChange(of: scheme) { _, newValue in
-                // The cover color resolves asynchronously (initially .clear → nil scheme);
-                // push the real light/dark as soon as it lands so mini player / tab chrome
-                // re-render with the correct glyph ink.
-                chromeAppearance.update(id: ownerID, scheme: newValue)
-            }
-            .onDisappear {
-                chromeAppearance.disappear(id: ownerID)
-            }
-        #endif
     }
 }
 
-#if os(iOS)
 /// SwiftUI onAppear runs for the revealed page before an interactive pop commits.
 /// Publishing root TabView chrome then can invalidate the transition in progress.
 /// UIKit's completed appearance callbacks also distinguish a cancelled pop correctly.
@@ -132,6 +111,7 @@ final class ChromeAppearanceController: UIViewController {
     private let ownerID: UUID
     private var scheme: ColorScheme?
     private var isVisible = false
+    private var pageWasAttached = false
     private var isLeaving = false
     private var visibilityRevision = 0
     private var departureCompletionPending = false
@@ -154,12 +134,14 @@ final class ChromeAppearanceController: UIViewController {
     }
 
     override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
         captureNavigationPage()
+        let coordinator = transitionCoordinator ?? navigationStack?.transitionCoordinator
+        guard !isLeaving, hostingPageIsLeaving(navigationPage, in: navigationStack, coordinator: coordinator) else { return }
         isLeaving = true
         visibilityRevision &+= 1
-        super.viewWillDisappear(animated)
         let revision = visibilityRevision
-        if let coordinator = transitionCoordinator ?? navigationController?.transitionCoordinator {
+        if let coordinator {
             let appearance = appearance, ownerID = ownerID
             // didDisappear can be too late to find/register the interactive coordinator.
             // Register now, before the gesture's finish/cancel animation begins.
@@ -175,8 +157,14 @@ final class ChromeAppearanceController: UIViewController {
                 }
                 guard visibilityRevision == revision else { return }
                 departureCompletionPending = false
-                guard !context.isCancelled else { return }
-                releaseAppearance()
+                if context.isCancelled {
+                    isLeaving = false
+                    guard isCurrentNavigationPage else { return }
+                    isVisible = true
+                    publishAppearanceIfCurrent()
+                } else {
+                    releaseAppearance()
+                }
             }
         }
     }
@@ -185,18 +173,19 @@ final class ChromeAppearanceController: UIViewController {
         super.viewDidAppear(animated)
         captureNavigationPage()
         guard isCurrentNavigationPage else { return }
+        if navigationPage?.viewIfLoaded?.window != nil { pageWasAttached = true }
+        guard !isVisible || isLeaving else { return }
         isVisible = true
         isLeaving = false
         departureCompletionPending = false
         visibilityRevision &+= 1
-        publishAfterTransition { controller in
-            guard controller.isVisible, !controller.isLeaving, controller.isCurrentNavigationPage else { return }
-            controller.appearance.appear(id: controller.ownerID, scheme: controller.scheme)
-        }
+        publishAppearanceIfCurrent()
     }
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
+        let detached = pageWasAttached && navigationPage?.viewIfLoaded?.window == nil
+        guard isLeaving || !isCurrentNavigationPage || detached else { return }
         releaseAppearance()
     }
 
@@ -248,6 +237,13 @@ final class ChromeAppearanceController: UIViewController {
         DispatchQueue.main.async(execute: release)
     }
 
+    private func publishAppearanceIfCurrent() {
+        publishAfterTransition { controller in
+            guard controller.isVisible, !controller.isLeaving, controller.isCurrentNavigationPage else { return }
+            controller.appearance.appear(id: controller.ownerID, scheme: controller.scheme)
+        }
+    }
+
     private func publishAfterTransition(_ change: @escaping @MainActor (ChromeAppearanceController) -> Void) {
         let revision = visibilityRevision
         let publish: @MainActor () -> Void = { [weak self] in
@@ -267,4 +263,3 @@ final class ChromeAppearanceController: UIViewController {
         }
     }
 }
-#endif

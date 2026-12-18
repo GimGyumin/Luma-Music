@@ -7,16 +7,18 @@ import SwiftUI
 
 /// Full-viewport proportions measured from the supplied Music player reference.
 /// Geometry comes from the presenting window, including its actual safe areas.
-struct ImmersivePlayerMetrics {
+nonisolated struct ImmersivePlayerMetrics {
     let size: CGSize
     let topInset: CGFloat
     var bottomInset: CGFloat = 0
-    var artworkTop: CGFloat { topInset + LumaSpacing.s }
-    var infoTop: CGFloat { min(size.height * 0.548, scrubberTop - 56) }
+    var brightArtwork = false
+    var immersiveArtworkTop: CGFloat { brightArtwork ? LumaSpacing.l : 0 }
+    var immersiveArtworkTopBlend: CGFloat { brightArtwork ? LumaSpacing.s : 0 }
+    var infoTop: CGFloat { min(size.height * 0.5465, scrubberTop - 56) }
     var scrubberTop: CGFloat { min(size.height * 0.632, transportCenter - 92) }
     var transportCenter: CGFloat { min(size.height * 0.7465, volumeCenter - 70) }
     var volumeCenter: CGFloat { min(size.height * 0.852, footerCenter - 46) }
-    var footerCenter: CGFloat { min(size.height * 0.912, size.height - bottomInset - 32) }
+    var footerCenter: CGFloat { min(size.height * 0.9105, size.height - bottomInset - 32) }
     var contentWidth: CGFloat { max(0, size.width - 2 * LumaSpacing.xxxl) }
     var infoWidth: CGFloat { max(0, size.width - LumaSpacing.xxxl - 26) }
     var footerWidth: CGFloat { max(0, size.width - 2 * Self.footerInset) }
@@ -28,16 +30,42 @@ struct ImmersivePlayerMetrics {
                               infoTop - LumaSpacing.xl - top))
         return CGRect(x: (size.width - side) / 2, y: top, width: side, height: side)
     }
+
+    static func panelLift(for surface: PlayerSurface) -> CGFloat {
+        switch surface {
+        case .player: 0
+        case .queue: panelHeaderLift
+        case .lyrics: lyricsPanelHeaderLift
+        }
+    }
+
+    /// Unclipped artwork slot in full-viewport coordinates, shared by both
+    /// the traveling image and the real header/gesture targets.
+    func coverFrame(for surface: PlayerSurface, immersive: Bool, playing: Bool,
+                    artworkHeightRatio: CGFloat = 1) -> CGRect {
+        guard surface == .player else {
+            return CGRect(x: LumaSpacing.xxxl, y: topInset + Self.panelTopGap - Self.panelLift(for: surface),
+                          width: Self.panelHeaderSide, height: Self.panelHeaderSide)
+        }
+        if immersive {
+            return CGRect(x: 0, y: immersiveArtworkTop, width: size.width, height: size.width * artworkHeightRatio)
+        }
+        let frame = standardArtworkFrame
+        let inset = playing ? 0 : frame.width * (1 - PlayerArtworkPlaybackModifier.pausedScale) / 2
+        return frame.insetBy(dx: inset, dy: inset)
+    }
     static let standardArtworkHorizontalInset: CGFloat = 32
     static let standardArtworkCornerRadius: CGFloat = 10
     static let footerInset: CGFloat = 30
+    static let portraitHandleTopPadding: CGFloat = 3
     static let gripWidth: CGFloat = 60
-    static let favoriteGlyph: CGFloat = 24
-    static let menuGlyph: CGFloat = 20
-    static let transportSkipGlyph: CGFloat = 30
+    /// Glyph sizes sampled from Music on iOS 26 at 402 pt width.
+    static let favoriteGlyph: CGFloat = 22
+    static let menuGlyph: CGFloat = 22
+    static let transportSkipGlyph: CGFloat = 28
     static let transportPlayGlyph: CGFloat = 46
     static let blendStart: CGFloat = 0.72
-    /// Height of the edge strips sampled from the sleeve for the Release player backdrop.
+    /// Height of the bottom strip sampled from the sleeve for the Release player backdrop.
     static let edgeBand: CGFloat = 0.04
     static let footerHeight: CGFloat = 54
     static let footerGlyph: CGFloat = 20
@@ -47,8 +75,13 @@ struct ImmersivePlayerMetrics {
     /// Raises the lyrics/queue panel a few points so its header sits closer to
     /// the top chrome without changing the player or footer geometry.
     static let panelHeaderLift: CGFloat = 6
+    /// Lyrics uses the queue's header position. A separate 15 pt lift put the
+    /// cover, title and artist 9 pt higher on lyrics than on the queue, so the
+    /// header jumped when switching between the two panels.
+    static let lyricsPanelHeaderLift: CGFloat = panelHeaderLift
     static let panelHeaderSide: CGFloat = 72
-    static let upperArtworkBlend: CGFloat = 0.06
+    static let lyricsTranslationDiameter: CGFloat = 38
+    static let lyricsTranslationTapSize: CGFloat = 44
     static let dismissTapWidth: CGFloat = 160
     static let dismissTapHeight: CGFloat = 44
     static let landscapeTranslationGap: CGFloat = 12
@@ -101,14 +134,15 @@ enum ImmersivePlayerInk {
     static let controls = Color.white.opacity(0.88)
 }
 
-/// Artwork-derived colours for the two player sliders. The hue comes from the
-/// existing atmosphere tint; target brightness comes from the background
-/// luminance, so a slider reads as part of the sleeve instead of a fixed white
-/// track. The pressed state is deliberately much brighter than the resting state.
+/// Control ink for the player. Rails, fills and glyphs are **added** to whatever
+/// is behind them (`plusLighter`), as measured in Music's player, and the ink
+/// carries a little of the artwork's hue so colour shows on muted pages too. A
+/// black, white or gray cover keeps white ink. Title and transport stay white
+/// (docs/PLAYER_CONTROL_COLOR.md).
+///
+/// On a light page (dark ink) the same tokens are black with normal blending.
 struct ImmersiveSliderPalette: Equatable {
     let normalFill: Color
-    /// The volume slider sits lower than the progress bar and Music renders it a
-    /// touch brighter. Its inactive track is correspondingly a touch deeper.
     let volumeFill: Color
     let pressedFill: Color
     let track: Color
@@ -117,105 +151,147 @@ struct ImmersiveSliderPalette: Equatable {
     let normalTime: Color
     let pressedTime: Color
     let icon: Color
-    /// Bottom-toolbar selection: a translucent artwork wash with a bright glyph.
+    /// The current audio route is the one active control in Music's footer, so
+    /// its glyph sits a step brighter than the lyrics and queue glyphs.
+    let routeIcon: Color
+    /// Text outside the blended controls, so it uses ordinary blending.
+    /// Music colours the artist name more strongly than the controls.
+    let artist: Color
+    /// The filled disc or capsule of a control that is on; its glyph is cut out.
     let activeControlFill: Color
-    let activeControlIcon: Color
+    /// Applies to the views that draw the tokens above, except `artist`.
+    let blendMode: BlendMode
 
-    static func make(tint: Color, background: Color) -> ImmersiveSliderPalette {
-        let tintHSB = tint.hsbComponents ?? (hue: 0.58, saturation: 0.05, brightness: 0.72)
-        let backgroundHSB = background.hsbComponents ?? (hue: 0.58, saturation: 0.05, brightness: 0.20)
-        let backgroundLuminance = max(0, min(1, background.luminance))
-        // The atmosphere wash carries the sleeve's hue even when the lightened
-        // control tint has collapsed toward gray. This is what keeps a teal
-        // sleeve teal without hardcoding teal anywhere.
-        let hue = backgroundHSB.saturation > 0.04 ? backgroundHSB.hue : tintHSB.hue
-        let chroma = max(backgroundHSB.saturation, tintHSB.saturation)
-        let fillSaturation = min(0.09, max(0.012, chroma * 0.22))
-        let volumeFillSaturation = min(0.075, max(0.010, chroma * 0.18))
-        let trackSaturation = min(0.20, max(0.02, chroma * 0.62))
-        let volumeTrackSaturation = min(0.18, max(0.02, chroma * 0.56))
-        let timeSaturation = min(0.07, max(0.008, chroma * 0.20))
-        let iconSaturation = min(0.08, max(0.008, chroma * 0.24))
-
-        // The phone player is forced dark, but keep a legible dark-ink branch for
-        // any bright surface that might host this palette in the future.
-        if backgroundLuminance > 0.62 {
-            let normal = Color(hue: hue, saturation: fillSaturation, brightness: 0.30)
-            let volume = Color(hue: hue, saturation: volumeFillSaturation, brightness: 0.36)
-            let track = Color(hue: hue, saturation: trackSaturation, brightness: 0.62)
-                .opacity(0.50)
-            let pressedTrack = Color(hue: hue, saturation: min(trackSaturation * 0.7, 0.18), brightness: 0.75)
-                .opacity(0.48)
-            let volumeTrack = Color(hue: hue, saturation: volumeTrackSaturation, brightness: 0.54)
-                .opacity(0.46)
-            let time = Color(hue: hue, saturation: timeSaturation, brightness: 0.28)
-                .opacity(0.72)
-            return ImmersiveSliderPalette(
-                normalFill: normal,
-                volumeFill: volume,
-                pressedFill: Color.black.opacity(0.84),
-                track: track,
-                pressedTrack: pressedTrack,
-                volumeTrack: volumeTrack,
-                normalTime: time,
-                pressedTime: Color.black.opacity(0.90),
-                icon: Color(hue: hue, saturation: iconSaturation, brightness: 0.32),
-                activeControlFill: Color.white.opacity(0.58),
-                activeControlIcon: Color.black.opacity(0.70)
-            )
-        }
-
-        let fillBrightness = min(0.75, max(0.59, 0.66 + (0.30 - backgroundLuminance) * 0.14))
-        let volumeFillBrightness = min(0.80, fillBrightness + 0.055)
-        let normalFill = Color(
-            hue: hue,
-            saturation: fillSaturation,
-            brightness: fillBrightness
-        ).opacity(0.94)
-        let volumeFill = Color(
-            hue: hue,
-            saturation: volumeFillSaturation,
-            brightness: volumeFillBrightness
-        ).opacity(0.94)
-        let trackBrightness = min(0.52, max(0.36, 0.46 + (0.25 - backgroundLuminance) * 0.12))
-        let track = Color(
-            hue: hue,
-            saturation: trackSaturation,
-            brightness: trackBrightness
-        ).opacity(0.82)
-        let pressedTrack = Color(
-            hue: hue,
-            saturation: min(trackSaturation * 0.72, 0.18),
-            brightness: min(0.82, trackBrightness + 0.20)
-        ).opacity(0.56)
-        let volumeTrack = Color(
-            hue: hue,
-            saturation: volumeTrackSaturation,
-            brightness: max(0.32, trackBrightness - 0.04)
-        ).opacity(0.74)
-        let normalTime = Color(
-            hue: hue,
-            saturation: timeSaturation,
-            brightness: min(0.88, max(0.78, 0.82 + (0.25 - backgroundLuminance) * 0.06))
-        ).opacity(0.78)
-        let icon = Color(
-            hue: hue,
-            saturation: iconSaturation,
-            brightness: 0.82
-        )
+    /// - Parameters:
+    ///   - background: the page behind the controls; sets contrast.
+    ///   - tint: the artwork-derived colour whose hue the ink takes. One value for
+    ///     Now Playing, lyrics and queue keeps them alike. Defaults to `background`.
+    static func make(background: Color, tint: Color? = nil, usesDarkInk: Bool = false) -> ImmersiveSliderPalette {
+        let ink = PlayerSemanticInk(background: background, tint: tint ?? background, usesDarkInk: usesDarkInk)
+        // The base strengths are read from screenshots of Music's player. Under
+        // `plusLighter` a fill adds to the rail beneath it, so the fill carries
+        // only what is left of its strength.
         return ImmersiveSliderPalette(
-            normalFill: normalFill,
-            volumeFill: volumeFill,
-            pressedFill: .white,
-            track: track,
-            pressedTrack: pressedTrack,
-            volumeTrack: volumeTrack,
-            normalTime: normalTime,
-            pressedTime: Color.white.opacity(0.96),
-            icon: icon,
-            activeControlFill: Color.white.opacity(0.58),
-            activeControlIcon: Color.black.opacity(0.70)
+            normalFill: ink.fill(0.50, over: 0.14, minimumContrast: 3, ceiling: 0.64),
+            volumeFill: ink.fill(0.60, over: 0.13, minimumContrast: 3, ceiling: 0.68),
+            pressedFill: ink.primary,
+            track: ink.added(0.14, minimumContrast: 1.3, ceiling: 0.28),
+            pressedTrack: ink.added(0.24, minimumContrast: 1.45, ceiling: 0.36),
+            volumeTrack: ink.added(0.13, minimumContrast: 1.3, ceiling: 0.28),
+            normalTime: ink.added(0.34, minimumContrast: 3, ceiling: 0.52),
+            pressedTime: ink.primary.opacity(0.96),
+            icon: ink.added(0.50, minimumContrast: 3, ceiling: 0.60),
+            routeIcon: ink.added(0.56, minimumContrast: 4.5, ceiling: 0.66),
+            artist: ink.secondaryText(),
+            activeControlFill: ink.added(0.44, minimumContrast: 3, ceiling: 0.56),
+            blendMode: usesDarkInk ? .normal : .plusLighter
         )
+    }
+}
+
+/// The ink (near white with the artwork's hue; black on a light page) at the
+/// smallest opacity, from a starting value, that meets a WCAG contrast target.
+nonisolated struct PlayerSemanticInk {
+    let usesDarkInk: Bool
+    private let page: (Double, Double, Double)
+    private let pageLuminance: Double
+    /// How much colour the page itself already gives the added ink.
+    private let pageChroma: Double
+    /// OKLCH chroma and hue of the artwork colour; zero chroma for a neutral one.
+    private let chroma: Double
+    private let hue: Double
+
+    /// The background engine keeps the field behind the controls at or below
+    /// this. A paler page colour (from a white cover) must not push the added
+    /// ink up until every control is pure white.
+    static let brightestControlField = 0.40
+    /// Below this OKLCH chroma a cover is treated as gray, so noise in a black or
+    /// white cover does not tint the controls.
+    static let neutralChroma = 0.025
+
+    init(background: Color, tint: Color, usesDarkInk: Bool) {
+        self.usesDarkInk = usesDarkInk
+        var page = ArtworkColorMath.srgb(background) ?? (0.12, 0.12, 0.12)
+        let brightness = 0.2126 * page.0 + 0.7152 * page.1 + 0.0722 * page.2
+        if !usesDarkInk, brightness > Self.brightestControlField {
+            let scale = Self.brightestControlField / brightness
+            page = (page.0 * scale, page.1 * scale, page.2 * scale)
+        }
+        self.page = page
+        pageLuminance = ArtworkColorMath.relativeLuminance(page.0, page.1, page.2)
+        let pageLab = ArtworkColorMath.oklab(page.0, page.1, page.2)
+        pageChroma = hypot(pageLab.a, pageLab.b)
+        let source = ArtworkColorMath.srgb(tint) ?? page
+        let lab = ArtworkColorMath.oklab(source.0, source.1, source.2)
+        let measured = hypot(lab.a, lab.b)
+        chroma = measured < Self.neutralChroma ? 0 : measured
+        hue = atan2(lab.b, lab.a)
+    }
+
+    var primary: Color {
+        guard !usesDarkInk else { return .black }
+        guard chroma > 0 else { return .white }
+        // Music adds close to neutral white over a coloured page (the page supplies
+        // the colour). The tint fades in only as the page turns muted, so a colourful
+        // cover still reads in colour there.
+        let muted = min(1, max(0, (0.08 - pageChroma) / 0.06))
+        guard muted > 0 else { return .white }
+        return ArtworkColorMath.color(lightness: 0.93, chroma: min(0.04, chroma * 0.55) * muted, hue: hue)
+    }
+
+    /// The artist name: a lighter, stronger shade of the artwork's hue that keeps
+    /// 4.5 : 1 on the page; white at 70 % or more for a gray cover.
+    func secondaryText() -> Color {
+        guard !usesDarkInk, chroma > 0 else { return neutral(0.70, minimumContrast: 4.5, ceiling: 0.88) }
+        var lightness = 0.76
+        while lightness < 0.95 {
+            let candidate = ArtworkColorMath.color(lightness: lightness, chroma: min(0.095, chroma * 1.1), hue: hue)
+            if let rgb = ArtworkColorMath.srgb(candidate),
+               ArtworkColorMath.contrastRatio(ArtworkColorMath.relativeLuminance(rgb.0, rgb.1, rgb.2),
+                                              pageLuminance) >= 4.5 {
+                return candidate
+            }
+            lightness += 0.02
+        }
+        return neutral(0.80, minimumContrast: 4.5, ceiling: 0.92)
+    }
+
+    /// For ordinary (source-over) blending.
+    func neutral(_ opacity: Double, minimumContrast: Double, ceiling: Double) -> Color {
+        return raised(opacity, minimumContrast: minimumContrast, ceiling: ceiling) { channel, ink, alpha in
+            channel + (ink - channel) * alpha
+        }
+    }
+
+    /// For `plusLighter`, which adds the ink to the page. Dark ink blends normally.
+    func added(_ opacity: Double, minimumContrast: Double, ceiling: Double) -> Color {
+        guard !usesDarkInk else {
+            return neutral(min(0.9, opacity + 0.2), minimumContrast: minimumContrast, ceiling: 0.92)
+        }
+        return raised(opacity, minimumContrast: minimumContrast, ceiling: ceiling) { channel, ink, alpha in
+            min(1, channel + ink * alpha)
+        }
+    }
+
+    /// A slider's filled part, given the rail it is drawn over.
+    func fill(_ total: Double, over rail: Double, minimumContrast: Double, ceiling: Double) -> Color {
+        let whole = added(total, minimumContrast: minimumContrast, ceiling: ceiling)
+        guard !usesDarkInk else { return whole }
+        let alpha = Double(whole.resolve(in: EnvironmentValues()).opacity)
+        return primary.opacity(max(0, alpha - rail))
+    }
+
+    private func raised(_ opacity: Double, minimumContrast: Double, ceiling: Double,
+                        composite: (Double, Double, Double) -> Double) -> Color {
+        let ink = ArtworkColorMath.srgb(primary) ?? (1, 1, 1)
+        var alpha = opacity
+        while alpha < ceiling {
+            let luminance = ArtworkColorMath.relativeLuminance(
+                composite(page.0, ink.0, alpha), composite(page.1, ink.1, alpha), composite(page.2, ink.2, alpha))
+            if ArtworkColorMath.contrastRatio(luminance, pageLuminance) >= minimumContrast { break }
+            alpha += 0.02
+        }
+        return primary.opacity(min(alpha, ceiling))
     }
 }
 
@@ -270,7 +346,7 @@ struct PlayerArtworkPlaybackModifier: ViewModifier {
     /// the artwork border already provides enough separation.
     var showsShadow: Bool = true
     // 378px / 518px in the supplied paused/playing references.
-    static let pausedScale: CGFloat = 0.73
+    nonisolated static let pausedScale: CGFloat = 0.73
 
     func body(content: Content) -> some View {
         content

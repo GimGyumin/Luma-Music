@@ -65,6 +65,42 @@ final class RemoteContinuityTests: XCTestCase {
         XCTAssertGreaterThan(sink.errors, 0)
     }
 
+    // A network switch in the middle of a long song must not use up the continuations
+    // that a later switch needs.
+    func testEachDropAfterRealProgressStillContinues() {
+        XCTAssertEqual(bodiesOpened(dropping: RemoteAudioSource.reconnectResetBytes, wait: 5.5, until: 4), 4)
+    }
+
+    func testDropsWithoutRealProgressStayBounded() {
+        XCTAssertEqual(bodiesOpened(dropping: 32, wait: 5.5, until: 4), 3)
+    }
+
+    /// Serves `dropping` bytes per request and then loses the connection, `until` requests.
+    private func bodiesOpened(dropping count: Int, wait seconds: Double, until limit: Int) -> Int {
+        let (source, _) = source()
+        let total = 4 * 1024 * 1024
+        var bodies = 0
+        HTTP.handler = { request in
+            let requested = request.request.value(forHTTPHeaderField: "Range")
+            if requested == "bytes=0-1" { request.respond(206, range: "bytes 0-1/\(total)", acceptsRanges: true); return }
+            let start = requested.flatMap { Int($0.dropFirst("bytes=".count).dropLast()) } ?? 0
+            bodies += 1
+            request.respond(start > 0 ? 206 : 200,
+                            range: start > 0 ? "bytes \(start)-\(total - 1)/\(total)" : nil, acceptsRanges: true)
+            request.client?.urlProtocol(request, didLoad: Data(repeating: 7, count: count))
+            guard bodies < limit else { return }
+            DispatchQueue.global().asyncAfter(deadline: .now() + 0.1) {
+                request.client?.urlProtocol(request, didFailWithError: URLError(.networkConnectionLost))
+            }
+        }
+        source.seek(at: 0)
+        let settled = expectation(description: "reconnects")
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { settled.fulfill() }
+        wait(for: [settled], timeout: seconds + 1)
+        source.close()
+        return bodies
+    }
+
     func testIgnoredRangeNeverReachesDecoder() {
         checkRangeResponse(status: 200, range: nil, expectedBytes: 32, expectedErrors: 1)
     }

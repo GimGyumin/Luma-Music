@@ -175,7 +175,7 @@ final class ArtistDetailViewModel {
         do {
             let songs = try await libraryService.topSongs(artist: name, count: 25)
             guard generation == loadGeneration, !Task.isCancelled else { return }
-            topSongs = songs
+            topSongs = AtmosVariantCatalogue.presentedSongs(songs)
             didLoadTopSongs = true
         } catch is CancellationError {
             return

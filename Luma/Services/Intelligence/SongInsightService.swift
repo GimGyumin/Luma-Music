@@ -117,7 +117,7 @@ enum SongInsightService {
             return Array(lines.prefix(60))
         } catch {
             Logger.lyrics.debug(
-                "Song insight lyrics fetch failed: \(error.localizedDescription, privacy: .public)"
+                "Song insight lyrics fetch failed: \(error.logSummary, privacy: .public)"
             )
             return []
         }
@@ -202,7 +202,7 @@ enum SongInsightService {
                 return combined.isEmpty ? nil : combined
             } catch {
                 Logger.playlist.warning(
-                    "Song insight two-step summarize failed: \(error.localizedDescription, privacy: .public)"
+                    "Song insight two-step summarize failed: \(error.logSummary, privacy: .public)"
                 )
                 // Fall through to single-shot prompt.
             }
@@ -227,7 +227,7 @@ enum SongInsightService {
             return cleaned.isEmpty ? nil : cleaned
         } catch {
             Logger.playlist.warning(
-                "Song insight summarize failed: \(error.localizedDescription, privacy: .public)"
+                "Song insight summarize failed: \(error.logSummary, privacy: .public)"
             )
             return nil
         }

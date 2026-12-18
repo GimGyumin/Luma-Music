@@ -5,19 +5,15 @@
 
 import SwiftUI
 
-/// Rebrand playlist cover thumbnail for the library surfaces (iOS). A user-picked GRADIENT cover renders LIVE
-/// (the static `PlaylistGradientView` + the title drawn on the gradient — the `PlaylistCoverCarousel` look) so
-/// it matches the editor and follows re-picks/derivation; a PHOTO or server cover stays RASTER (`CoverArtView`,
-/// no title). 12pt continuous corners.
+/// Playlist cover for the library surfaces. When the user picked a gradient cover, it is drawn live (the
+/// static `PlaylistGradientView`, with the title set on it as in the cover editor), so it always matches
+/// the editor and follows later changes. Photo and server covers are drawn from the image (`CoverArtView`,
+/// no title). Corners are continuous.
 ///
-/// The gradient choice is re-read in a `.task` keyed on the shared cover-version bump (`coverArtUploadVersion`)
-/// — the SAME signal every cover change already emits via `PlaylistCoverManager` — so a re-pick / first-track
-/// derivation refreshes the thumbnail without pulling a reactive `@Query`/`@Model` into the cell's view tree
-/// (which the codebase avoids for scroll perf). The live gradient is animation-free (static GPU shader), so N
-/// cells do not hitch.
-///
-/// macOS keeps the OLD raster card (Phase 5) — the live-gradient treatment is iOS-only; the macOS branch is a
-/// plain raster `CoverArtView` so the macOS rendering is unchanged.
+/// The stored gradient choice is looked up again in a `.task` keyed on `coverArtUploadVersion`, the counter
+/// `PlaylistCoverManager` bumps on every cover change. That refreshes the thumbnail without a reactive
+/// `@Query` / `@Model` in each cell, which would hurt scrolling. The live gradient doesn't animate, so a
+/// screen full of them stays cheap.
 struct PlaylistCoverThumbnail: View {
     let playlistId: String
     let serverId: UUID?
@@ -31,68 +27,49 @@ struct PlaylistCoverThumbnail: View {
     /// 12 pt for cards, smaller for sidebar/list thumbnails.
     var cornerRadius: CGFloat = LumaCornerRadius.large
 
-    #if os(iOS)
     @Environment(\.appContainer) private var container
     @AppStorage("coverArtUploadVersion") private var coverArtUploadVersion = 0
     @State private var spec: PlaylistGradientSpec?
-    #endif
 
     var body: some View {
-        #if os(iOS)
-        iosBody
-        #else
-        // macOS keeps the old raster card (Phase 5) — no live gradient, no rebrand corners.
-        CoverArtView(id: coverArtId, size: Int(size * 2))
+        coverContent
             .frame(width: size, height: size)
-            .lumaCoverStyle(cornerRadius: LumaCornerRadius.standard)
-        #endif
+            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .task(id: refreshKey) {
+                spec = userPickedGradient()
+            }
     }
 
-    #if os(iOS)
-    private var iosBody: some View {
+    @ViewBuilder
+    private var coverContent: some View {
         ZStack {
-            if let spec {
+            if let spec, showsTitleOverlay {
+                // Same cover-art view as the editor and the uploaded JPEG.
+                PlaylistGradientCoverArt(spec: spec, title: title, lightweight: size < 120)
+            } else if let spec {
                 PlaylistGradientView(spec: spec)
-                if showsTitleOverlay {
-                    titleOverlay
-                }
             } else {
                 CoverArtView(id: coverArtId, size: Int(size * 2))
             }
         }
-        .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-        .task(id: "\(playlistId):\(serverId?.uuidString ?? "-"):\(coverArtUploadVersion)") {
-            spec = resolveSpec()
-        }
     }
 
-    /// Re-read the stored user-picked gradient spec (nil → photo/server, raster path). Driven by the cover-
-    /// version bump so re-pick / first-track derivation re-resolve. A plain main-context fetch (fetchLimit 1),
-    /// mirroring PlaylistDetailView's gradient-spec resolution.
-    private func resolveSpec() -> PlaylistGradientSpec? {
+    /// Changes whenever the playlist, its server, or any stored cover changes.
+    private var refreshKey: String {
+        let serverPart = serverId?.uuidString ?? "-"
+        return "\(playlistId):\(serverPart):\(coverArtUploadVersion)"
+    }
+
+    /// The gradient the user chose for this playlist, or `nil` when the cover should come from the image
+    /// (no choice stored, only a system default, or no server to look it up for). A one-row fetch on the
+    /// main context, the same lookup the playlist detail screen does.
+    private func userPickedGradient() -> PlaylistGradientSpec? {
         guard let container else { return nil }
-        // Caller-provided serverId (downloaded/pinned models carry their own); else the active server.
-        guard let sid = serverId ?? container.serverState.activeServer?.id else { return nil }
-        let choice = PlaylistCoverStore(modelContainer: container.modelContainer)
-            .choice(playlistId: playlistId, serverId: sid)
-        return choice?.isUserPicked == true ? choice?.spec : nil
+        // Downloaded / pinned models pass their own server; everything else uses the active one.
+        guard let owningServer = serverId ?? container.serverState.activeServer?.id else { return nil }
+        let store = PlaylistCoverStore(modelContainer: container.modelContainer)
+        guard let stored = store.choice(playlistId: playlistId, serverId: owningServer),
+              stored.isUserPicked else { return nil }
+        return stored.spec
     }
-
-    /// The live title on the gradient — the PlaylistCoverCarousel look (white, bold, rounded, top-leading,
-    /// shadowed), scaled to the thumbnail size.
-    private var titleOverlay: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(title)
-                .font(.system(size: size * 0.15, weight: .bold, design: .rounded))
-                .foregroundStyle(.white)
-                .lineLimit(3)
-                .minimumScaleFactor(0.6)
-                .shadow(color: .black.opacity(0.18), radius: size * 0.03, y: 1)
-            Spacer(minLength: 0)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(size * 0.09)
-    }
-    #endif
 }

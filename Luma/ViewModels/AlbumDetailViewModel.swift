@@ -9,21 +9,28 @@ import SwiftSonic
 @Observable
 @MainActor
 final class AlbumDetailViewModel {
-    var albumName: String = ""
-    var artistName: String? = nil
-    var year: Int? = nil
-    var genre: String? = nil
+    var albumName = ""
+    var artistName: String?
+    var year: Int?
+    var genre: String?
     var releaseDate: ItemDate? = nil
     var recordLabels: [String] = []
     /// Copyright / ℗ text carried in a track's ID3 `comment` tag when the server does not
     /// expose an album-level `recordLabels`/copyright field.
     var trackCopyright: String? = nil
     var albumDescription: String? = nil
+    nonisolated struct EditorialTranslation: Hashable, Sendable {
+        let text: String
+        let albumIdentity: String
+        let language: AppLanguage
+        let generation: Int
+    }
+    private(set) var editorialTranslation: EditorialTranslation?
     var totalDurationSeconds: Int = 0
-    var songCount: Int = 0
-    var coverArtId: String? = nil
-    var artistId: String? = nil
-    var songs: [DisplayableSong] = []
+    var songCount = 0
+    var coverArtId: String?
+    var artistId: String?
+    var songs = [DisplayableSong]()
     private var localAtmosIDs: Set<String> = []
     @ObservationIgnored private var localAtmosCheck = 0
     /// Album headers call audio quality and Atmos-ID helpers from multiple body
@@ -32,6 +39,7 @@ final class AlbumDetailViewModel {
     @ObservationIgnored private var cachedAtmosSignature: [String] = []
     @ObservationIgnored private var cachedAtmosAlternatives: [DisplayableSong] = []
     @ObservationIgnored private var cachedAtmosServerId: UUID?
+    @ObservationIgnored private var cachedAtmosRevision: Int = -1
 
     var audioQualities: [AudioQualityKind] { audioQualities(for: songs) }
 
@@ -42,21 +50,21 @@ final class AlbumDetailViewModel {
         }
         let canStream = serverState.isOnline
             && streamingSettings?.allowsRemoteDolbyAtmos(isCellular: serverState.isCellularConnection) == true
-        let alternatives = atmosAlternatives(for: displayedSongs, serverId: serverId)
+        let alternatives = resolvedAtmosVariants(among: displayedSongs, on: serverId)
             .filter { canStream || localAtmosIDs.contains($0.id) }
         return AudioQualityClassifier.albumQualities(in: displayedSongs + alternatives)
     }
     func atmosAlternativeIDs(for displayedSongs: [DisplayableSong]) -> [String] {
-        guard let serverId = serverState.activeServer?.id else { return [] }
-        return Array(Set(atmosAlternatives(for: displayedSongs, serverId: serverId).map(\.id))).sorted()
+        guard let activeServerID = serverState.activeServer?.id else { return [] }
+        let uniqueIDs = Set(resolvedAtmosVariants(among: displayedSongs, on: activeServerID).lazy.map(\.id))
+        return uniqueIDs.sorted()
     }
 
-    private func atmosAlternatives(
-        for displayedSongs: [DisplayableSong],
-        serverId: UUID
-    ) -> [DisplayableSong] {
+    private func resolvedAtmosVariants(among displayedSongs: [DisplayableSong], on serverId: UUID) -> [DisplayableSong] {
         let signature = displayedSongs.map(\.id)
-        if signature == cachedAtmosSignature, serverId == cachedAtmosServerId {
+        let revision = libraryIndex?.atmosSelectionRevisionToken ?? 0
+        if signature == cachedAtmosSignature, serverId == cachedAtmosServerId,
+           revision == cachedAtmosRevision {
             return cachedAtmosAlternatives
         }
         let alternatives = displayedSongs.compactMap {
@@ -65,6 +73,7 @@ final class AlbumDetailViewModel {
         cachedAtmosSignature = signature
         cachedAtmosAlternatives = alternatives
         cachedAtmosServerId = serverId
+        cachedAtmosRevision = revision
         return alternatives
     }
 
@@ -74,6 +83,7 @@ final class AlbumDetailViewModel {
         cachedAtmosSignature = []
         cachedAtmosAlternatives = []
         cachedAtmosServerId = nil
+        cachedAtmosRevision = -1
     }
 
     func refreshLocalAtmosAvailability(for displayedSongs: [DisplayableSong]) async {
@@ -99,18 +109,21 @@ final class AlbumDetailViewModel {
     /// Other albums by the same artist (excludes the current album and `otherAlbumVersions`).
     var moreAlbumsByArtist: [AlbumID3] = []
     var isLoadingMoreAlbums = false
-    var isOffline: Bool = false
-    var isLoading = true
+    var isOffline = false
+    var isLoading: Bool = true
     /// Core album metadata and tracks are ready to render. Secondary description,
     /// label and "more by" enrichment may continue after this becomes true.
     var isPrimaryContentReady = false
     var error: UserFacingError?
-    var isDownloadingAlbum = false
-    var downloadingIds: Set<String> = []
+    var isDownloadingAlbum: Bool = false
+    private(set) var submittedAlbumDownload = false
+    var downloadingIds = Set<String>()
 
-    private var loadedAlbum: AlbumID3?
-    var displayAlbumID: String { loadedAlbum?.id ?? libraryIndex?.primaryAlbumID(for: albumId) ?? albumId }
-    private let albumId: String
+    private var albumPayload: AlbumID3?
+    var displayAlbumID: String { albumPayload?.id ?? libraryIndex?.primaryAlbumID(for: requestedAlbumID) ?? requestedAlbumID }
+
+    private(set) var appleArtworkMatch: AppleAlbumMatch?
+    private let requestedAlbumID: String
     private let libraryService: any LibraryServiceProtocol
     private let downloadService: any DownloadServiceProtocol
     private let toastService: ToastService
@@ -119,13 +132,15 @@ final class AlbumDetailViewModel {
     private let streamingSettings: StreamingSettings?
     nonisolated struct LoadKey: Equatable, Sendable {
         let identity: ServerRequestIdentity?
-        let isOnline: Bool
+        let networkAvailable: Bool
         let isReachable: Bool
+        let language: AppLanguage
 
         @MainActor init(_ state: ServerState) {
             identity = state.activeServer.flatMap { try? state.requestIdentity(for: $0.id) }
-            isOnline = state.isOnline
+            networkAvailable = state.isOnline
             isReachable = state.isServerReachable
+            language = AppLanguage.current
         }
     }
 
@@ -141,7 +156,7 @@ final class AlbumDetailViewModel {
     /// loading flags here: leave the outgoing image exactly as it was.
     func suspendPendingLoad() {
         presentationSuspended = true
-        needsPresentationReload = needsPresentationReload || activeLoadKey != nil
+        needsPresentationReload = needsPresentationReload || activeLoadKey != nil || editorialTranslation != nil
         activeLoadKey = nil
         loadGeneration &+= 1
     }
@@ -165,7 +180,7 @@ final class AlbumDetailViewModel {
         libraryIndex: LibraryIndexService? = nil,
         streamingSettings: StreamingSettings? = nil
     ) {
-        self.albumId = albumId
+        requestedAlbumID = albumId
         self.libraryService = libraryService
         self.downloadService = downloadService
         self.toastService = toastService
@@ -188,6 +203,7 @@ final class AlbumDetailViewModel {
         completedLoadKey = nil
         let generation = loadGeneration + 1
         loadGeneration = generation
+        editorialTranslation = nil
         isLoading = true
         error = nil
         defer {
@@ -195,20 +211,18 @@ final class AlbumDetailViewModel {
                 activeLoadKey = nil
                 isLoading = false
                 if !Task.isCancelled, key == LoadKey(serverState), isPrimaryContentReady, error == nil,
-                   !key.isOnline || !isOffline {
+                   !key.networkAvailable || !key.isReachable || !isOffline {
                     completedLoadKey = key
                 }
             }
         }
 
-        if key.isOnline {
+        if key.networkAvailable && key.isReachable {
             await loadFromAPI(generation: generation, key: key)
         } else {
             isOffline = true
-            if !(await loadFromLocal(generation: generation, key: key)),
-               isCurrentLoad(generation, key: key), !isPrimaryContentReady {
-                error = .unexpected
-            }
+            // No download while offline is an empty library result, not an API failure.
+            await loadFromLocal(generation: generation, key: key)
         }
 
         guard isCurrentLoad(generation, key: key) else { return }
@@ -231,7 +245,7 @@ final class AlbumDetailViewModel {
             // also resolves the artist and every paired Atmos album, which is useful but
             // must not gate the first track list (and the page transition/lyrics clock)
             // behind an otherwise unrelated network waterfall.
-            let baseAlbum = try await libraryService.album(id: albumId)
+            let baseAlbum = try await libraryService.album(id: requestedAlbumID)
             guard isCurrentLoad(generation, key: key) else { return }
             // Empty-success guard: behind a captive proxy / Cloudflare-WARP edge the server
             // is reachable but answers 200 with no songs. That never throws, so the catch
@@ -239,7 +253,7 @@ final class AlbumDetailViewModel {
             // downloaded copy before clobbering the UI with an empty state.
             if (baseAlbum.song ?? []).isEmpty, await loadFromLocal(generation: generation, key: key) { return }
             guard isCurrentLoad(generation, key: key) else { return }
-            try await applyAlbumPayload(baseAlbum, generation: generation, key: key)
+            try await applyAlbumPayload(baseAlbum, generation: generation, key: key, keepsPlaybackAlternatives: true)
             guard isCurrentLoad(generation, key: key) else { return }
 
             // Enrich with variant-exclusive tracks after the base page is on screen.
@@ -251,7 +265,7 @@ final class AlbumDetailViewModel {
             let shouldResolveVariants = AtmosAlbumPolicy.isAtmos(baseAlbum.name)
                 || !indexedVariants.isEmpty
             if shouldResolveVariants, baseAlbum.artistId != nil,
-               let displayAlbum = try? await libraryService.displayAlbum(id: albumId),
+               let displayAlbum = try? await libraryService.displayAlbum(id: requestedAlbumID),
                isCurrentLoad(generation, key: key),
                !hasSameTrackList(displayAlbum, baseAlbum) {
                 try? await applyAlbumPayload(displayAlbum, generation: generation, key: key)
@@ -266,13 +280,13 @@ final class AlbumDetailViewModel {
             async let recordLabelTask: Void = enrichRecordLabelIfNeeded(generation: generation)
             async let copyrightTask: Void = loadNativeCopyrightIfNeeded(album: baseAlbum, generation: generation)
 
-            let albumInfo = try? await libraryService.albumInfo(id: albumId)
+            let albumInfo = try? await libraryService.albumInfo(id: requestedAlbumID)
             guard isCurrentLoad(generation, key: key) else { return }
             albumDescription = Self.resolveAlbumDescription(
                 infoNotes: albumInfo?.notes,
                 songs: baseAlbum.song ?? []
             )
-            await enrichDescriptionIfNeeded(musicBrainzId: albumInfo?.musicBrainzId, generation: generation)
+            await enrichDescriptionIfNeeded(musicBrainzId: albumInfo?.musicBrainzId, generation: generation, key: key)
             await recordLabelTask
             await copyrightTask
             await moreByTask
@@ -296,16 +310,23 @@ final class AlbumDetailViewModel {
     private func applyAlbumPayload(
         _ album: AlbumID3,
         generation: Int,
-        key: LoadKey
+        key: LoadKey,
+        keepsPlaybackAlternatives: Bool = false
     ) async throws {
         let prepared = try await DisplayableSong.prepare(
             album.song ?? [],
             downloadedIDs: Set(songs.lazy.filter(\.isDownloaded).map(\.id)),
             fallbackCoverArtID: album.coverArt,
-            sortedBy: Self.albumTrackOrder
+            sortedBy: { Self.albumTrackOrder($0, $1) }
         )
         guard isCurrentLoad(generation, key: key) else { return }
-        loadedAlbum = album
+        let displayedSongs = AtmosVariantCatalogue.presentedSongs(prepared)
+        if keepsPlaybackAlternatives, displayedSongs.count != prepared.count, let serverID = key.identity?.serverID {
+            await libraryIndex?.registerAlbumVersions([album], serverId: serverID)
+            guard isCurrentLoad(generation, key: key) else { return }
+        }
+        albumPayload = album
+        appleArtworkMatch = AppleAlbumMatch(album: album)
         albumName = album.name
         artistName = album.artist
         year = album.year
@@ -316,11 +337,15 @@ final class AlbumDetailViewModel {
             return name.isEmpty ? nil : name
         }
         trackCopyright = Self.findTrackCopyright((album.song ?? []).map(\.comment))
-        totalDurationSeconds = album.duration
-        songCount = album.songCount
+        let hiddenAlternatives = prepared.count - displayedSongs.count
+        let hiddenDuration = hiddenAlternatives == 0 ? 0
+            : prepared.reduce(0) { $0 + $1.duration } - displayedSongs.reduce(0) { $0 + $1.duration }
+        let displayedDuration = max(0, Double(album.duration) - hiddenDuration)
+        totalDurationSeconds = Int(exactly: displayedDuration.rounded()) ?? album.duration
+        songCount = max(displayedSongs.count, album.songCount - hiddenAlternatives)
         coverArtId = album.coverArt
         artistId = album.artistId
-        songs = prepared
+        songs = displayedSongs
         invalidateAtmosAlternatives()
         isOffline = false
         isPrimaryContentReady = true
@@ -378,25 +403,28 @@ final class AlbumDetailViewModel {
         guard enrich else { return }
         let name = albumName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return }
-        if let label = await ExternalDescriptionService.shared.albumRecordLabel(
-            albumName: name,
-            artistName: artistName
-        ) {
-            guard generation == loadGeneration, !Task.isCancelled else { return }
-            recordLabels = [label]
-        }
+        let foundLabel = await ExternalDescriptionService.shared.albumRecordLabel(albumName: name, artistName: artistName)
+        guard let foundLabel, generation == loadGeneration, !Task.isCancelled else { return }
+        recordLabels = [foundLabel]
     }
 
-    /// Disk cache (with TTL refresh) → Apple Music editorialNotes → Wikipedia / MusicBrainz.
-    private func enrichDescriptionIfNeeded(musicBrainzId: String?, generation: Int) async {
-        guard !Task.isCancelled else { return }
+    private func enrichDescriptionIfNeeded(musicBrainzId: String?, generation: Int, key: LoadKey) async {
+        guard isCurrentLoad(generation, key: key), let serverID = key.identity?.serverID else { return }
         let enrich = UserDefaults.standard.object(forKey: AppleMusicSettings.enrichKey) as? Bool ?? true
         guard enrich else { return }
         let existing = albumDescription?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        // Short Last.fm stubs ("n/a", one sentence) should not block richer external copy.
-        guard existing.isEmpty || AlbumMetadataParser.isStubDescription(existing) else { return }
+        let needsFallback = existing.isEmpty || AlbumMetadataParser.isStubDescription(existing)
         let name = albumName
         guard !name.isEmpty else { return }
+        let albumIdentity = "\(serverID.uuidString)|\(requestedAlbumID)"
+        let allowNetwork = !isOffline && key.networkAvailable && !serverState.isNetworkConstrained
+
+        let cachedEditorial = await DescriptionCache.shared.appleEditorial(albumIdentity: albumIdentity, language: key.language)
+        guard isCurrentLoad(generation, key: key) else { return }
+        if let cachedEditorial {
+            albumDescription = cachedEditorial.text
+            if !cachedEditorial.needsRefresh || !allowNetwork { return }
+        }
 
         let cached = await DescriptionCache.shared.lookup(
             kind: .album,
@@ -404,46 +432,57 @@ final class AlbumDetailViewModel {
             artist: artistName,
             musicBrainzId: musicBrainzId
         )
-        guard generation == loadGeneration, !Task.isCancelled else { return }
-        if let cached {
-            albumDescription = cached.text
-            if !cached.needsRefresh { return }
-        }
+        guard isCurrentLoad(generation, key: key) else { return }
+        if cachedEditorial == nil, let cached, needsFallback { albumDescription = cached.text }
 
-        // Prefer Apple Music catalog copy when a developer JWT is configured.
-        if let apple = await AppleMusicCatalogService.shared.albumEditorialNotes(
-            albumName: name,
-            artistName: artistName
-        ), let plain = Self.plainTextDescription(from: apple) {
-            guard generation == loadGeneration, !Task.isCancelled else { return }
-            albumDescription = plain
-            await DescriptionCache.shared.store(
-                plain,
-                kind: .album,
-                name: name,
-                artist: artistName,
-                musicBrainzId: musicBrainzId,
-                source: .external
-            )
-            return
+        if AppleArtworkNetworkAccess.isEnabled, let match = appleArtworkMatch {
+            let catalog = await AppleMusicArtworkProvider.albums.albumArtwork(
+                match: match, localIdentity: albumIdentity, allowNetwork: allowNetwork)
+            let cachedEnglish = await DescriptionCache.shared.appleEditorial(albumIdentity: albumIdentity, language: .english)
+            guard isCurrentLoad(generation, key: key) else { return }
+            let legacyEnglish = cached?.source == .appleMusic ? cached?.text : nil
+            if let notes = await AppleAlbumEditorial.resolve(catalog: catalog,
+                cachedEnglish: cachedEnglish?.text ?? legacyEnglish, language: key.language, allowNetwork: allowNetwork) {
+                guard isCurrentLoad(generation, key: key) else { return }
+                if cachedEditorial == nil || notes.language == key.language {
+                    albumDescription = notes.text
+                    if notes.language != key.language {
+                        editorialTranslation = .init(text: notes.text, albumIdentity: albumIdentity,
+                                                     language: key.language, generation: generation)
+                    }
+                }
+                await DescriptionCache.shared.storeAppleEditorial(notes.text, albumIdentity: albumIdentity,
+                                                                  language: notes.language)
+                return
+            }
         }
+        guard isCurrentLoad(generation, key: key), cachedEditorial == nil,
+              allowNetwork, needsFallback, cached?.needsRefresh != false else { return }
 
-        if let external = await ExternalDescriptionService.shared.albumDescription(
-            albumName: name,
-            artistName: artistName,
-            musicBrainzId: musicBrainzId
-        ), let plain = Self.plainTextDescription(from: external) {
-            guard generation == loadGeneration, !Task.isCancelled else { return }
-            albumDescription = plain
-            await DescriptionCache.shared.store(
-                plain,
-                kind: .album,
-                name: name,
-                artist: artistName,
-                musicBrainzId: musicBrainzId,
-                source: .external
-            )
-        }
+        let fetchedDescription = await ExternalDescriptionService.shared.albumDescription(
+            albumName: name, artistName: artistName, musicBrainzId: musicBrainzId)
+        guard let fetchedDescription,
+              let plain = Self.plainTextDescription(from: fetchedDescription),
+              isCurrentLoad(generation, key: key) else { return }
+        albumDescription = plain
+        await DescriptionCache.shared.store(
+            plain,
+            kind: .album,
+            name: name,
+            artist: artistName,
+            musicBrainzId: musicBrainzId,
+            source: .external
+        )
+    }
+
+    func finishEditorialTranslation(_ translated: String?, request: EditorialTranslation) async {
+        guard !Task.isCancelled, !presentationSuspended, request == editorialTranslation,
+              request.generation == loadGeneration, request.language == AppLanguage.current else { return }
+        editorialTranslation = nil
+        guard let translated = translated?.trimmingCharacters(in: .whitespacesAndNewlines), !translated.isEmpty else { return }
+        albumDescription = translated
+        await DescriptionCache.shared.storeAppleEditorial(translated, albumIdentity: request.albumIdentity,
+                                                          language: request.language)
     }
 
     private func loadMoreAlbumsByArtist(generation: Int) async {
@@ -461,11 +500,11 @@ final class AlbumDetailViewModel {
             let artist = try await libraryService.artist(id: artistId)
             guard generation == loadGeneration, !Task.isCancelled else { return }
             let siblings = await libraryService.presentedAlbums(artist.album ?? [])
-                .filter { $0.id != (loadedAlbum?.id ?? albumId) }
+                .filter { $0.id != (albumPayload?.id ?? requestedAlbumID) }
             guard generation == loadGeneration, !Task.isCancelled else { return }
             let versions = AlbumVersionMatcher.otherVersions(
                 of: albumName,
-                excludingId: albumId,
+                excludingId: requestedAlbumID,
                 among: siblings
             )
             let versionIds = Set(versions.map(\.id))
@@ -495,66 +534,101 @@ final class AlbumDetailViewModel {
     @discardableResult
     private func loadFromLocal(generation: Int, key: LoadKey) async -> Bool {
         guard let serverId = key.identity?.serverID,
-              let data = await downloadService.localAlbumData(albumId: displayAlbumID, serverId: serverId),
-              isCurrentLoad(generation, key: key), !data.songs.isEmpty else { return false }
-        albumName = data.albumName
-        artistName = data.artistName
-        coverArtId = data.coverArtId
-        songCount = data.songs.count
-        songs = data.songs
+              let offlineCopy = await downloadService.localAlbumData(albumId: displayAlbumID, serverId: serverId),
+              isCurrentLoad(generation, key: key), !offlineCopy.songs.isEmpty else { return false }
+        let offlineTracks = offlineCopy.songs
+        songs = offlineTracks
+        songCount = offlineTracks.count
+        albumName = offlineCopy.albumName
+        artistName = offlineCopy.artistName
+        coverArtId = offlineCopy.coverArtId
+        appleArtworkMatch = offlineArtworkMatch(for: offlineTracks)
         invalidateAtmosAlternatives()
-        // Downloaded tracks preserve their ID3 comments even though LocalAlbumData
-        // has no album-level label field. Also clear a previous credit if absent.
-        trackCopyright = Self.findTrackCopyright(data.songs.map(\.comment))
+        // A download keeps each track's ID3 comment, which may carry the ℗ line the
+        // offline record has no field for. A missing credit clears the previous one.
+        trackCopyright = Self.findTrackCopyright(offlineTracks.map(\.comment))
         isPrimaryContentReady = true
-        // Offline records carry no year/genre/artistId — clear stale online values so a re-load after going
-        // offline (the long-lived VM re-runs load() on connectivity change) doesn't keep showing them.
+        clearServerOnlyDetails()
+        isOffline = true
+        await enrichDescriptionIfNeeded(musicBrainzId: nil, generation: generation, key: key)
+        return isCurrentLoad(generation, key: key)
+    }
+
+    /// Builds the Apple catalogue lookup for a downloaded copy from the values just
+    /// published. Without an artist name or any ISRC there is nothing to match on.
+    private func offlineArtworkMatch(for tracks: [DisplayableSong]) -> AppleAlbumMatch? {
+        let recordingCodes = AppleAlbumMatch.normalizedRecordingCodes(tracks.compactMap(\.isrc))
+        let creditedArtist = artistName ?? ""
+        if creditedArtist.isEmpty && recordingCodes.isEmpty { return nil }
+        return AppleAlbumMatch(
+            title: albumName,
+            artist: creditedArtist,
+            trackCount: songCount,
+            recordingCodes: recordingCodes
+        )
+    }
+
+    /// The offline record has no year, genre, label, artist link or editorial text.
+    /// The view model outlives connectivity changes and reloads in place, so values
+    /// from an earlier online load must not linger once the downloaded copy is shown.
+    private func clearServerOnlyDetails() {
         year = nil
         genre = nil
         releaseDate = nil
-        recordLabels = []
+        recordLabels.removeAll()
         albumDescription = nil
-        otherAlbumVersions = []
-        moreAlbumsByArtist = []
+        otherAlbumVersions.removeAll()
+        moreAlbumsByArtist.removeAll()
         totalDurationSeconds = 0
         artistId = nil
-        isOffline = true
-        return true
     }
 
     func downloadAlbum() async {
-        guard let album = loadedAlbum, let serverId = serverState.activeServer?.id else { return }
+        guard !submittedAlbumDownload,
+              let albumToSave = albumPayload,
+              let activeServerID = serverState.activeServer?.id else { return }
         downloadBadgeRevision &+= 1
-        isDownloadingAlbum = true
+        setAlbumDownloadSubmitted(true)
         defer {
-            isDownloadingAlbum = false
+            setAlbumDownloadSubmitted(false)
             downloadBadgeRevision &+= 1
         }
         do {
-            try await downloadService.download(album: album, serverId: serverId)
+            try await downloadService.download(album: albumToSave, serverId: activeServerID)
         } catch {
-            if !UserFacingError.isCancellation(error) {
-                toastService.showError(UserFacingError.from(error).displayMessage)
-            }
+            // Stopping a batch download is the user's own action, not a failure.
+            reportDownloadFailure(error, ignoringCancellation: true)
         }
-        let downloadedIds = await downloadService.downloadedSongIds(serverId: serverId)
-        songs = songs.map { $0.withDownloaded(downloadedIds.contains($0.id)) }
+        let savedIDs = await downloadService.downloadedSongIds(serverId: activeServerID)
+        songs = songs.map { $0.withDownloaded(savedIDs.contains($0.id)) }
+    }
+
+    /// Keeps the in-flight album download flag and the header's progress state in step.
+    private func setAlbumDownloadSubmitted(_ submitted: Bool) {
+        submittedAlbumDownload = submitted
+        isDownloadingAlbum = submitted
+    }
+
+    private func reportDownloadFailure(_ failure: any Error, ignoringCancellation: Bool) {
+        if ignoringCancellation && UserFacingError.isCancellation(failure) { return }
+        toastService.showError(UserFacingError.from(failure).displayMessage)
     }
 
     func cancelAlbumDownload() async {
-        guard let serverId = serverState.activeServer?.id else { return }
+        guard let activeServerID = serverState.activeServer?.id else { return }
         downloadBadgeRevision &+= 1
         defer { downloadBadgeRevision &+= 1 }
-        if let id = loadedAlbum?.id { await downloadService.cancelAlbumDownload(albumId: id, serverId: serverId) }
-        for song in songs {
-            await downloadService.cancelDownload(songId: song.id, serverId: serverId)
-        }
+        await downloadService.cancelAlbumDownload(albumId: displayAlbumID, serverId: activeServerID)
         isDownloadingAlbum = false
     }
 
+    func syncAlbumDownloadActivity(_ active: Bool) {
+        isDownloadingAlbum = active || submittedAlbumDownload
+    }
+
     func downloadSong(id: String) async {
-        guard let song = loadedAlbum?.song?.first(where: { $0.id == id }),
-              let serverId = serverState.activeServer?.id else { return }
+        guard let activeServerID = serverState.activeServer?.id,
+              let track = albumPayload?.song?.first(where: { $0.id == id }) else { return }
         downloadBadgeRevision &+= 1
         downloadingIds.insert(id)
         defer {
@@ -562,49 +636,33 @@ final class AlbumDetailViewModel {
             downloadBadgeRevision &+= 1
         }
         do {
-            try await downloadService.download(song: song, serverId: serverId)
+            try await downloadService.download(song: track, serverId: activeServerID)
         } catch {
-            toastService.showError(UserFacingError.from(error).displayMessage)
+            reportDownloadFailure(error, ignoringCancellation: false)
         }
-        let allDownloaded = await downloadService.downloadedSongIds(serverId: serverId)
-        if let idx = songs.firstIndex(where: { $0.id == id }) {
-            songs[idx] = songs[idx].withDownloaded(allDownloaded.contains(id))
-        }
+        let savedIDs = await downloadService.downloadedSongIds(serverId: activeServerID)
+        guard let row = songs.firstIndex(where: { $0.id == id }) else { return }
+        songs[row] = songs[row].withDownloaded(savedIDs.contains(id))
     }
 
     func downloadMissingTracks() async {
-        guard let album = loadedAlbum,
-              let serverId = serverState.activeServer?.id,
-              let allSongs = album.song else { return }
-        let downloadedIds = Set(songs.filter { $0.isDownloaded }.map(\.id))
-        let missing = allSongs.filter { !downloadedIds.contains($0.id) }
-        guard !missing.isEmpty else { return }
-        downloadBadgeRevision &+= 1
-        isDownloadingAlbum = true
-        defer {
-            isDownloadingAlbum = false
-            downloadBadgeRevision &+= 1
-        }
-        var anyFailed = false
-        for song in missing {
-            do {
-                try await downloadService.download(song: song, serverId: serverId)
-            } catch {
-                anyFailed = true
-            }
-        }
-        let allDownloaded = await downloadService.downloadedSongIds(serverId: serverId)
-        songs = songs.map { $0.withDownloaded(allDownloaded.contains($0.id)) }
-        if anyFailed, !songs.contains(where: { $0.isDownloaded }) {
-            toastService.showError(UserFacingError.downloadFailed.displayMessage)
-        }
+        // The album batch skips existing verified tracks and owns cancellation for its pending work.
+        await downloadAlbum()
     }
 
-    func deleteDownload() async {
-        guard let serverId = serverState.activeServer?.id else { return }
+    func deleteDownload(albumID: String? = nil) async {
+        let key = LoadKey(serverState)
+        guard let identity = key.identity else { return }
+        let generation = loadGeneration
         downloadBadgeRevision &+= 1
         defer { downloadBadgeRevision &+= 1 }
-        try? await downloadService.remove(albumId: displayAlbumID, serverId: serverId)
-        songs = songs.map { $0.withDownloaded(false) }
+        do {
+            try await downloadService.remove(albumId: albumID ?? displayAlbumID, serverId: identity.serverID)
+            await refreshDownloadBadges(serverId: identity.serverID, generation: generation, key: key)
+        } catch {
+            if !UserFacingError.isCancellation(error), serverState.requestIsCurrent(identity) {
+                toastService.showError(UserFacingError.downloadRemovalFailed.displayMessage)
+            }
+        }
     }
 }

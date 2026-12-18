@@ -1,3 +1,10 @@
+// Luma — Music client for Subsonic/OpenSubsonic servers
+// Copyright holders: see COPYRIGHT and NOTICE in the project root.
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 import AVFoundation
 import MediaToolbox
 import Synchronization
@@ -175,7 +182,7 @@ final class NativePlaybackAnalysisPlayer {
         // A silent decoder and the audible player are independent clocks. Correct large
         // drift, but keep the tap active while the decoder plays: gating analysis on
         // sub-frame sync left the tap active for only a few milliseconds after each seek,
-        // which is too short for the Lyricify confirmation/decay window.
+        // which is too short for the bass follower's attack/release window.
         if !seeking, drift > Self.driftTolerance,
            ProcessInfo.processInfo.systemUptime - lastSeekTime >= Self.correctionInterval {
             seek(to: next.position - timelineOffset)

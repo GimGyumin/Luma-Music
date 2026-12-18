@@ -5,6 +5,7 @@
 
 import SwiftUI
 import AppIntents
+import WidgetKit
 
 /// Shared copy and chrome used by every widget family so the extension keeps one
 /// visual language even though it does not link the app's string catalog.
@@ -23,58 +24,51 @@ enum WidgetChrome {
     static var pause: String { text(korean: "일시 정지", english: "Pause") }
 }
 
-/// Translucent card surface matching the monochrome Apple Music widget chrome.
-/// A material keeps the wallpaper tint on the Home Screen while the gradient
-/// keeps text legible on dark and light backgrounds.
+/// Widget surface. A playback card is a smooth two-stop gradient of the
+/// cover's colour; Pins and Recommendations use the neutral card.
 struct WidgetCardBackground: View {
-    /// Currently playing cover color. Recommendations/Pins leave this nil and
-    /// keep the neutral glass card.
-    var tint: Color? = nil
+    var palette: WidgetArtworkPalette? = nil
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        ZStack {
-            if tint == nil {
-                Rectangle()
-                    .fill(.ultraThinMaterial)
-            }
-
-            // Tinted cards are opaque: the Home Screen wallpaper must not dominate
-            // the cover-derived album tone. The black/white base keeps the primary
-            // label readable in both appearances.
-            Rectangle()
-                .fill(colorScheme == .dark ? Color.black : Color.white)
-                .opacity(tint == nil ? 0.18 : 0.66)
-
-            if let tint {
-                Rectangle()
-                    .fill(tint)
-                    .opacity(colorScheme == .dark ? 0.34 : 0.24)
-
-                LinearGradient(
-                    colors: [
-                        tint.opacity(colorScheme == .dark ? 0.46 : 0.30),
-                        tint.opacity(colorScheme == .dark ? 0.20 : 0.12),
-                        Color.black.opacity(colorScheme == .dark ? 0.28 : 0.04)
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-            }
-
-            Rectangle()
-                .fill(Color.black.opacity(colorScheme == .dark ? 0.10 : 0.01))
-
-            LinearGradient(
-                colors: [
-                    Color.white.opacity(colorScheme == .dark ? 0.10 : 0.32),
-                    Color.clear,
-                    Color.black.opacity(colorScheme == .dark ? 0.16 : 0.04)
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
+        if let palette {
+            LinearGradient(colors: [palette.top, palette.bottom], startPoint: .top, endPoint: .bottom)
+        } else if colorScheme == .dark {
+            LinearGradient(colors: [WidgetArtworkPalette.neutral.top, WidgetArtworkPalette.neutral.bottom],
+                           startPoint: .top, endPoint: .bottom)
+        } else {
+            LinearGradient(colors: [.white, Color(.sRGB, red: 0.95, green: 0.95, blue: 0.97)],
+                           startPoint: .top, endPoint: .bottom)
         }
+    }
+}
+
+/// Applies the widget background and keeps text readable on it.
+///
+/// - Full colour: a playback card is dark in both appearances (lightness ≤ 0.45),
+///   so its content uses the dark scheme.
+/// - Accented / vibrant (tinted Home Screen, Lock Screen, StandBy night): the
+///   system removes or recolours the container background, so no cover colour
+///   or forced scheme is applied and the system keeps text legible.
+struct WidgetArtworkBackground: ViewModifier {
+    let palette: WidgetArtworkPalette?
+    @Environment(\.widgetRenderingMode) private var renderingMode
+    @Environment(\.colorScheme) private var systemScheme
+
+    private var effective: WidgetArtworkPalette? { renderingMode == .fullColor ? palette : nil }
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.colorScheme, effective == nil ? systemScheme : .dark)
+            .containerBackground(for: .widget) {
+                WidgetCardBackground(palette: effective)
+            }
+    }
+}
+
+extension View {
+    func lumaWidgetBackground(_ palette: WidgetArtworkPalette? = nil) -> some View {
+        modifier(WidgetArtworkBackground(palette: palette))
     }
 }
 
@@ -88,14 +82,12 @@ struct WidgetCoverArtView: View {
             if let image {
                 Image(platformImage: image)
                     .resizable()
+                    // Tinted Home Screen: show the cover as a desaturated image in
+                    // the user's tint instead of a flat silhouette.
+                    .widgetAccentedRenderingMode(.accentedDesaturated)
                     .aspectRatio(contentMode: .fill)
             } else {
-                ZStack {
-                    Color.primary.opacity(0.08)
-                    Image(systemName: "music.note")
-                        .font(.system(size: max(12, cornerRadius * 1.2), weight: .medium))
-                        .foregroundStyle(.secondary)
-                }
+                MusicPlaceholderArtwork()
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
@@ -104,7 +96,7 @@ struct WidgetCoverArtView: View {
 
 /// The small monochrome music note that anchors every card's top-right corner.
 struct WidgetMusicNote: View {
-    var size: CGFloat = 20
+    var size: CGFloat = 22
 
     var body: some View {
         Image(systemName: "music.note")
@@ -113,22 +105,22 @@ struct WidgetMusicNote: View {
     }
 }
 
-/// Capsule "Play" label used by the featured area of the Recently Played cards.
+/// Capsule Play / Pause label on the featured area of a playback card.
 struct WidgetPlayPillLabel: View {
     let title: String
     var systemImage: String = "play.fill"
     var height: CGFloat = 30
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 7) {
             Image(systemName: systemImage)
-                .font(.system(size: height * 0.42, weight: .bold))
+                .font(.system(size: height * 0.46, weight: .bold))
             Text(title)
                 .font(.system(size: height * 0.5, weight: .semibold))
                 .lineLimit(1)
         }
         .foregroundStyle(.primary)
-        .padding(.horizontal, height * 0.46)
+        .padding(.horizontal, height * 0.52)
         .frame(height: height)
         .background(.primary.opacity(0.12), in: Capsule())
     }
@@ -158,7 +150,7 @@ struct WidgetCircularPlayIndicator: View {
 
     var body: some View {
         Image(systemName: "play.fill")
-            .font(.system(size: size * 0.38, weight: .bold))
+            .font(.system(size: size * 0.42, weight: .bold))
             .foregroundStyle(.primary.opacity(0.88))
             .frame(width: size, height: size)
             .background(.primary.opacity(0.12), in: Circle())
@@ -173,66 +165,11 @@ struct WidgetSectionHeader: View {
     var body: some View {
         HStack(alignment: .center, spacing: 8) {
             Text(title)
-                .font(.system(size: 16, weight: .semibold))
+                .font(.system(size: 17, weight: .bold))
                 .foregroundStyle(.primary)
                 .lineLimit(1)
             Spacer(minLength: 6)
             WidgetMusicNote(size: noteSize)
-        }
-    }
-}
-
-/// A single recently played row: cover, title/artist, and a trailing play circle.
-/// The circle is a sibling of the link rather than its child so WidgetKit routes
-/// its tap to `WidgetPlayTrackIntent` instead of opening the app.
-struct WidgetTrackRow: View {
-    let item: SharedTrackInfo
-    let image: PlatformImage?
-    var destination: URL? = nil
-    var coverSize: CGFloat = 34
-    var titleSize: CGFloat = 14
-    var artistSize: CGFloat = 12
-    var playSize: CGFloat = 24
-    var playIntent: WidgetPlayTrackIntent? = nil
-
-    var body: some View {
-        HStack(spacing: 9) {
-            if let destination {
-                Link(destination: destination) { content }
-            } else {
-                content
-            }
-
-            if let playIntent {
-                Button(intent: playIntent) {
-                    WidgetCircularPlayIndicator(size: playSize)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(Text(WidgetChrome.play))
-            } else {
-                WidgetCircularPlayIndicator(size: playSize)
-            }
-        }
-    }
-
-    private var content: some View {
-        HStack(spacing: 9) {
-            WidgetCoverArtView(image: image, cornerRadius: max(5, coverSize * 0.18))
-                .frame(width: coverSize, height: coverSize)
-
-            VStack(alignment: .leading, spacing: 1) {
-                Text(item.title)
-                    .font(.system(size: titleSize, weight: .medium))
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
-                Text(item.artist)
-                    .font(.system(size: artistSize))
-                    .foregroundStyle(.primary.opacity(0.62))
-                    .lineLimit(1)
-            }
-
-            Spacer(minLength: 4)
         }
     }
 }

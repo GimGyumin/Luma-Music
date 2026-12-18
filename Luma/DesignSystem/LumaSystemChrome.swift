@@ -6,23 +6,6 @@
 import SwiftUI
 
 extension View {
-    /// Shared wording and semantic roles; presentation and action colors belong to the system.
-    func lumaDestructiveAlert(
-        _ title: LocalizedStringResource,
-        isPresented: Binding<Bool>,
-        message: LocalizedStringResource,
-        destructiveButtonTitle: LocalizedStringResource = "Remove",
-        cancelButtonTitle: LocalizedStringResource = "Cancel",
-        onDestructive: @escaping () -> Void
-    ) -> some View {
-        alert(title, isPresented: isPresented) {
-            Button(destructiveButtonTitle, role: .destructive, action: onDestructive)
-            Button(cancelButtonTitle, role: .cancel) {}
-        } message: {
-            Text(message)
-        }
-    }
-
     /// String convenience for dynamic titles (e.g. count-based confirmations).
     func lumaDestructiveAlert(
         _ title: String,

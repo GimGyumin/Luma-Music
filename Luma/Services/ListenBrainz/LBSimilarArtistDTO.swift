@@ -5,32 +5,40 @@
 
 import Foundation
 
-/// Top-level DTO for `POST https://listenbrainz.org/artist/{mbid}/`.
-/// This is a fat page endpoint; only `similarArtists` is consumed.
+/// Answer of `POST https://listenbrainz.org/artist/{mbid}/`.
+///
+/// The endpoint returns everything the artist page shows; Luma reads only `similarArtists`.
 nonisolated struct LBSimilarArtistsResponse: Decodable, Sendable {
     let similarArtists: LBSimilarArtistsPayload
 }
 
+/// The `similarArtists` object. Entries that cannot be decoded are skipped, so one bad entry
+/// does not cost the rest of the list.
 nonisolated struct LBSimilarArtistsPayload: Decodable, Sendable {
     let artists: [LBSimilarArtistDTO]
 
+    private enum CodingKeys: String, CodingKey {
+        case artists
+    }
+
     init(from decoder: any Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        let failable = try container.decode([LBFailableArtistDTO].self, forKey: .artists)
-        artists = failable.compactMap { $0.value }
+        let keyed = try decoder.container(keyedBy: CodingKeys.self)
+        let slots = try keyed.decode([LBLenientArtistSlot].self, forKey: .artists)
+        artists = slots.compactMap { $0.artist }
     }
-
-    private enum CodingKeys: String, CodingKey { case artists }
 }
 
-/// Tolerant wrapper: silently drops entries that fail to decode (e.g. missing required fields).
-private nonisolated struct LBFailableArtistDTO: Decodable, Sendable {
-    let value: LBSimilarArtistDTO?
+/// Decodes one array element, keeping `nil` instead of failing when the element is malformed
+/// (for example when a required field is missing).
+private nonisolated struct LBLenientArtistSlot: Decodable, Sendable {
+    let artist: LBSimilarArtistDTO?
+
     nonisolated init(from decoder: any Decoder) throws {
-        value = try? LBSimilarArtistDTO(from: decoder)
+        artist = try? LBSimilarArtistDTO(from: decoder)
     }
 }
 
+/// One similar artist as ListenBrainz describes it.
 nonisolated struct LBSimilarArtistDTO: Decodable, Sendable {
     let artistMbid: String
     let name: String

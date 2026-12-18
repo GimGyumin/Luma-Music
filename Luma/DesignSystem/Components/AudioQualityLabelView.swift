@@ -1,9 +1,12 @@
+// Luma — Music client for Subsonic/OpenSubsonic servers
+// Copyright holders: see COPYRIGHT and NOTICE in the project root.
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 import SwiftUI
-#if os(iOS)
 import UIKit
-#elseif os(macOS)
-import AppKit
-#endif
 
 struct AudioQualityLabelView: View {
     enum Style {
@@ -19,8 +22,6 @@ struct AudioQualityLabelView: View {
     var foreground: Color = .primary
     /// When false, renders plain label text (no glass capsule, padding, or detail sheet).
     var interactive: Bool = true
-    /// Player scrubber: flat fill only — never Liquid Glass.
-    var usesGlass: Bool = false
     var style: Style = .pill
     var compact: Bool = false
     /// Full-player reference uses the bare lossless mark on the scrubber row,
@@ -57,23 +58,17 @@ struct AudioQualityLabelView: View {
                             .background {
                                 if showsChipBackground {
                                     RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                        .fill(foreground.opacity(compact ? 0.16 : (usesGlass ? 0.18 : 0.22)))
+                                        .fill(foreground.opacity(compact ? 0.16 : 0.22))
                                 }
                             }
                             .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
                     }
                 }
                 .buttonStyle(.plain)
-                #if os(iOS)
                 .lumaFullScreenCover(isPresented: $showDetail) {
                     AudioQualityDetailOverlay(quality: quality, isPresented: $showDetail)
                         .presentationBackground(.clear)
                 }
-                #elseif os(macOS)
-                .popover(isPresented: $showDetail, arrowEdge: .bottom) {
-                    MacAudioQualityPopover(quality: quality, isPresented: $showDetail)
-                }
-                #endif
             } else if style == .scrubberAtmos {
                 atmosWordmark
             } else {
@@ -84,123 +79,44 @@ struct AudioQualityLabelView: View {
     }
 
     private var atmosWordmark: some View {
-        HStack(spacing: 3) {
-            AudioFormatSymbol(quality: quality, height: 12)
+        mark(height: 12, spacing: 3, font: .system(size: 16, weight: .medium))
+            .foregroundStyle(foreground.opacity(0.78))
+            .fixedSize(horizontal: true, vertical: false)
+    }
+
+    private var pillContent: some View {
+        mark(height: 10, spacing: 6, font: .system(size: 12, weight: .semibold))
+            .fixedSize(horizontal: true, vertical: false)
+    }
+
+    private var albumMark: some View {
+        mark(height: 9, spacing: 4, font: .system(size: 13, weight: .medium))
+    }
+
+    private func mark(height: CGFloat, spacing: CGFloat, font: Font) -> some View {
+        HStack(spacing: spacing) {
+            AudioFormatSymbol(quality: quality, height: height)
             Text(quality.title)
-                .font(.system(size: 16, weight: .medium))
+                .font(font)
                 .lineLimit(1)
         }
-        .foregroundStyle(foreground.opacity(0.78))
-        .fixedSize(horizontal: true, vertical: false)
-    }
-
-    @ViewBuilder
-    private var pillContent: some View {
-        switch quality {
-        case .dolbyAtmos, .dolby, .multichannel:
-            HStack(spacing: 6) {
-                AudioFormatSymbol(quality: quality, height: 10)
-                Text(quality.title)
-                    .font(.system(size: 12, weight: .semibold))
-                    .lineLimit(1)
-            }
-            .fixedSize(horizontal: true, vertical: false)
-        case .hiResLossless, .lossless:
-            HStack(spacing: 6) {
-                losslessMark(height: 10)
-                Text(quality.title)
-                    .font(.system(size: 12, weight: .semibold))
-                    .lineLimit(1)
-            }
-            .fixedSize(horizontal: true, vertical: false)
-        }
-    }
-
-    @ViewBuilder
-    private var albumMark: some View {
-        switch quality {
-        case .dolbyAtmos, .dolby, .multichannel:
-            HStack(spacing: 4) {
-                AudioFormatSymbol(quality: quality, height: 9)
-                Text(quality.title)
-                    .font(.system(size: 13, weight: .medium))
-                    .lineLimit(1)
-            }
-        case .hiResLossless, .lossless:
-            HStack(spacing: 4) {
-                losslessMark(height: 9)
-                Text(quality.title)
-                    .font(.system(size: 13, weight: .medium))
-                    .lineLimit(1)
-            }
-        }
-    }
-
-    /// Fixed aspect so the wide ALAC mark can’t steal HStack width and wrap the title.
-    private func losslessMark(height: CGFloat) -> some View {
-        Image("AppleLosslessMark")
-            .renderingMode(.template)
-            .resizable()
-            .scaledToFit()
-            .frame(width: height * 1.85, height: height)
-            .accessibilityHidden(true)
     }
 }
-
-#if os(macOS)
-/// A native popover avoids creating a second transparent sheet window behind the quality card.
-private struct MacAudioQualityPopover: View {
-    let quality: AudioQualityKind
-    @Binding var isPresented: Bool
-
-    var body: some View {
-        VStack(spacing: LumaSpacing.m) {
-            switch quality {
-            case .dolbyAtmos, .dolby, .multichannel:
-                AudioFormatSymbol(quality: quality, height: 26)
-            case .hiResLossless, .lossless:
-                Image("AppleLosslessMark")
-                    .renderingMode(.template)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 48, height: 26)
-            }
-
-            Text(quality.title)
-                .font(.headline)
-
-            Text(quality.detailLine)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-
-            Button("Audio Quality Settings") {
-                UserDefaults.standard.set(
-                    SettingsTab.playback.rawValue,
-                    forKey: lumaSettingsSelectedTabKey
-                )
-                isPresented = false
-                DispatchQueue.main.async {
-                    NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
-                }
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(LumaColors.accent)
-            .controlSize(.large)
-        }
-        .padding(22)
-        .frame(width: 300)
-    }
-}
-#endif
 
 /// Centered card — Apple alert–style scale + fade (not a bottom sheet).
 private struct AudioQualityDetailOverlay: View {
     let quality: AudioQualityKind
     @Binding var isPresented: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.appContainer) private var container
+    @State private var showsSettings = false
     @State private var appeared = false
     @State private var dragOffset: CGFloat = 0
+
+    private var betterAvailable: String? {
+        return PlaybackQualityPresentation.betterAvailable(than: quality,
+                                                          catalog: container?.playerState.currentTrack)
+    }
 
     private var dismissAnimation: Animation {
         LumaAnimation.dismiss(reduceMotion: reduceMotion)
@@ -217,21 +133,10 @@ private struct AudioQualityDetailOverlay: View {
                 .onTapGesture { dismiss() }
 
             VStack(spacing: 0) {
-                Group {
-                    switch quality {
-                    case .dolbyAtmos, .dolby, .multichannel:
-                        AudioFormatSymbol(quality: quality, height: 42)
-                    case .hiResLossless, .lossless:
-                        Image("AppleLosslessMark")
-                            .renderingMode(.template)
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: 76, height: 42)
-                    }
-                }
-                .foregroundStyle(Color.white.opacity(0.62))
-                .padding(.top, LumaSpacing.s)
-                .padding(.bottom, 36)
+                AudioFormatSymbol(quality: quality, height: 42)
+                    .foregroundStyle(Color.white.opacity(0.62))
+                    .padding(.top, LumaSpacing.s)
+                    .padding(.bottom, 36)
 
                 Text(quality.title)
                     .font(.title3.weight(.semibold))
@@ -244,17 +149,22 @@ private struct AudioQualityDetailOverlay: View {
                     .foregroundStyle(Color.white.opacity(0.48))
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.bottom, LumaSpacing.l)
+                    .padding(.bottom, betterAvailable == nil ? LumaSpacing.l : LumaSpacing.s)
+
+                if let betterAvailable {
+                    Text(betterAvailable)
+                        .font(.body)
+                        .foregroundStyle(.white)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.bottom, LumaSpacing.l)
+                }
 
                 Button {
-                    #if os(iOS)
-                    // Leave the player and open Luma's own Audio Quality screen,
-                    // not the system Settings app.
-                    NotificationCenter.default.post(name: .lumaOpenAudioQualitySettings, object: nil)
-                    dismiss()
-                    #elseif os(macOS)
-                    NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
-                    #endif
+                    // Present from the current host. Dismissing both this cover
+                    // and Now Playing before opening a root sheet races UIKit.
+                    showsSettings = true
                 } label: {
                     Text("Audio Quality Settings")
                         .font(.body.weight(.semibold))
@@ -318,6 +228,21 @@ private struct AudioQualityDetailOverlay: View {
         .onAppear {
             withAnimation(LumaAnimation.present(reduceMotion: reduceMotion)) {
                 appeared = true
+            }
+        }
+        .sheet(isPresented: $showsSettings, onDismiss: dismiss) {
+            if let settings = container?.streamingSettings {
+                NavigationStack {
+                    AudioQualitySettingsView(settings: settings)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                LumaToolbarCloseButton { showsSettings = false }
+                                    .accessibilityIdentifier("player.audio-quality.close")
+                            }
+                        }
+                }
+                .presentationDetents([.large])
+                .presentationDragIndicator(.hidden)
             }
         }
     }

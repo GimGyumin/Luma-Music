@@ -6,17 +6,18 @@
 import Foundation
 import SwiftData
 
+/// An audio file held in the streaming cache, together with enough metadata to list it offline.
 @Model
 final class CachedTrack {
     var id: UUID
     var songId: String
     var serverId: UUID
-    var filePath: String        // relative to Documents/app.luma/audio/
+    var filePath: String        // path inside Documents/app.luma/audio/
     var fileSize: Int64
     var mimeType: String
     var transferIdentity: Data?
-    // Display metadata captured when the streaming cache is filled. Optional so
-    // existing stores migrate without a versioned schema.
+    // Labels recorded when the file entered the cache. All optional, which lets
+    // older stores pick them up without a schema version bump.
     var title: String?
     var artist: String?
     var artistId: String?
@@ -29,11 +30,11 @@ final class CachedTrack {
     var genre: String?
     var year: Int?
     var audioFormat: String?
-    /// The audio inventory includes automatic entries and user-protected pins.
+    /// Distinguishes files the user asked to keep from entries the cache manages on its own.
     var isPinned: Bool?
     var cachedAt: Date
-    /// Last successful playback/cache hit. Optional so existing stores migrate
-    /// without a versioned schema; `cachedAt` remains the fallback.
+    /// When the file was last played or served from the cache. Optional for the same migration reason;
+    /// readers fall back to `cachedAt` when it is missing.
     var lastAccessedAt: Date?
 
     init(
@@ -43,7 +44,7 @@ final class CachedTrack {
         filePath: String,
         fileSize: Int64,
         mimeType: String,
-        cachedAt: Date = Date(),
+        cachedAt: Date = .now,
         lastAccessedAt: Date? = nil
     ) {
         self.id = id
@@ -53,6 +54,7 @@ final class CachedTrack {
         self.fileSize = fileSize
         self.mimeType = mimeType
         self.cachedAt = cachedAt
+        // A new entry counts as accessed at the moment it was cached unless told otherwise.
         self.lastAccessedAt = lastAccessedAt ?? cachedAt
     }
 }

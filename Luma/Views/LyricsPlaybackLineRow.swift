@@ -9,6 +9,7 @@ import SwiftSonic
 @MainActor
 struct LyricsInstrumentalGapLeaf: View {
     @Bindable var viewModel: LyricsViewModel
+    var compactIntro = false
     var body: some View {
         if viewModel.hasInstrumentalGap {
             TimelineView(.animation(minimumInterval: PerformanceGovernor.shared.budget.lyricsRenderInterval,
@@ -18,7 +19,8 @@ struct LyricsInstrumentalGapLeaf: View {
                 LyricInstrumentalDotsView(progress: Double(elapsed) / Double(duration),
                     elapsedMs: Double(elapsed), durationMs: Double(duration),
                     isIntro: viewModel.instrumentalGapAfterIndex == nil,
-                    allowsMotion: PerformanceGovernor.shared.budget.allowsLyricScrollMotion)
+                    allowsMotion: PerformanceGovernor.shared.budget.allowsLyricScrollMotion,
+                    compactIntro: compactIntro)
             }
         }
     }
@@ -37,15 +39,36 @@ struct LyricsPlaybackLineRow: View {
     var textAlignment: TextAlignment = .leading
     var primaryFontSize: CGFloat = 36
     var stageEmphasis: Bool = false
+    var iPadStage: Bool = false
     var usesSpeakerLayout: Bool = false
     var horizontalInset: CGFloat = 32
+    var revealsChromeOnTap = false
     let onTap: () -> Void
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
 
     private var followsPlayback: Bool { viewModel.followsPlayback }
+    private var canSeek: Bool {
+        followsPlayback && viewModel.displayRows.indices.contains(index)
+            && viewModel.displayRows[index].startMs != nil
+    }
+    private var needsReadingContrast: Bool {
+        dynamicTypeSize.isAccessibilitySize || colorSchemeContrast == .increased
+    }
     private var isSecondary: Bool { viewModel.isSecondaryAgent(at: index) }
     private var isCurrent: Bool { followsPlayback && viewModel.emphasizedLineIndices.contains(index) }
+    private var followsWordClock: Bool { isCurrent || viewModel.soundingWordRows.contains(index) }
+    /// Only the current line and lines already passed show unsung words dimmed.
+    private var dimsUnsungWords: Bool { isCurrent || viewModel.currentLineIndex.map { index < $0 } == true }
+    /// Rows whose words fill from the playback clock (TTML or server karaoke cues).
+    private var hasWordFill: Bool {
+        followsPlayback && (viewModel.lyricDocument?.timing == .word
+            || viewModel.hasKaraokePlayback && viewModel.cueLine(at: index)?.cue.isEmpty == false)
+    }
     private var currentLineIndex: Int? { viewModel.currentLineIndex }
-    private var karaokeByteEnd: Int? { isCurrent ? viewModel.karaokeByteEnds[index] : nil }
+    private var isWaitingForIntro: Bool {
+        viewModel.hasInstrumentalGap && viewModel.instrumentalGapAfterIndex == nil
+    }
     private var cueLine: CueLine? { viewModel.cueLine(at: index) }
     private var nextLyricStartMs: Int? { viewModel.nextLyricStartMs(after: index) }
     private var isTTMLWordTiming: Bool { viewModel.lyricDocument?.timing == .word }
@@ -57,7 +80,7 @@ struct LyricsPlaybackLineRow: View {
         switch alignment { case .center: return .center; case .trailing: return .trailing; default: return .leading }
     }
     private var resolvedFontSize: CGFloat { isSecondary ? primaryFontSize * 0.82 : primaryFontSize }
-    private var secondaryLyricOpacity: Double { isCurrent ? 1 : 0.45 }
+    private var secondaryLyricOpacity: Double { isCurrent || needsReadingContrast ? 1 : 0.45 }
     private var speakerSideInset: CGFloat { usesSpeakerLayout ? 64 : 0 }
     private var translationFontSize: CGFloat {
         // Docked lyrics use a 17 pt primary line, so keep its translation legible
@@ -76,11 +99,12 @@ struct LyricsPlaybackLineRow: View {
         return viewModel.pronunciationPairs[index]
     }
     private var emphasisOpacity: Double {
+        if needsReadingContrast { return 1 }
         guard followsPlayback else { return 1 }
         if viewModel.isUserScrolling { return isCurrent ? 1 : (isSecondary ? 0.50 : 0.64) }
         if isSecondary { return isCurrent ? 0.84 : 0.44 }
         if isCurrent { return 1 }
-        guard let currentLineIndex else { return 0.34 }
+        guard let currentLineIndex else { return isWaitingForIntro ? 0.24 : 0.34 }
         switch abs(index - currentLineIndex) {
         case 1: return index > currentLineIndex ? 0.46 : 0.40
         case 2: return 0.32
@@ -94,7 +118,13 @@ struct LyricsPlaybackLineRow: View {
     }
     /// Active glyphs stay sharp. Browsing restores legibility until follow mode resumes.
     private var emphasisBlur: CGFloat {
-        guard followsPlayback, !viewModel.isUserScrolling, !isCurrent, let currentLineIndex else { return 0 }
+        guard !needsReadingContrast, followsPlayback, !viewModel.isUserScrolling, !isCurrent else { return 0 }
+        // Every visible non-current row is a separate Gaussian pass on each line
+        // change. In Low Power Mode, under heat or during library preparation the
+        // depth effect gives way; dimming alone keeps the current line distinct.
+        guard LumaPerformance.budget.allowsDecorativeMotion else { return 0 }
+        guard let currentLineIndex else { return isWaitingForIntro ? 3 : 0 }
+        if iPadStage, !viewModel.isPlaying, index == currentLineIndex - 1 { return 0 }
         if isSecondary { return 1.5 }
         switch abs(index - currentLineIndex) {
         case 1: return index < currentLineIndex ? 2.4 : 2.0
@@ -110,17 +140,6 @@ struct LyricsPlaybackLineRow: View {
             reduceMotion: reduceMotion
         )
     }
-    private var translationAnimation: Animation? {
-        guard let lineMotionDuration else { return nil }
-        return .easeInOut(duration: min(0.38, lineMotionDuration))
-    }
-    private var translationTransition: AnyTransition {
-        if reduceMotion { return .opacity }
-        return .asymmetric(
-            insertion: .opacity.combined(with: .offset(y: -6)).combined(with: .scale(scale: 0.98, anchor: scaleAnchor)),
-            removal: .opacity.combined(with: .offset(y: -4))
-        )
-    }
     private var backingOverlayTransition: AnyTransition {
         if reduceMotion { return .opacity }
         return .asymmetric(
@@ -131,7 +150,7 @@ struct LyricsPlaybackLineRow: View {
     private func settledTime(_ words: [LyricDisplayWord]) -> Int {
         let start = words.map(\.startMs).min() ?? 0
         let end = words.map { max($0.endMs, $0.startMs + 280) }.max() ?? cueLine?.end ?? start
-        return Int(AMLLGlyphStyle.settledTime(startMs: Double(start), endMs: Double(end)))
+        return Int(LyricGlyphMotion.restTime(start: Double(start), end: Double(end)))
     }
 
     private var lineAnimation: Animation? {
@@ -145,45 +164,58 @@ struct LyricsPlaybackLineRow: View {
     var body: some View {
         if line.isBlank {
             Spacer().frame(height: max(28, primaryFontSize * 0.85)).id(index)
+                .accessibilityHidden(true)
         } else {
-            VStack(alignment: alignment, spacing: isSecondary ? 6 : 8) {
-                // 1. Lead lyric
-                leadLyric
-
-                // 2. Pronunciation
-                pronunciationLine
-
-                // 3. Backing overlay
-                backingOverlay
-
-                // 4. Main translation
-                mainTranslation
-
-                // Reserve backing layout without showing future chorus text. Its clock
-                // follows x-bg timestamps, including overlap beyond the lead's end.
-                backgroundLine
+            Group {
+                if canSeek || revealsChromeOnTap {
+                    Button(action: onTap) { rowContent }
+                        .buttonStyle(.plain)
+                        .accessibilityHint(revealsChromeOnTap ? Text("Show controls") : Text("Seek to this line"))
+                } else {
+                    rowContent
+                        .accessibilityElement(children: .combine)
+                }
             }
-            .blur(radius: emphasisBlur)
-            .animation(reduceMotion || isCurrent ? nil : .easeOut(duration: 0.22), value: emphasisBlur)
-            .opacity(emphasisOpacity)
-            .scaleEffect(emphasisScale, anchor: scaleAnchor)
-            .offset(y: isCurrent && !reduceMotion && !viewModel.isUserScrolling ? -2 : 0)
-            .animation(lineAnimation, value: currentLineIndex)
-            .animation(lineAnimation, value: isCurrent)
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: viewModel.isUserScrolling)
-            .animation(translationAnimation, value: showTranslation)
-            .padding(.horizontal, usesSpeakerLayout ? 18 : horizontalInset)
-            .padding(.leading, { if alignment == .trailing { return speakerSideInset }; if isSecondary { return usesSpeakerLayout ? 12 : 20 }; return 0 }())
-            .padding(.trailing, alignment == .leading && usesSpeakerLayout && !isSecondary ? speakerSideInset : 0)
-            .padding(.top, isSecondary ? 2 : 0)
-            .frame(maxWidth: .infinity, alignment: frameAlignment).contentShape(Rectangle())
-            .id(index).onTapGesture(perform: onTap)
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(followsPlayback ? .isButton : [])
-            .accessibilityAction { onTap() }
-            .accessibilityValue(isCurrent && followsPlayback ? Text("Now Playing") : Text(""))
-            .accessibilityHint(followsPlayback ? String(localized: "Seek to this line", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale) : "")
+            .accessibilityValue(isCurrent ? Text("Now Playing") : Text(""))
+            .id(index)
         }
+    }
+
+    private var rowContent: some View {
+        VStack(alignment: alignment, spacing: isSecondary ? 6 : 8) {
+            // 1. Lead lyric
+            leadLyric
+
+            // 2. Pronunciation
+            pronunciationLine
+
+            // 3. Backing overlay
+            backingOverlay
+
+            // 4. Main translation
+            mainTranslation
+
+            // Reserve backing layout without showing future chorus text. Its clock
+            // follows x-bg timestamps, including overlap beyond the lead's end.
+            backgroundLine
+        }
+        .blur(radius: emphasisBlur)
+        .animation(reduceMotion || isCurrent ? nil : .easeOut(duration: 0.22), value: emphasisBlur)
+        .opacity(emphasisOpacity)
+        // A word-filled line switches to current in one step: its unsung words
+        // drop to 40 % at once, so a row still fading up would dip below both
+        // states and read as the line turning off and on again.
+        .animation(isCurrent && hasWordFill ? nil : lineAnimation, value: emphasisOpacity)
+        .scaleEffect(emphasisScale, anchor: scaleAnchor)
+        .offset(y: isCurrent && !reduceMotion && !viewModel.isUserScrolling ? -2 : 0)
+        .animation(lineAnimation, value: currentLineIndex)
+        .animation(lineAnimation, value: isCurrent)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: viewModel.isUserScrolling)
+        .padding(.horizontal, usesSpeakerLayout ? 18 : horizontalInset)
+        .padding(.leading, { if alignment == .trailing { return speakerSideInset }; if isSecondary { return usesSpeakerLayout ? 12 : 20 }; return 0 }())
+        .padding(.trailing, alignment == .leading && usesSpeakerLayout && !isSecondary ? speakerSideInset : 0)
+        .padding(.top, isSecondary ? 2 : 0)
+        .frame(maxWidth: .infinity, alignment: frameAlignment).contentShape(Rectangle())
     }
 
     // MARK: - Row sections
@@ -193,14 +225,15 @@ struct LyricsPlaybackLineRow: View {
         Group {
             if !alignedPronunciation.isEmpty {
                 LyricsPairedPronunciationLine(pairs: alignedPronunciation, viewModel: viewModel,
-                    active: isCurrent, idleMs: settledTime(viewModel.displayWords(at: index)),
-                    fontSize: resolvedFontSize, reduceMotion: reduceMotion)
+                    active: followsWordClock, idleMs: settledTime(viewModel.displayWords(at: index)),
+                    fontSize: resolvedFontSize, reduceMotion: reduceMotion, dimsUnsung: dimsUnsungWords)
             } else if pronunciationIsPrimary {
                 let pronunciationWords = viewModel.pronunciationWords(at: index)
                 if followsPlayback, !pronunciationWords.isEmpty {
                     LyricsWordClockLine(words: pronunciationWords,
-                        viewModel: viewModel, followsClock: isCurrent, idleMs: settledTime(pronunciationWords),
-                        fontSize: resolvedFontSize, textAlignment: textAlignment, reduceMotion: reduceMotion)
+                        viewModel: viewModel, followsClock: followsWordClock, idleMs: settledTime(pronunciationWords),
+                        fontSize: resolvedFontSize, textAlignment: textAlignment, reduceMotion: reduceMotion,
+                        dimsUnsung: dimsUnsungWords)
                 } else {
                     Text(pronunciationText)
                         .font(.system(size: resolvedFontSize, weight: .bold))
@@ -208,14 +241,14 @@ struct LyricsPlaybackLineRow: View {
                 }
             } else if followsPlayback, isTTMLWordTiming {
                 LyricsWordClockLine(words: viewModel.displayWords(at: index), cueLine: cueLine,
-                    viewModel: viewModel, followsClock: isCurrent,
+                    viewModel: viewModel, followsClock: followsWordClock,
                     idleMs: settledTime(viewModel.displayWords(at: index)),
                     nextLineStartMs: nextLyricStartMs, fontSize: resolvedFontSize,
-                    isSecondary: isSecondary, textAlignment: textAlignment, reduceMotion: reduceMotion)
+                    isSecondary: isSecondary, textAlignment: textAlignment, reduceMotion: reduceMotion,
+                    dimsUnsung: dimsUnsungWords)
             } else {
-                Text(LyricKaraokeText.attributed(line.originalText, activeThroughByteEnd: karaokeByteEnd,
-                    isCurrent: isCurrent, followsPlayback: followsPlayback,
-                    fontSize: resolvedFontSize, dimsInactive: false))
+                LyricsSimpleFillLine(viewModel: viewModel, index: index, text: line.originalText,
+                    isCurrent: isCurrent, followsPlayback: followsPlayback, fontSize: resolvedFontSize)
             }
         }
         .lineSpacing(2)
@@ -237,9 +270,9 @@ struct LyricsPlaybackLineRow: View {
             let pronunciationWords = viewModel.pronunciationWords(at: index)
             if followsPlayback, !pronunciationWords.isEmpty {
                 LyricsWordClockLine(words: pronunciationWords,
-                    viewModel: viewModel, followsClock: isCurrent, idleMs: settledTime(pronunciationWords),
+                    viewModel: viewModel, followsClock: followsWordClock, idleMs: settledTime(pronunciationWords),
                     fontSize: max(16, primaryFontSize * 0.46), textAlignment: textAlignment,
-                    reduceMotion: reduceMotion)
+                    reduceMotion: reduceMotion, dimsUnsung: dimsUnsungWords)
             } else {
                 Text(pronunciationText)
                     .font(.system(size: max(16, primaryFontSize * 0.46), weight: .semibold))
@@ -277,15 +310,14 @@ struct LyricsPlaybackLineRow: View {
 
     @ViewBuilder
     private var mainTranslation: some View {
-        if showTranslation, !isSecondary {
+        if showTranslation, line.hasMainTranslation, !isSecondary {
             Text(line.translatedText)
                 .font(.system(size: translationFontSize, weight: .semibold))
                 .foregroundColor(.white.opacity(0.78))
-                .opacity(isCurrent ? 1.0 : 0.48)
+                .opacity(isCurrent || needsReadingContrast ? 1 : 0.48)
                 .lineSpacing(2)
                 .multilineTextAlignment(textAlignment)
                 .fixedSize(horizontal: false, vertical: true)
-                .transition(translationTransition)
         }
     }
 
@@ -300,11 +332,34 @@ struct LyricsPlaybackLineRow: View {
     }
 
     private var secondaryPronunciationColor: Color {
-        followsPlayback
+        if needsReadingContrast { return .white.opacity(0.9) }
+        return followsPlayback
             ? (isCurrent ? .white.opacity(0.72) : .white.opacity(0.28))
             : .white.opacity(0.55)
     }
 
+}
+
+/// Legacy cue fills must not invalidate the enclosing row's layout and layers.
+private struct LyricsSimpleFillLine: View {
+    let viewModel: LyricsViewModel
+    let index: Int
+    let text: String
+    let isCurrent: Bool
+    let followsPlayback: Bool
+    let fontSize: CGFloat
+
+    var body: some View {
+        let byteEnd = isCurrent ? viewModel.karaokeByteEnds[index] : nil
+        // Before the first cue there is no byte end yet; the line must not flash
+        // fully lit and then dim when that cue arrives.
+        let awaitsFirstCue = isCurrent && byteEnd == nil && viewModel.hasKaraokePlayback
+            && viewModel.cueLine(at: index)?.cue.isEmpty == false
+        Text(LyricKaraokeText.attributed(text,
+            activeThroughByteEnd: byteEnd,
+            isCurrent: isCurrent, followsPlayback: followsPlayback, fontSize: fontSize, dimsInactive: false,
+            awaitsFirstCue: awaitsFirstCue))
+    }
 }
 
 private struct LyricsPairedPronunciationLine: View {
@@ -314,6 +369,7 @@ private struct LyricsPairedPronunciationLine: View {
     let idleMs: Int
     let fontSize: CGFloat
     let reduceMotion: Bool
+    let dimsUnsung: Bool
     @State private var governor = PerformanceGovernor.shared
 
     var body: some View {
@@ -325,10 +381,11 @@ private struct LyricsPairedPronunciationLine: View {
                     let pair = pairs[index]
                     VStack(alignment: .leading, spacing: fontSize * 0.08) {
                         LyricWordKaraokeLine(words: [pair.original], adjustedMs: time, fontSize: fontSize,
-                            reduceMotion: reduceMotion || !governor.budget.allowsLyricScrollMotion, fillsWidth: false)
+                            reduceMotion: reduceMotion || !governor.budget.allowsLyricScrollMotion, fillsWidth: false,
+                            dimsUnsung: dimsUnsung)
                         if !pair.readings.isEmpty {
                             LyricWordKaraokeLine(words: pair.readings, adjustedMs: time, fontSize: max(18, fontSize * 0.56),
-                                reduceMotion: true, fillsWidth: false)
+                                reduceMotion: true, fillsWidth: false, dimsUnsung: dimsUnsung)
                         }
                     }
                     .layoutValue(key: LyricPronunciationSeparatorKey.self, value: pair.separator)
@@ -352,6 +409,7 @@ private struct LyricsWordClockLine: View {
     var isSecondary = false
     var textAlignment: TextAlignment = .leading
     var reduceMotion = false
+    var dimsUnsung = true
     @State private var governor = PerformanceGovernor.shared
     @State private var releasing = false
     var body: some View {
@@ -363,11 +421,12 @@ private struct LyricsWordClockLine: View {
                 adjustedMs: tracksClock ? viewModel.presentationTimeMs() : idleMs,
                 nextLineStartMs: nextLineStartMs, fontSize: fontSize,
                 isSecondary: isSecondary, textAlignment: textAlignment,
-                reduceMotion: reduceMotion || !governor.budget.allowsLyricScrollMotion, usesPreparedWords: true)
+                reduceMotion: reduceMotion || !governor.budget.allowsLyricScrollMotion, usesPreparedWords: true,
+                dimsUnsung: dimsUnsung)
                 .transaction { $0.animation = nil }
         }
         .onChange(of: followsClock) { old, new in
-            releasing = old && !new && !viewModel.amllTransitionIsSeek && viewModel.isPlaying
+            releasing = old && !new && !viewModel.timelineTransitionIsJump && viewModel.isPlaying
         }
         .task(id: releasing) {
             guard releasing else { return }
@@ -394,12 +453,12 @@ struct LyricsBackgroundClockBlock: View {
         let words = viewModel.displayBackgroundWords(at: index)
         let start = words.map(\.startMs).min() ?? 0
         let end = words.map(\.endMs).max() ?? start
-        let settled = Int(AMLLGlyphStyle.settledTime(startMs: Double(start), endMs: Double(end)))
+        let settled = Int(LyricGlyphMotion.restTime(start: Double(start), end: Double(end)))
         VStack(alignment: alignment, spacing: 3) {
             LyricsWordClockLine(words: words, viewModel: viewModel,
                 followsClock: visible && viewModel.followsPlayback, idleMs: settled, fontSize: fontSize,
                 isSecondary: true, textAlignment: textAlignment, reduceMotion: reduceMotion)
-            let pronunciation = viewModel.arePronunciationsVisible
+            let pronunciation = viewModel.isShowingPronunciation
                 ? viewModel.pronunciationWords(at: index, background: true) : []
             if !pronunciation.isEmpty {
                 LyricsWordClockLine(words: pronunciation, viewModel: viewModel,

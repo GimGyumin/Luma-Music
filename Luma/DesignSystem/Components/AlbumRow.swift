@@ -3,65 +3,44 @@
 // Licensed under the Mozilla Public License 2.0.
 // See LICENSE file in the project root for full license information.
 
-import SwiftUI
-import SwiftSonic
 import AppIntents
+import SwiftUI
 
-/// Flat list cell for an album — cover 60pt, name, artist, year.
-/// Used in search results and any flat album list (not grids; see ArtistDetailView).
+/// An album in a flat list (search results, favorites, compact library layout): cover, name, artist, year.
 struct AlbumRow: View {
-    @Environment(\.appContainer) private var container
     let albumId: String
     let name: String
     let artist: String?
     let year: Int?
     let coverArtId: String?
+    /// Defaults to the album id. Pass another id when the same album can appear twice on one page.
     var zoomSourceId: String? = nil
     var zoomNamespace: Namespace.ID? = nil
 
+    @Environment(\.appContainer) private var container
+
     var body: some View {
-        HStack(spacing: LumaSpacing.m) {
+        LibraryRowLayout {
             CoverArtCard(id: coverArtId ?? albumId, size: 56)
                 .lumaMatchedTransitionSource(id: zoomSourceId ?? albumId, in: zoomNamespace)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(name)
-                    .font(.lumaCellTitle)
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                if let artist {
-                    Text(artist)
-                        .font(.lumaCellSubtitle)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                if let year {
-                    Text(String(year))
-                        .font(.lumaCaption)
-                        .foregroundStyle(.tertiary)
-                }
+        } lines: {
+            Text(name).libraryRowTitle()
+            if let artist {
+                Text(artist).font(.lumaCellSubtitle).foregroundStyle(.secondary).lineLimit(1)
             }
-
-            Spacer(minLength: 0)
+            if let year {
+                // A year is a label, not a quantity: no grouping separator.
+                Text(verbatim: String(year)).font(.lumaCaption).foregroundStyle(.tertiary)
+            }
         }
-        .padding(.vertical, LumaSpacing.xs)
-        .contentShape(Rectangle())
-        .albumLongPressMenu(
-            id: albumId,
-            name: name,
-            artist: artist,
-            coverArtId: coverArtId
-        )
-        .appEntityIdentifier(entityIdentifier)
+        .albumLongPressMenu(id: albumId, name: name, artist: artist, coverArtId: coverArtId)
+        .appEntityIdentifier(onscreenEntity)
     }
 
-    private var entityIdentifier: EntityIdentifier? {
-        guard #available(iOS 27.0, macOS 27.0, *) else { return nil }
-        return OnscreenEntityAnnotation.albumIdentifier(
-            id: albumId,
-            title: name,
-            artist: artist,
-            serverId: container?.serverState.activeServer?.id
-        )
+    /// Lets Siri resolve "this album" to the row on screen.
+    private var onscreenEntity: EntityIdentifier? {
+        guard #available(iOS 27.0, *) else { return nil }
+        let serverId = container?.serverState.activeServer?.id
+        return OnscreenEntityAnnotation.albumIdentifier(id: albumId, title: name, artist: artist, serverId: serverId)
     }
 }

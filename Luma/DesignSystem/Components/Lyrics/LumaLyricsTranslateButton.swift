@@ -12,29 +12,21 @@ struct LumaLyricsTranslateButton: View {
     let contentColor: Color
     var buttonSize: CGFloat = 44
     var iconSize: CGFloat = 15
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    private var translationToggleAnimation: Animation {
-        reduceMotion
-            ? .easeInOut(duration: 0.01)
-            : .easeInOut(duration: 0.38)
-    }
+    /// Over artwork, use a smaller clear-glass disc without reducing the hit area.
+    var glassDiameter: CGFloat? = nil
+    @ObservedObject private var settings = LyricsTranslationSettings.shared
 
     private var isActive: Bool {
-        lyricsViewModel.areTranslationsVisible
-            || (lyricsViewModel.hasPronunciation && lyricsViewModel.arePronunciationsVisible)
+        (settings.isTranslationEnabled && lyricsViewModel.isShowingTranslation)
+            || lyricsViewModel.isShowingPronunciation
     }
 
     var body: some View {
         if lyricsViewModel.isTranslating {
-            ProgressView()
-                .tint(contentColor)
-                .controlSize(.small)
-                .frame(width: buttonSize, height: buttonSize)
-                .contentShape(Circle())
-                .background {
-                    translationButtonBackground(isActive: false)
-                }
+            chrome(
+                ProgressView().tint(contentColor).controlSize(.small),
+                interactive: false
+            )
         } else {
             Menu {
                 Button {
@@ -42,105 +34,114 @@ struct LumaLyricsTranslateButton: View {
                     lyricsViewModel.togglePronunciationVisibility()
                 } label: {
                     Label(
-                        lyricsViewModel.arePronunciationsVisible
+                        lyricsViewModel.isShowingPronunciation
                             ? String(localized: "Hide pronunciation", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
                             : String(localized: "Show pronunciation", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
-                        systemImage: lyricsViewModel.arePronunciationsVisible
+                        systemImage: lyricsViewModel.isShowingPronunciation
                             ? "captions.bubble.fill"
                             : "captions.bubble"
                     )
                 }
                 .disabled(!lyricsViewModel.hasPronunciation)
 
-                if !lyricsViewModel.generatedPronunciationIndices.isEmpty {
+                if lyricsViewModel.hasPronunciation && !lyricsViewModel.generatedPronunciationIndices.isEmpty {
                     Text(String(localized: "Auto-generated pronunciation", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
                 }
-
-                Button {
-                    HapticFeedback.light.trigger()
-                    toggleClientTranslation()
-                } label: {
-                    if lyricsViewModel.areTranslationsVisible {
-                        Label(String(localized: "Hide translation", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale), systemImage: "translate")
-                    } else if lyricsViewModel.hasStoredTranslation {
-                        Label(String(localized: "Show translation", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale), systemImage: "translate")
-                    } else {
-                        Label(String(localized: "Translate", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale), systemImage: "translate")
-                    }
-                }
-
-                if !lyricsViewModel.availableServerTranslations.isEmpty {
-                    Section(String(localized: "Server translations", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)) {
-                        ForEach(lyricsViewModel.availableServerTranslations, id: \.lang) { track in
+                if lyricsViewModel.availablePronunciations.count > 1 {
+                    Section(String(localized: "Pronunciation Language", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)) {
+                        ForEach(lyricsViewModel.availablePronunciations, id: \.lang) { track in
                             Button {
                                 HapticFeedback.light.trigger()
-                                Task { await lyricsViewModel.selectServerTranslation(lang: track.lang) }
+                                Task { await lyricsViewModel.selectPronunciation(lang: track.lang) }
                             } label: {
-                                if lyricsViewModel.selectedServerTranslationLang == track.lang {
+                                if lyricsViewModel.isShowingPronunciation && lyricsViewModel.selectedPronunciationLang == track.lang {
                                     Label(track.title, systemImage: "checkmark")
                                 } else {
                                     Text(track.title)
                                 }
                             }
                         }
-                        if lyricsViewModel.selectedServerTranslationLang != nil {
-                            Button(String(localized: "Use app translation", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)) {
-                                Task { await lyricsViewModel.selectServerTranslation(lang: nil) }
-                            }
-                        }
                     }
                 }
+                if settings.isTranslationEnabled { translationActions }
 
             } label: {
-                Image(systemName: "translate")
-                    .font(.system(size: iconSize, weight: .semibold))
-                    .foregroundStyle(
-                        isActive
-                            ? Color.black.opacity(0.72)
-                            : contentColor
-                    )
-                    .frame(width: buttonSize, height: buttonSize)
-                    .contentShape(Circle())
-                    .background {
-                        translationButtonBackground(isActive: isActive)
-                    }
+                chrome(
+                    Image(systemName: "translate")
+                        .font(.system(size: iconSize, weight: .semibold))
+                        .foregroundStyle(isActive ? Color.black.opacity(0.72) : contentColor),
+                    interactive: true
+                )
             }
             .buttonStyle(.plain)
+            .accessibilityIdentifier("lyrics.layers")
             .accessibilityLabel(
-                lyricsViewModel.areTranslationsVisible
+                settings.isTranslationEnabled && lyricsViewModel.isShowingTranslation
                     ? "Hide translation"
                     : "Translate lyrics"
             )
         }
     }
 
-    private func translationButtonBackground(isActive: Bool) -> some View {
-        Circle()
-            .fill(.regularMaterial)
-            .overlay {
-                Circle()
-                    .fill(
-                        isActive
-                            ? Color.white.opacity(0.52)
-                            : contentColor.opacity(0.20)
-                    )
+    @ViewBuilder
+    private var translationActions: some View {
+        Button {
+            HapticFeedback.light.trigger()
+            toggleClientTranslation()
+        } label: {
+            if lyricsViewModel.isShowingTranslation {
+                Label(String(localized: "Hide translation", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale), systemImage: "translate")
+            } else if lyricsViewModel.hasStoredTranslation {
+                Label(String(localized: "Show translation", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale), systemImage: "translate")
+            } else {
+                Label(String(localized: "Translate", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale), systemImage: "translate")
             }
-            .overlay {
-                Circle()
-                    .strokeBorder(Color.white.opacity(0.16), lineWidth: 0.5)
+        }
+        .disabled(!lyricsViewModel.needsTranslation)
+
+        if !lyricsViewModel.availableServerTranslations.isEmpty {
+            Section(String(localized: "Server translations", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)) {
+                ForEach(lyricsViewModel.availableServerTranslations, id: \.lang) { track in
+                    Button {
+                        HapticFeedback.light.trigger()
+                        Task { await lyricsViewModel.selectServerTranslation(lang: track.lang) }
+                    } label: {
+                        if lyricsViewModel.isShowingTranslation && lyricsViewModel.selectedServerTranslationLang == track.lang {
+                            Label(track.title, systemImage: "checkmark")
+                        } else {
+                            Text(track.title)
+                        }
+                    }
+                }
+                if lyricsViewModel.selectedServerTranslationLang != nil {
+                    Button(String(localized: "Use app translation", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)) {
+                        Task { await lyricsViewModel.selectServerTranslation(lang: nil) }
+                    }
+                }
             }
-            .shadow(color: Color.black.opacity(0.12), radius: 8, y: 3)
+        }
+    }
+
+    @ViewBuilder
+    private func chrome<Label: View>(_ label: Label, interactive: Bool) -> some View {
+        let selectedTint: Color? = interactive && isActive ? .white.opacity(0.62) : nil
+        if let glassDiameter {
+            // An explicit, quiet tint uses the clear material rather than the
+            // darker regular glass used against app chrome.
+            label.lumaGlassButton(size: glassDiameter, tint: selectedTint ?? .white.opacity(0.16),
+                                  interactive: interactive)
+                .frame(width: buttonSize, height: buttonSize)
+                .contentShape(Rectangle())
+        } else {
+            label.lumaGlassButton(size: buttonSize, tint: selectedTint, interactive: interactive)
+        }
     }
 
     private func toggleClientTranslation() {
-        if lyricsViewModel.areTranslationsVisible {
-            withAnimation(translationToggleAnimation) {
-                lyricsViewModel.clearTranslation()
-            }
+        if lyricsViewModel.isShowingTranslation {
+            lyricsViewModel.clearTranslation()
         } else if lyricsViewModel.hasStoredTranslation {
-            withAnimation(translationToggleAnimation) {
-                lyricsViewModel.revealTranslation()
-            }
+            lyricsViewModel.revealTranslation()
         } else {
             Task { await lyricsViewModel.translateCurrentLyrics() }
         }

@@ -113,10 +113,16 @@ struct GetLyricsBySongIdTests {
         let firstLine = try #require(set.line.first)
         #expect(firstLine.value == "I hurt myself today")
         #expect(firstLine.start == 0)
+        // songLyrics v2's optional exact line end is kept.
+        #expect(firstLine.end == 3200)
 
         let secondLine = set.line[1]
         #expect(secondLine.value == "To see if I still feel")
         #expect(secondLine.start == 3500)
+        #expect(secondLine.end == 6900)
+
+        // A line without the field stays nil, which lets the client fall back to the next start.
+        #expect(set.line[2].end == nil)
     }
 
     @Test("getLyricsBySongId decodes unsynced lyrics without start times")

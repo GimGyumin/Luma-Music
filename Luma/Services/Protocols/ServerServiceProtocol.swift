@@ -58,6 +58,9 @@ protocol ServerServiceProtocol: AnyObject, Sendable {
         customHeaders: [String: String]
     ) async throws
 
+    /// Verifies a replacement password for the saved account and stores it without editing the server.
+    func restorePassword(_ password: String, for server: ServerSnapshot) async throws
+
     /// Pings the active server via SwiftSonic. Throws if no active server or ping fails.
     func testConnection() async throws
 

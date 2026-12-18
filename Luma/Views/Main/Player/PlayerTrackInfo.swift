@@ -9,10 +9,8 @@ import SwiftData
 import SwiftSonic
 import OSLog
 
-#if canImport(UIKit)
 import AVKit
 import AVFoundation
-#endif
 
 // MARK: - Top-bar favorite
 
@@ -20,32 +18,32 @@ import AVFoundation
 /// reads SwiftData and can repair aliases. Keep it out of `body`: resolve once in a
 /// `.task(id:)`, then compare against the already-observed favorite rows.
 @MainActor
-private func favoriteCandidatesKey(
-    playerState: PlayerState,
+private func favoriteLookupKey(
+    for state: PlayerState,
     container: AppContainer?,
     records: [FavoriteRecord]
 ) -> String {
     let server = container?.serverState.activeServer?.id.uuidString ?? "none"
     let account = container?.serverState.accountRevision ?? 0
-    let song = playerState.currentTrack?.id ?? "none"
+    let song = state.currentTrack?.id ?? "none"
     let identity = container?.mediaIdentityService.identityRevision ?? 0
     return "\(server)|\(account)|\(song)|\(identity)|\(records.count)"
 }
 
 @MainActor
 private func loadFavoriteCandidateIDs(
-    playerState: PlayerState,
+    for state: PlayerState,
     container: AppContainer?
 ) async -> Set<String> {
     guard !Task.isCancelled,
           let container,
           let serverId = container.serverState.activeServer?.id,
-          let songId = playerState.currentTrack?.id else { return [] }
+          let songId = state.currentTrack?.id else { return [] }
     let ids = await container.mediaIdentityService.candidateRemoteIDsInBackground(
         for: songId, serverId: serverId, entityType: .song
     )
     guard !Task.isCancelled,
-          playerState.currentTrack?.id == songId,
+          state.currentTrack?.id == songId,
           container.serverState.activeServer?.id == serverId else { return [] }
     return Set(ids)
 }
@@ -69,47 +67,53 @@ struct LyricsTranslateButton: View {
             : .easeInOut(duration: 0.38)
     }
 
+    /// The glyph turns accent-coloured while the translation is on screen.
+    private var glyphInk: Color {
+        lyricsViewModel.isShowingTranslation ? LumaColors.accent : contentColor
+    }
+
     var body: some View {
         if lyricsViewModel.isTranslating {
             ProgressView()
                 .tint(contentColor)
-                .controlSize(.small)
+                .controlSize(ControlSize.small)
                 .frame(width: 44, height: 44)
-                .contentShape(Circle())
-                .padding(LumaSpacing.s)
+                .contentShape(.circle)
+                .padding(.all, LumaSpacing.s)
         } else {
-            Button {
-                HapticFeedback.light.trigger()
-                if lyricsViewModel.areTranslationsVisible {
-                    withAnimation(translationToggleAnimation) {
-                        lyricsViewModel.clearTranslation()
-                    }
-                } else if lyricsViewModel.hasStoredTranslation {
-                    withAnimation(translationToggleAnimation) {
-                        lyricsViewModel.revealTranslation()
-                    }
-                } else {
-                    Task { await lyricsViewModel.translateCurrentLyrics() }
-                }
-            } label: {
+            Button(action: cycleTranslation) {
                 Image(systemName: "translate")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(
-                        lyricsViewModel.areTranslationsVisible
-                            ? LumaColors.accent
-                            : contentColor
-                    )
+                    .font(.system(size: 15, weight: .semibold, design: .default))
+                    .foregroundStyle(glyphInk)
                     .frame(width: 44, height: 44)
-                    .contentShape(Circle())
+                    .contentShape(.circle)
             }
-            .padding(LumaSpacing.s)
+            .padding(.all, LumaSpacing.s)
             .buttonStyle(.plain)
             .accessibilityLabel(
-                lyricsViewModel.areTranslationsVisible
+                lyricsViewModel.isShowingTranslation
                     ? "Hide translation"
                     : "Translate lyrics"
             )
         }
+    }
+
+    /// Hides a visible translation, re-shows a stored one, or requests a new one.
+    private func cycleTranslation() {
+        HapticFeedback.light.trigger()
+        guard !lyricsViewModel.isShowingTranslation else {
+            withAnimation(translationToggleAnimation) {
+                lyricsViewModel.clearTranslation()
+            }
+            return
+        }
+        guard !lyricsViewModel.hasStoredTranslation else {
+            withAnimation(translationToggleAnimation) {
+                lyricsViewModel.revealTranslation()
+            }
+            return
+        }
+        Task { await lyricsViewModel.translateCurrentLyrics() }
     }
 }
 
@@ -119,6 +123,8 @@ enum TrackInfoLayout {
     case standard
     /// Wide iPad / desktop player column: larger Apple Music–style title block.
     case widePlayer
+    case iPadPlayer
+    case miniPlayer
     case lyricsHeader
     case phoneLandscape
     case immersivePortrait
@@ -135,17 +141,22 @@ struct TrackInfoSection: View {
     var showsTranslateBelowMenu: Bool = false
     var showsCoverThumbnail: Bool = true
     var showsFavoriteStar: Bool = true
+    var refinedLandscape: Bool = false
+    var refinedLandscapeTitleOffset: CGFloat = 0
     var lyricsViewModel: LyricsViewModel?
+    /// Active favorite ink from the player's semantic palette (artwork accent);
+    /// nil keeps the app accent.
+    var favoriteActiveColor: Color?
 
-    @Query private var favoriteMatches: [FavoriteRecord]
+    @Query private var favoriteRows: [FavoriteRecord]
     @Query private var downloadedMatches: [DownloadedTrack]
     @State private var favoriteCandidateIDs: Set<String> = []
     private let downloadTargetID: String
     private let downloadRequiresOriginal: Bool
-    @Environment(ArtworkImageCache.self) private var artworkImageCache
-    @State private var songToAddToPlaylist: DisplayableSong?
+    @Environment(ArtworkImageCache.self) private var artworkCache
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var playlistCandidate: DisplayableSong?
     @State private var showSongInfo = false
-    @State private var atmosSelectionSong: DisplayableSong?
     @State private var isDownloading = false
 
     init(
@@ -159,7 +170,10 @@ struct TrackInfoSection: View {
         showsTranslateBelowMenu: Bool = false,
         showsCoverThumbnail: Bool = true,
         showsFavoriteStar: Bool = true,
-        lyricsViewModel: LyricsViewModel? = nil
+        refinedLandscape: Bool = false,
+        refinedLandscapeTitleOffset: CGFloat = 0,
+        lyricsViewModel: LyricsViewModel? = nil,
+        favoriteActiveColor: Color? = nil
     ) {
         self.playerState = playerState
         self.container = container
@@ -171,11 +185,14 @@ struct TrackInfoSection: View {
         self.showsTranslateBelowMenu = showsTranslateBelowMenu
         self.showsCoverThumbnail = showsCoverThumbnail
         self.showsFavoriteStar = showsFavoriteStar
+        self.refinedLandscape = refinedLandscape
+        self.refinedLandscapeTitleOffset = refinedLandscapeTitleOffset
         self.lyricsViewModel = lyricsViewModel
-        let songId = playerState.currentTrack?.id ?? ""
+        self.favoriteActiveColor = favoriteActiveColor
+        let currentSongID = playerState.currentTrack?.id ?? ""
         let sid = container?.serverState.activeServer?.id ?? UUID()
         let type = FavoriteType.song.rawValue
-        _favoriteMatches = Query(filter: #Predicate<FavoriteRecord> {
+        _favoriteRows = Query(filter: #Predicate<FavoriteRecord> {
             $0.serverId == sid && $0.itemType == type
         })
         let preferredDownload: DisplayableSong? = {
@@ -184,7 +201,7 @@ struct TrackInfoSection: View {
             return AtmosVariantCatalogue.isAtmos(track) ? track
                 : container?.libraryIndexService.preferredAtmosSong(for: track, serverId: sid)
         }()
-        let targetID = preferredDownload?.id ?? songId
+        let targetID = preferredDownload?.id ?? currentSongID
         downloadTargetID = targetID
         downloadRequiresOriginal = preferredDownload != nil
         _downloadedMatches = Query(filter: #Predicate<DownloadedTrack> {
@@ -192,52 +209,69 @@ struct TrackInfoSection: View {
         })
     }
 
-    private var isFavorite: Bool {
+    /// Matches the current song's known IDs, or just its own ID until the aliases resolve.
+    private var isCurrentFavorite: Bool {
         let candidates = favoriteCandidateIDs.isEmpty
             ? Set([playerState.currentTrack?.id].compactMap { $0 })
             : favoriteCandidateIDs
-        return containsFavorite(candidateIDs: candidates, in: favoriteMatches)
+        return containsFavorite(candidateIDs: candidates, in: favoriteRows)
     }
     private var isDownloaded: Bool {
         downloadedMatches.contains { !downloadRequiresOriginal || $0.isOriginalAudio == true }
     }
     private var isOnline: Bool { container?.serverState.isOnline == true }
     private var isLyricsHeader: Bool { layout == .lyricsHeader }
+    @ScaledMetric(relativeTo: .title3) private var landscapeTitleSize = 18.0
+    @ScaledMetric(relativeTo: .headline) private var landscapeArtistSize = 18.0
+
     private var artistFont: Font {
+        if refinedLandscape { return .system(size: landscapeArtistSize) }
         if layout == .immersivePortrait { return .lumaImmersivePlayerArtist }
-        if layout == .widePlayer { return .system(size: 16, weight: .regular) }
-        return layout == .phoneLandscape ? .system(size: 20) : (isLyricsHeader ? .system(size: 16) : .callout)
+        if layout == .phoneLandscape { return .title3 }
+        return .callout
     }
 
     private var titleFont: Font {
+        if refinedLandscape { return .system(size: landscapeTitleSize, weight: .semibold) }
         if layout == .immersivePortrait { return .lumaImmersivePlayerTitle }
-        if layout == .phoneLandscape { return .system(size: 22, weight: .bold) }
-        if layout == .widePlayer { return .system(size: 26, weight: .semibold) }
-        return isLyricsHeader ? .system(size: 18, weight: .semibold) : .title2.weight(.semibold)
+        if layout == .phoneLandscape { return .title2.bold() }
+        if layout == .iPadPlayer { return .headline }
+        if layout == .widePlayer { return .title.weight(.semibold) }
+        return isLyricsHeader ? .headline : .title2.weight(.semibold)
+    }
+
+    /// Title text in the layout's font and ink, before any line handling.
+    private var styledTitle: some View {
+        Text(titleText)
+            .font(titleFont)
+            .foregroundStyle(contentColor)
     }
 
     @ViewBuilder
     private var titleView: some View {
-        if layout == .widePlayer {
-            // Music.app truncates the desktop title before the star/ellipsis row;
-            // the marquee stays reserved for the phone/header treatments.
-            Text(titleText)
-                .font(titleFont)
-                .foregroundStyle(contentColor)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .frame(maxWidth: .infinity, alignment: .leading)
+        if typeSize.isAccessibilitySize {
+            styledTitle
+                .fixedSize(horizontal: false, vertical: true)
+        } else if refinedLandscape {
+            ViewThatFits(in: .horizontal) {
+                styledTitle
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                MarqueeText(text: titleText, font: titleFont, color: contentColor)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .offset(y: refinedLandscapeTitleOffset)
         } else {
+            // iPad and wide players scroll an overflowing title too, as Music does on
+            // iPadOS, instead of cutting it to "…" before the star/ellipsis row.
             MarqueeText(text: titleText, font: titleFont, color: contentColor)
         }
     }
     private static let collapsedCoverSize: CGFloat = 64
     private var actionButtonSize: CGFloat { 44 }
     private var titleText: String {
-        if playerState.isLiveStream {
-            return playerState.currentRadio?.name ?? "Not Playing"
-        }
-        return playerState.currentTrack?.title ?? "Not Playing"
+        let title = playerState.isLiveStream ? playerState.currentRadio?.name : playerState.currentTrack?.shownTitle
+        return title ?? String(localized: "Not Playing", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
     }
 
     private var coverArtId: String? {
@@ -249,8 +283,53 @@ struct TrackInfoSection: View {
     }
 
     var body: some View {
-        HStack(alignment: .center, spacing: LumaSpacing.m) {
-            if isLyricsHeader, showsCoverThumbnail {
+        Group {
+            if layout == .miniPlayer {
+                trackActions
+            } else {
+                trackContent
+            }
+        }
+        .sheet(item: $playlistCandidate) { song in
+            AddToPlaylistSheet(song: song)
+                .environment(artworkCache)
+        }
+        .sheet(isPresented: $showSongInfo) {
+            if let track = playerState.currentTrack {
+                SongInfoSheet(song: track, lyricsLines: songInfoLyricsLines)
+            }
+        }
+        // This section now keeps its identity across track changes so the title
+        // can animate; reset the per-track sheet state explicitly.
+        .onChange(of: playerState.currentTrack?.id) { _, _ in
+            showSongInfo = false
+            playlistCandidate = nil
+            isDownloading = false
+        }
+        .task(id: playerState.currentTrack?.id) { await refreshDownloadState() }
+        .task(id: favoriteLookupKey(for: playerState, container: container, records: favoriteRows)) {
+            let candidates = await loadFavoriteCandidateIDs(for: playerState, container: container)
+            guard !Task.isCancelled else { return }
+            favoriteCandidateIDs = candidates
+        }
+    }
+
+    /// Clears the spinner, then asks the download service whether this song is mid-download.
+    private func refreshDownloadState() async {
+        isDownloading = false
+        guard let track = playerState.currentTrack,
+              let activeServerID = container?.serverState.activeServer?.id,
+              let downloader = container?.downloadService else { return }
+        isDownloading = await downloader.isDownloading(songId: track.id, serverId: activeServerID)
+    }
+
+    private var trackContent: some View {
+        let spacing = refinedLandscape ? LumaSpacing.s : LumaSpacing.m
+        let trackLayout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: spacing))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: spacing))
+        return trackLayout {
+            if isLyricsHeader, showsCoverThumbnail, !typeSize.isAccessibilitySize {
                 lyricsCoverThumbnail
             }
 
@@ -259,18 +338,14 @@ struct TrackInfoSection: View {
                 titleView
 
                 if playerState.currentTrack != nil || playerState.isLiveStream {
-                    if !playerState.isPlaybackAvailable {
-                        Label("Reconnect to resume", systemImage: "wifi.slash")
-                            .font(.callout)
-                            .foregroundStyle(secondaryContentColor)
-                            .lineLimit(1)
-                    } else if playerState.isLiveStream {
-                        Text("Live Radio")
-                            .font(artistFont)
-                            .foregroundStyle(secondaryContentColor)
-                            .lineLimit(1)
-                    } else if let artist = playerState.currentTrack?.artist {
-                        artistNavigationMenu(artist)
+                    if playerState.isPlaybackAvailable {
+                        if playerState.isLiveStream {
+                            subtitleStyle(Text("Live Radio"), font: artistFont)
+                        } else if let artist = playerState.currentTrack?.shownArtist {
+                            artistNavigationMenu(artist)
+                        }
+                    } else {
+                        subtitleStyle(Label("Reconnect to resume", systemImage: "wifi.slash"), font: .callout)
                     }
 
                     if let classical = playerState.currentTrack?.classicalSubtitle {
@@ -281,7 +356,7 @@ struct TrackInfoSection: View {
                     }
                 }
             }
-            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+            .frame(minWidth: .zero, maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
             .modifier(
                 TrackTextSwipeTransition(
@@ -289,185 +364,210 @@ struct TrackInfoSection: View {
                     enabled: !playerState.isLiveStream
                         && playerState.currentTrack != nil
                         && playerState.isPlaybackAvailable,
-                    onNext: {
-                        Task { try? await container?.playerService.skipToNext() }
-                    },
-                    onPrevious: {
-                        Task { try? await container?.playerService.skipToPrevious() }
-                    }
+                    onNext: { skipTrack(forward: true) },
+                    onPrevious: { skipTrack(forward: false) }
                 )
             )
 
             if playerState.currentTrack != nil || playerState.isLiveStream {
-                HStack(spacing: layout == .standard || layout == .immersivePortrait || isLyricsHeader ? LumaSpacing.xs : LumaSpacing.m) {
-                    if !playerState.isLiveStream, showsFavoriteStar {
-                        favoriteStarButton
-                    }
-
-                    if showsTranslateBelowMenu,
-                       let lyricsVM = lyricsViewModel,
-                       Self.shouldShowLyricsTranslate(lyricsVM) {
-                        LyricsTranslateButton(
-                            lyricsViewModel: lyricsVM,
-                            contentColor: contentColor,
-                            glassTint: glassTint
-                        )
-                    }
-
-                    Menu {
-                        Group {
-                            if !playerState.isLiveStream {
-                                ControlGroup {
-                                    if isDownloading {
-                                        Button {} label: {
-                                            Label(String(localized: "Downloading…", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale), systemImage: "arrow.down.circle")
-                                        }
-                                        .disabled(true)
-                                    } else if isDownloaded {
-                                        Button(role: .destructive) {
-                                            removeDownload()
-                                        } label: {
-                                            Label(String(localized: "Remove Download", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale), systemImage: "arrow.down.circle.fill")
-                                        }
-                                    } else {
-                                        Button {
-                                            downloadCurrentTrack()
-                                        } label: {
-                                            Label(String(localized: "Download", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale), systemImage: "arrow.down.circle")
-                                        }
-                                        .disabled(!isOnline || playerState.currentTrack == nil)
-                                    }
-
-                                    Button {
-                                        toggleFavorite()
-                                    } label: {
-                                        Label(
-                                            isFavorite
-                                                ? String(localized: "Remove from Favorites", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
-                                                : String(localized: "Add to Favorites", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
-                                            systemImage: isFavorite ? "star.slash" : "star"
-                                        )
-                                    }
-                                    .disabled(container?.serverState.activeServer == nil || playerState.currentTrack == nil)
-
-                                    if let track = playerState.currentTrack {
-                                        LumaShareButton(
-                                            itemID: track.id,
-                                            itemDescription: track.title,
-                                            fallbackText: trackShareText
-                                        )
-                                    }
-                                }
-
-                                if let track = playerState.currentTrack,
-                                   !AtmosVariantCatalogue.isAtmos(track) {
-                                    Button {
-                                        atmosSelectionSong = track
-                                    } label: {
-                                        Label(
-                                            String(localized: "Dolby Atmos Version…", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
-                                            systemImage: "waveform"
-                                        )
-                                    }
-                                }
-
-                                Button {
-                                    songToAddToPlaylist = playerState.currentTrack
-                                } label: {
-                                    DestinationMenuLabel.addToPlaylist(systemImage: "text.badge.plus")
-                                }
-                                .disabled(container?.serverState.activeServer == nil || playerState.currentTrack == nil)
-
-                                Divider()
-
-                                Button {
-                                    Task { await triggerSmartShuffle() }
-                                } label: {
-                                    Label(String(localized: "Create Station", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale), systemImage: "dot.radiowaves.left.and.right")
-                                }
-
-                                Divider()
-
-                                destinationMenuItems
-
-                                Button {
-                                    showSongInfo = true
-                                } label: {
-                                    DestinationMenuLabel(
-                                        title: String(localized: "View Credits", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
-                                        subtitle: playerState.currentTrack?.title,
-                                        systemImage: "info.circle"
-                                    )
-                                }
-                                .disabled(playerState.currentTrack == nil)
-
-                                if showLyrics, let lyricsShareText {
-                                    ShareLink(item: lyricsShareText) {
-                                        Label(
-                                            String(localized: "Share Lyrics", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
-                                            systemImage: "quote.bubble"
-                                        )
-                                    }
-                                }
-                            } else {
-                                Button {
-                                    Task { await triggerSmartShuffle() }
-                                } label: {
-                                    Label(String(localized: "Smart Shuffle", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale), systemImage: "dot.radiowaves.left.and.right")
-                                }
-                            }
-                        }
-                        .tint(.primary)
-                    } label: {
-                        Image(systemName: "ellipsis")
-                            .font(.system(size: layout == .immersivePortrait || isLyricsHeader
-                                  ? ImmersivePlayerMetrics.menuGlyph
-                                  : (layout == .widePlayer ? 18 : 17), weight: .bold))
-                            .foregroundStyle(contentColor)
-                            .frame(width: actionButtonSize, height: actionButtonSize)
-                            .contentShape(Rectangle())
-                    }
-                    .tint(contentColor)
-                    .menuOrder(.fixed)
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("More options")
-                }
-                .fixedSize(horizontal: true, vertical: false)
-                .padding(.trailing, layout == .standard ? 10 : 0)
+                trackActions
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .sheet(item: $songToAddToPlaylist) { song in
-            AddToPlaylistSheet(song: song)
-                .environment(artworkImageCache)
-        }
-        .sheet(isPresented: $showSongInfo) {
-            if let track = playerState.currentTrack {
-                SongInfoSheet(song: track, lyricsLines: songInfoLyricsLines)
+    }
+
+    /// Secondary line styling shared by the artist, radio and offline labels.
+    private func subtitleStyle<Content: View>(_ content: Content, font: Font) -> some View {
+        content
+            .font(font)
+            .foregroundStyle(secondaryContentColor)
+            .lineLimit(1)
+    }
+
+    /// Swiping the title block moves through the queue like the transport buttons.
+    private func skipTrack(forward: Bool) {
+        Task {
+            guard let player = container?.playerService else { return }
+            if forward {
+                try? await player.skipToNext()
+            } else {
+                try? await player.skipToPrevious()
             }
         }
-        .sheet(item: $atmosSelectionSong) { song in
-            AtmosVersionSelectionView(song: song)
+    }
+
+    private var trackActions: some View {
+        HStack(spacing: refinedLandscape || layout == .standard || layout == .immersivePortrait || layout == .iPadPlayer || isLyricsHeader ? LumaSpacing.xs : LumaSpacing.m) {
+            if !playerState.isLiveStream, showsFavoriteStar, layout != .miniPlayer {
+                favoriteStarButton
+            }
+
+            if layout != .miniPlayer, showsTranslateBelowMenu,
+               let lyricsVM = lyricsViewModel,
+               Self.shouldShowLyricsTranslate(lyricsVM) {
+                LyricsTranslateButton(
+                    lyricsViewModel: lyricsVM,
+                    contentColor: contentColor,
+                    glassTint: glassTint
+                )
+            }
+
+            StablePlayerMenu(key: trackMenuKey) {
+                trackMenuItems
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: menuGlyphSize, weight: layout == .immersivePortrait ? .regular
+                          : (layout == .miniPlayer ? .semibold : .bold)))
+                    .foregroundStyle(contentColor)
+                    .frame(width: actionButtonSize, height: actionButtonSize)
+                    .contentShape(Rectangle())
+            }
+            .equatable()
+            .tint(contentColor)
+            .menuOrder(.fixed)
+            .buttonStyle(.plain)
+            .disabled(layout == .miniPlayer && playerState.currentTrack == nil && !playerState.isLiveStream)
+            .accessibilityLabel(Text("More options"))
         }
-        // This section now keeps its identity across track changes so the title
-        // can animate; reset the per-track sheet state explicitly.
-        .onChange(of: playerState.currentTrack?.id) { _, _ in
-            showSongInfo = false
-            atmosSelectionSong = nil
-            songToAddToPlaylist = nil
-            isDownloading = false
+        .fixedSize(horizontal: true, vertical: false)
+        .padding(.trailing, layout == .standard ? 10 : 0)
+    }
+
+    private var menuGlyphSize: CGFloat {
+        if layout == .immersivePortrait || isLyricsHeader { return ImmersivePlayerMetrics.menuGlyph }
+        if layout == .widePlayer { return 18 }
+        return 17
+    }
+
+    private enum TrackMenuItem: CaseIterable, Hashable {
+        case quickActions, addToPlaylist, beforeStation, station, afterStation
+        case goToAlbum, goToArtist, credits, shareLyrics
+    }
+
+    /// Everything the "More" menu shows. The menu is rebuilt only when one of these
+    /// changes, so playback and background colour updates leave an open menu alone.
+    private var trackMenuKey: [String] {
+        let track = playerState.currentTrack
+        return [
+            track?.id ?? "", track?.title ?? "", track?.artist ?? "", track?.albumId ?? "",
+            "\(playerState.isLiveStream)", "\(isCurrentFavorite)", "\(isDownloaded)", "\(isDownloading)", "\(isOnline)",
+            "\(container?.serverState.activeServer != nil)", "\(showLyrics && lyricsShareText != nil)",
+            "\(layout)", "\(contentColor)",
+        ]
+    }
+
+    @ViewBuilder
+    private var trackMenuItems: some View {
+        Group {
+            if playerState.isLiveStream {
+                Button {
+                    Task { await triggerSmartShuffle() }
+                } label: {
+                    Label(String(localized: "Smart Shuffle", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale), systemImage: "dot.radiowaves.left.and.right")
+                }
+            } else {
+                let order = TrackMenuItem.allCases
+                ForEach(layout == .miniPlayer ? Array(order.reversed()) : order, id: \.self) { item in
+                    trackMenuItem(item)
+                }
+            }
         }
-        .task(id: playerState.currentTrack?.id) {
-            isDownloading = false
-            guard let track = playerState.currentTrack,
-                  let serverId = container?.serverState.activeServer?.id,
-                  let downloadService = container?.downloadService else { return }
-            isDownloading = await downloadService.isDownloading(songId: track.id, serverId: serverId)
+        .tint(.primary)
+    }
+
+    @ViewBuilder
+    private func trackMenuItem(_ item: TrackMenuItem) -> some View {
+        switch item {
+        case .quickActions:
+            ControlGroup {
+                if layout == .miniPlayer {
+                    shareTrackAction
+                    favoriteAction
+                    downloadAction
+                } else {
+                    downloadAction
+                    favoriteAction
+                    shareTrackAction
+                }
+            }
+        case .addToPlaylist:
+            Button {
+                playlistCandidate = playerState.currentTrack
+            } label: {
+                DestinationMenuLabel.addToPlaylist(systemImage: "text.badge.plus")
+            }
+            .disabled(container?.serverState.activeServer == nil || playerState.currentTrack == nil)
+        case .beforeStation, .afterStation:
+            Divider()
+        case .station:
+            Button {
+                Task { await triggerSmartShuffle() }
+            } label: {
+                Label(String(localized: "Create Station", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale), systemImage: "dot.radiowaves.left.and.right")
+            }
+        case .goToAlbum:
+            goToAlbumAction
+        case .goToArtist:
+            goToArtistAction
+        case .credits:
+            Button {
+                showSongInfo = true
+            } label: {
+                DestinationMenuLabel(
+                    title: String(localized: "View Credits", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
+                    subtitle: playerState.currentTrack?.shownTitle,
+                    systemImage: "info.circle"
+                )
+            }
+            .disabled(playerState.currentTrack == nil)
+        case .shareLyrics:
+            if showLyrics, let lyricsShareText {
+                ShareLink(item: lyricsShareText) {
+                    Label(String(localized: "Share Lyrics", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale), systemImage: "quote.bubble")
+                }
+            }
         }
-        .task(id: favoriteCandidatesKey(playerState: playerState, container: container, records: favoriteMatches)) {
-            let candidates = await loadFavoriteCandidateIDs(playerState: playerState, container: container)
-            guard !Task.isCancelled else { return }
-            favoriteCandidateIDs = candidates
+    }
+
+    @ViewBuilder
+    private var downloadAction: some View {
+        if isDownloading {
+            Button {} label: {
+                Label(String(localized: "Downloading…", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale), systemImage: "arrow.down.circle")
+            }
+            .disabled(isDownloading)
+        } else if isDownloaded {
+            Button(role: .destructive, action: removeDownload) {
+                Label(String(localized: "Remove Download", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale), systemImage: "arrow.down.circle.fill")
+            }
+        } else {
+            Button(action: downloadCurrentTrack) {
+                Label(String(localized: "Download", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale), systemImage: "arrow.down.circle")
+            }
+            .disabled(!canStartDownload)
+        }
+    }
+
+    private var canStartDownload: Bool {
+        isOnline && playerState.currentTrack != nil
+    }
+
+    private var favoriteAction: some View {
+        Button(action: toggleFavorite) {
+            Label(
+                isCurrentFavorite
+                    ? String(localized: "Remove from Favorites", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
+                    : String(localized: "Add to Favorites", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
+                systemImage: isCurrentFavorite ? "star.slash" : "star"
+            )
+        }
+        .disabled(container?.serverState.activeServer == nil || playerState.currentTrack == nil)
+    }
+
+    @ViewBuilder
+    private var shareTrackAction: some View {
+        if let track = playerState.currentTrack {
+            LumaShareButton(itemID: track.id) { ShareSettings.shared.makeOptions(trackTitle: track.title) }
         }
     }
 
@@ -475,19 +575,14 @@ struct TrackInfoSection: View {
     private var lyricsCoverThumbnail: some View {
         let size = Self.collapsedCoverSize
         Group {
-            if let coverArtId {
+            if let artworkID = coverArtId {
                 CoverArtView(
-                    id: coverArtId,
+                    id: artworkID,
                     size: 160,
                     contentMode: .fill
                 )
             } else {
-                RoundedRectangle(cornerRadius: LumaCornerRadius.standard, style: .continuous)
-                    .fill(Color.white.opacity(0.12))
-                    .overlay {
-                        Image(systemName: "music.note")
-                            .foregroundStyle(secondaryContentColor)
-                    }
+                MusicPlaceholderArtwork()
             }
         }
         .frame(width: size, height: size)
@@ -506,9 +601,7 @@ struct TrackInfoSection: View {
     }
 
     private static func shouldShowLyricsTranslate(_ lyricsVM: LyricsViewModel) -> Bool {
-        guard LyricsTranslationSettings.shared.isTranslationEnabled else { return false }
-        guard case .loaded = lyricsVM.state else { return false }
-        return lyricsVM.needsTranslation
+        lyricsVM.canShowLyricLayers(translationEnabled: LyricsTranslationSettings.shared.isTranslationEnabled)
     }
 
     private var trackShareText: String {
@@ -526,16 +619,16 @@ struct TrackInfoSection: View {
 
     private func toggleFavorite() {
         HapticFeedback.light.trigger()
-        let fav = isFavorite
-        let songId = playerState.currentTrack?.id ?? ""
-        guard !songId.isEmpty else { return }
+        let wasFavorite = isCurrentFavorite
+        let targetSongID = playerState.currentTrack?.id ?? ""
+        guard !targetSongID.isEmpty else { return }
         Task {
             guard let container else { return }
             do {
-                if fav {
-                    try await container.favoritesService.unstar(itemType: .song, itemId: songId)
+                if wasFavorite {
+                    try await container.favoritesService.unstar(itemType: .song, itemId: targetSongID)
                 } else {
-                    try await container.favoritesService.star(itemType: .song, itemId: songId)
+                    try await container.favoritesService.star(itemType: .song, itemId: targetSongID)
                 }
             } catch {
                 container.toastService.showError(error.localizedDescription)
@@ -547,28 +640,28 @@ struct TrackInfoSection: View {
         Button {
             toggleFavorite()
         } label: {
-            Image(systemName: isFavorite ? "star.fill" : "star")
+            Image(systemName: isCurrentFavorite ? "star.fill" : "star")
                 .font(.system(size: layout == .immersivePortrait || isLyricsHeader
                       ? ImmersivePlayerMetrics.favoriteGlyph
-                      : (layout == .widePlayer ? 22 : 17), weight: isLyricsHeader ? .regular : .semibold))
-                .foregroundStyle(isFavorite ? LumaColors.accent : contentColor)
+                      : (layout == .widePlayer || layout == .iPadPlayer || refinedLandscape ? 22 : 17), weight: isLyricsHeader ? .regular : .semibold))
+                .foregroundStyle(isCurrentFavorite ? (favoriteActiveColor ?? LumaColors.accent) : contentColor)
                 .frame(width: actionButtonSize, height: actionButtonSize)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(container?.serverState.activeServer == nil || playerState.currentTrack == nil)
         .accessibilityLabel(
-            isFavorite
+            isCurrentFavorite
                 ? String(localized: "Remove from Favorites", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
                 : String(localized: "Add to Favorites", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
         )
-        .accessibilityAddTraits(isFavorite ? .isSelected : [])
+        .accessibilityAddTraits(isCurrentFavorite ? .isSelected : [])
     }
 
     private func downloadCurrentTrack() {
         guard let track = playerState.currentTrack,
-              let serverId = container?.serverState.activeServer?.id,
-              let downloadService = container?.downloadService else { return }
+              let serverId = container?.serverState.activeServer?.id else { return }
+        guard let downloadService = container?.downloadService else { return }
         isDownloading = true
         HapticFeedback.light.trigger()
         Task {
@@ -586,32 +679,14 @@ struct TrackInfoSection: View {
         }
     }
 
-    private func downloadAtmos(_ variant: DisplayableSong) {
-        guard let serverId = container?.serverState.activeServer?.id,
-              let downloadService = container?.downloadService else { return }
-        isDownloading = true
-        HapticFeedback.light.trigger()
-        Task {
-            defer { isDownloading = false }
-            do {
-                try await downloadService.downloadOriginal(song: variant.asSong(), serverId: serverId)
-                container?.toastService.showSuccess(String(localized: "Downloaded in Dolby Atmos", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
-            } catch {
-                if !UserFacingError.isCancellation(error) {
-                    container?.toastService.showError(UserFacingError.from(error).displayMessage)
-                }
-            }
-        }
-    }
-
     private func removeDownload() {
-        guard let serverId = container?.serverState.activeServer?.id,
-              let downloadService = container?.downloadService else { return }
+        guard let activeServerID = container?.serverState.activeServer?.id,
+              let downloader = container?.downloadService else { return }
         let songID = downloadTargetID
         HapticFeedback.light.trigger()
         Task {
             do {
-                try await downloadService.remove(songId: songID, serverId: serverId)
+                try await downloader.remove(songId: songID, serverId: activeServerID)
             } catch {
                 container?.toastService.showError(error.localizedDescription)
             }
@@ -622,10 +697,7 @@ struct TrackInfoSection: View {
         Menu {
             destinationMenuItems
         } label: {
-            Text(artist)
-                .font(artistFont)
-                .foregroundStyle(secondaryContentColor)
-                .lineLimit(1)
+            subtitleStyle(Text(artist), font: artistFont)
                 .truncationMode(.tail)
         }
         .tint(.primary)
@@ -638,19 +710,26 @@ struct TrackInfoSection: View {
 
     @ViewBuilder
     private var destinationMenuItems: some View {
+        goToAlbumAction
+        goToArtistAction
+    }
+
+    private var goToAlbumAction: some View {
         Button(action: goToAlbum) {
             DestinationMenuLabel(
                 title: String(localized: "Go to Album", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
-                subtitle: playerState.currentTrack?.albumName,
+                subtitle: playerState.currentTrack?.shownAlbumName,
                 systemImage: "square.stack"
             )
         }
         .disabled(playerState.currentTrack?.albumId == nil)
+    }
 
-        Button(action: goToArtist) {
+    private var goToArtistAction: some View {
+        Button(action: showArtist) {
             DestinationMenuLabel(
                 title: String(localized: "Go to Artist", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
-                subtitle: playerState.currentTrack?.artist,
+                subtitle: playerState.currentTrack?.shownArtist,
                 systemImage: "music.mic"
             )
         }
@@ -659,26 +738,26 @@ struct TrackInfoSection: View {
 
     private func goToAlbum() {
         guard let track = playerState.currentTrack, track.albumId != nil else { return }
-        #if os(macOS)
         postNavigateToAlbum(track: track)
-        #else
-        postNavigateToAlbum(track: track)
-        #endif
     }
 
-    private func goToArtist() {
+    /// Opens the artist directly when the track carries an artist ID; otherwise looks the
+    /// artist up by name and opens the first match.
+    private func showArtist() {
         guard let track = playerState.currentTrack else { return }
-        if track.artistId != nil {
+        guard track.artistId == nil else {
             postNavigateToArtist(track: track)
             return
         }
-        guard let name = track.artist else { return }
-        Task {
-            guard let c = container,
-                  let result = try? await c.libraryService.search(name),
-                  let found = result.artist?.first else { return }
-            postNavigateToArtist(artistId: found.id, artistName: found.name, coverArtId: found.coverArt)
-        }
+        guard let artistName = track.artist else { return }
+        Task { await openArtist(named: artistName) }
+    }
+
+    private func openArtist(named artistName: String) async {
+        guard let library = container?.libraryService,
+              let searchResult = try? await library.search(artistName),
+              let firstArtist = searchResult.artist?.first else { return }
+        postNavigateToArtist(artistId: firstArtist.id, artistName: firstArtist.name, coverArtId: firstArtist.coverArt)
     }
 
     private func triggerSmartShuffle() async {
@@ -691,9 +770,24 @@ struct TrackInfoSection: View {
     }
 
     private func smartShuffleErrorMessage(from error: Error) -> String {
-        if case LumaError.smartShuffleEmpty = error {
-            return "Smart Shuffle unavailable — try playing some tracks first or download more music for offline use."
+        guard case LumaError.smartShuffleEmpty = error else {
+            return String(localized: "Couldn’t start Smart Shuffle. Try again.", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
         }
-        return "Smart Shuffle failed. Please try again."
+        return String(localized: "Smart Shuffle needs more music. Play or download more songs first.", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
+    }
+}
+
+/// A menu that redraws only when its key changes.
+private struct StablePlayerMenu<Items: View, MenuLabel: View>: View, Equatable {
+    let key: [String]
+    @ViewBuilder let items: () -> Items
+    @ViewBuilder let label: () -> MenuLabel
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.key == rhs.key
+    }
+
+    var body: some View {
+        Menu { items() } label: { label() }
     }
 }

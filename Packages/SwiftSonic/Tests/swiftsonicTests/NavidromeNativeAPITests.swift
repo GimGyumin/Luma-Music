@@ -309,3 +309,32 @@ struct NavidromeNativeAPITokenLeakTests {
         }
     }
 }
+
+// MARK: - createShare
+
+@Suite("NavidromeNativeAPI.createShare")
+struct NavidromeNativeAPICreateShareTests {
+
+    @Test("posts quality and download choices to api/share")
+    func postsShareOptions() async throws {
+        let mock = MockHTTPTransport()
+        mock.enqueue(Data(#"{"id":"abc123"}"#.utf8), statusCode: 200)
+
+        let url = try await NavidromeNativeAPI(transport: mock).createShare(
+            baseURL: URL(string: "https://music.example.com")!, token: "tok",
+            resourceIDs: ["a", "b"], description: "Mix", downloadAllowed: true,
+            expires: Date(timeIntervalSince1970: 0), format: "mp3", maxBitRate: 192)
+
+        #expect(url.absoluteString == "https://music.example.com/share/abc123")
+        let request = try #require(mock.lastRequest)
+        #expect(request.url?.path == "/api/share")
+        #expect(request.value(forHTTPHeaderField: "x-nd-authorization") == "Bearer tok")
+        let data = try #require(request.httpBody)
+        let body = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(body["resourceIds"] as? String == "a,b")
+        #expect(body["downloadable"] as? Bool == true)
+        #expect(body["format"] as? String == "mp3")
+        #expect(body["maxBitRate"] as? Int == 192)
+        #expect(body["expiresAt"] as? String == "1970-01-01T00:00:00Z")
+    }
+}

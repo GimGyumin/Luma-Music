@@ -7,12 +7,7 @@ import Foundation
 import OSLog
 import SwiftUI
 import SwiftData
-#if canImport(UIKit)
 import UIKit
-#endif
-#if os(macOS)
-import AppKit
-#endif
 
 /// DI root. Creates and wires all services in dependency order.
 /// Passed into the SwiftUI environment via \.appContainer.
@@ -37,6 +32,8 @@ final class AppContainer {
     let jellyfinService: JellyfinService
     let jellyfinDiscoveryService = JellyfinLANDiscoveryService()
     let serverService: any ServerServiceProtocol
+    let quickConnectLiveActivity = QuickConnectLiveActivityController()
+    let quickConnectCoordinator: QuickConnectCoordinator
     let libraryService: any LibraryServiceProtocol
     let homeDiscoveryFeed: HomeDiscoveryFeed
     let cacheService: any CacheServiceProtocol
@@ -45,11 +42,19 @@ final class AppContainer {
     let mediaResolver: any MediaResolverProtocol
     let playerService: any PlayerServiceProtocol
     let nowPlayingService: any NowPlayingServiceProtocol
+    let applePlaybackArtwork: ApplePlaybackArtworkLoader
     let favoritesService: any FavoritesServiceProtocol
+    /// In-memory favorite snapshot. Owned here so launch can warm it off the main actor and logout
+    /// can clear it; views read their stars from it instead of running a fetch per body pass.
+    let favoriteStore: FavoriteStore
+    /// Row-facing pin sets and per-type favorite revisions, shared by every list.
+    let libraryMembership: LibraryMembershipStore
     let pinService: any PinServiceProtocol
     let playlistService: any PlaylistServiceProtocol
     let radioService: any RadioServiceProtocol
     let toastService = ToastService()
+    /// Nil until the watch link is attached, as in tests and previews.
+    var watchDownloads: (any WatchDownloadRequesting)?
     let networkMonitor = NetworkMonitor()
     /// Whether the **active server** (not just the device) is answering. Started by `LumaApp`
     /// once the container is published, alongside `networkMonitor`.
@@ -66,6 +71,9 @@ final class AppContainer {
     let wrappedPlaylistService: WrappedPlaylistService
     let lyricsService: LyricsService
     let widgetSyncService: WidgetSyncService
+    /// Durable per-account play history shown in the queue screen.
+    let playHistoryStore: PlayHistoryStore
+    let playHistoryFeed: PlayHistoryFeed
     let recommendationService: RecommendationService
     let personalMixService: PersonalMixService
     let listenBrainzService: ListenBrainzService
@@ -79,17 +87,21 @@ final class AppContainer {
     let libraryPreparationService: LibraryPreparationService
     let replayGainService = ReplayGainService()
     let replayGainSettings = ReplayGainSettings()
-    let crossfadeSettings = CrossfadeSettings()
-    let gaplessSettings = GaplessSettings()
+    let crossfadeSettings = TrackTransitionSettings.shared
+    let gaplessSettings = GaplessSettings(transitions: TrackTransitionSettings.shared)
     let storageManagementService: StorageManagementService
     let albumCoverPreloadService: AlbumCoverPreloadService
     /// Measures the link once per server so "Automatic" quality/route can adapt on a slow cellular
     /// connection without probing on every track.
-    let networkSpeedProbe = NetworkSpeedProbe()
 
     /// `engine` exists so tests can drive a real `PlayerService` with a fake audio engine: the
     /// composition root is otherwise the only place that knows the concrete engine.
     init(inMemory: Bool = false, engine: (any PlaybackEngine)? = nil) throws {
+        ImmersiveArtworkSettings.migrateIfNeeded()
+        if UserDefaults.standard.object(forKey: AppleArtworkNetworkAccess.lockScreenMotionKey) == nil {
+            UserDefaults.standard.set(AppleArtworkNetworkAccess.lockScreenDefault,
+                                      forKey: AppleArtworkNetworkAccess.lockScreenMotionKey)
+        }
         // In-memory databases must not share real downloads or artwork between tests.
         let temporaryStorage = inMemory ? FileManager.default.temporaryDirectory
             .appendingPathComponent("luma-test-media-\(UUID())", isDirectory: true) : nil
@@ -103,195 +115,221 @@ final class AppContainer {
                 return SpotlightRecord.scope(serverID: account.id, address: account.baseURL, username: account.username)
             }
         )
-        modelContainer = try ModelContainer.luma(inMemory: inMemory)
+        let mainStore = try ModelContainer.luma(inMemory: inMemory)
+        modelContainer = mainStore
+        let historyFeed = PlayHistoryFeed()
+        playHistoryFeed = historyFeed
+        playHistoryStore = PlayHistoryStore(modelContainer: mainStore, feed: historyFeed)
         listeningModelContainer = try ModelContainer.listening(inMemory: inMemory)
-        sessionService = PlaybackSessionService(modelContainer: try ModelContainer.session(inMemory: inMemory))
+        let sessionStore = try ModelContainer.session(inMemory: inMemory)
+        // Before anything reads the saved queue.
+        if !inMemory { ModelContainer.mergeSharedSessionStore(into: sessionStore) }
+        sessionService = PlaybackSessionService(
+            modelContainer: sessionStore,
+            localQueueDirectory: inMemory ? nil : URL.applicationSupportDirectory.appending(path: "LumaQueue")
+        )
 
-        let sourceStore = modelContainer
         let historyStore = listeningModelContainer
         let historyPreparation: Task<Void, Never>? = inMemory ? nil : Task.detached(priority: .utility) {
-            Self.migratePlaybackEventsIfNeeded(from: sourceStore, to: historyStore)
+            Self.migratePlaybackEventsIfNeeded(from: mainStore, to: historyStore)
+            ModelContainer.mergeSharedListeningStore(into: historyStore)
         }
 
-        let keychain = KeychainService()
-        keychainService = keychain
-        mediaIdentityService = MediaIdentityService(modelContainer: modelContainer)
+        let keychainStore = KeychainService()
+        keychainService = keychainStore
+        let identity = MediaIdentityService(modelContainer: mainStore)
+        mediaIdentityService = identity
 
-        let cache = CacheService(
-            modelContainer: modelContainer,
+        let audioCache = CacheService(
+            modelContainer: mainStore,
             maxBytes: cacheSettings.maxCacheBytes,
             cacheDirectory: temporaryStorage?.appendingPathComponent("audio"),
-            mediaIdentityService: mediaIdentityService
+            mediaIdentityService: identity
         )
-        cacheService = cache
-        streamingCacheMaintenance = StreamingCacheMaintenance(
-            cacheService: cache,
-            playerState: playerState,
-            settings: cacheSettings
-        )
+        cacheService = audioCache
+        streamingCacheMaintenance = StreamingCacheMaintenance(cacheService: audioCache, playerState: playerState, settings: cacheSettings)
 
-        let server = ServerService(state: serverState, keychain: keychain, modelContainer: modelContainer, cacheService: cache)
-        serverService = server
-        let replay = ReplayHistorySync(server: server, directory: temporaryStorage) { account, url in
+        let serverAPI = ServerService(state: serverState, keychain: keychainStore, modelContainer: mainStore, cacheService: audioCache)
+        serverService = serverAPI
+        let replay = ReplayHistorySync(server: serverAPI, directory: temporaryStorage) { account, url in
             await historyPreparation?.value
             try await StatsService.backupLocalHistory(container: historyStore, serverID: account.localReplayID, to: url)
         }
         replayHistory = replay
-        let stats = StatsService(modelContainer: listeningModelContainer, preparation: historyPreparation, replay: replay,
+        let listeningStats = StatsService(modelContainer: listeningModelContainer, preparation: historyPreparation, replay: replay,
             account: { [serverState] in serverState.activeServer }, songs: { [libraryIndexService] id in libraryIndexService.replaySongs(for: id) })
-        statsService = stats
+        statsService = listeningStats
         // One bounded `ping` — no retries (the client builds with `retryPolicy: .none`) — is enough
         // to tell "the device has a route" apart from "the server answers", which is what the
         // server-backed tabs need to know.
         serverReachabilityMonitor = ServerReachabilityMonitor(
             serverState: serverState,
-            probe: { try await server.testConnection() }
+            probe: { try await serverAPI.testConnection() }
         )
         let jellyfinDeviceIdentity = JellyfinDeviceIdentity.current()
-        jellyfinService = JellyfinService(
-            serverService: server,
-            keychain: keychain,
-            modelContainer: modelContainer,
+        let jellyfin = JellyfinService(
+            serverService: serverAPI,
+            keychain: keychainStore,
+            modelContainer: mainStore,
             deviceIdentity: jellyfinDeviceIdentity
         )
-        let lyrics = LyricsService(
-            serverService: server,
-            modelContainer: modelContainer,
-            mediaIdentityService: mediaIdentityService
+        jellyfinService = jellyfin
+        quickConnectCoordinator = QuickConnectCoordinator(
+            serverState: serverState,
+            serverService: serverAPI,
+            jellyfinService: jellyfin,
+            keychain: keychainStore,
+            liveActivity: quickConnectLiveActivity
         )
-        lyricsService = lyrics
-        wrappedPlaylistService = WrappedPlaylistService(serverService: server, statsService: stats)
-        radioService = RadioService(serverService: server)
+        quickConnectLiveActivity.isAppActive = {
+            UIApplication.shared.applicationState == .active
+        }
+        let lyricsEngine = LyricsService(
+            serverService: serverAPI,
+            modelContainer: mainStore,
+            mediaIdentityService: identity
+        )
+        lyricsService = lyricsEngine
+        wrappedPlaylistService = WrappedPlaylistService(serverService: serverAPI, statsService: listeningStats)
+        radioService = RadioService(serverService: serverAPI)
 
         let transfers = MediaTransferCoordinator()
-        let download = DownloadService(
-            serverService: server,
-            modelContainer: modelContainer,
+        let downloads = DownloadService(
+            serverService: serverAPI,
+            modelContainer: mainStore,
             toastService: toastService,
-            mediaIdentityService: mediaIdentityService,
-            jellyfinService: jellyfinService,
+            mediaIdentityService: identity,
+            jellyfinService: jellyfin,
             journal: temporaryStorage.map { BackgroundDownloadJournal(directory: $0.appendingPathComponent("journal")) } ?? .shared,
             storageDirectory: temporaryStorage,
             transferCoordinator: transfers,
-            cacheService: cache
+            cacheService: audioCache
         )
-        downloadService = download
+        downloadService = downloads
 
-        let library = LibraryService(serverService: server, modelContainer: modelContainer, downloadService: download, statsService: stats, replay: replay, libraryIndex: libraryIndexService)
-        libraryService = library
-        homeDiscoveryFeed = HomeDiscoveryFeed(library: library, serverState: serverState, downloads: download)
+        let libraryAPI = LibraryService(serverService: serverAPI, modelContainer: mainStore, downloadService: downloads, statsService: listeningStats, replay: replay, libraryIndex: libraryIndexService)
+        libraryService = libraryAPI
+        homeDiscoveryFeed = HomeDiscoveryFeed(library: libraryAPI, serverState: serverState, downloads: downloads)
         mediaIdentityReconciliationService = MediaIdentityReconciliationService(
-            modelContainer: modelContainer,
-            libraryService: library,
-            identityService: mediaIdentityService
+            modelContainer: mainStore,
+            libraryService: libraryAPI,
+            identityService: identity
         )
 
-        artworkImageCache = ArtworkImageCache(downloadService: download, libraryService: library, serverService: server)
-        download.setOriginalArtworkLoader { @MainActor [weak artworkImageCache, serverState] id, serverID in
+        artworkImageCache = ArtworkImageCache(downloadService: downloads, libraryService: libraryAPI, serverService: serverAPI)
+        downloads.setOriginalArtworkLoader { @MainActor [weak artworkImageCache, serverState] id, serverID in
             guard serverState.activeServer?.id == serverID, let artworkImageCache else { return false }
             return await artworkImageCache.downloadOriginalAndCacheAsHero(coverArtId: id, cacheHero: false)
         }
 
-        guard let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else {
+        guard let documentsRoot = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else {
             fatalError("Documents directory unavailable — cannot initialise AppContainer")
         }
         // Shared knowledge, computed once: the bulk cover pass probes this directory to see what a
         // previous run already wrote, and WidgetSyncService copies covers out of it.
-        let coversDir = temporaryStorage?.appendingPathComponent("coverarts", isDirectory: true)
-            ?? docs.appendingPathComponent("app.luma/coverarts", isDirectory: true)
+        let coverArtDirectory = temporaryStorage?.appendingPathComponent("coverarts", isDirectory: true)
+            ?? documentsRoot.appendingPathComponent("app.luma/coverarts", isDirectory: true)
 
         albumCoverPreloadService = AlbumCoverPreloadService(
-            libraryService: library,
+            libraryService: libraryAPI,
             artworkImageCache: artworkImageCache,
             dominantColorExtractor: dominantColorExtractor,
             playerState: playerState,
             serverState: serverState,
-            coversDirectory: coversDir,
+            coversDirectory: coverArtDirectory,
             songCoverProvider: { [libraryIndexService] in
-                await libraryIndexService.ensureIndexedAndWait(using: library)
+                await libraryIndexService.ensureIndexedAndWait(using: libraryAPI)
                 guard libraryIndexService.lastIndexedAt != nil else { throw LumaError.timeout }
                 return libraryIndexService.songArtworkSnapshot
             }
         )
 
         storageManagementService = StorageManagementService(
-            modelContainer: modelContainer,
-            cacheService: cache,
-            downloadService: download,
+            modelContainer: mainStore,
+            cacheService: audioCache,
+            downloadService: downloads,
             externalArtworkCache: externalArtworkCache,
             artworkImageCache: artworkImageCache,
             dominantColorExtractor: dominantColorExtractor,
             albumCoverPreloadService: albumCoverPreloadService
         )
 
-        let resolver = MediaResolver(
-            downloadService: download,
-            cacheService: cache,
-            serverService: server,
+        let resolverService = MediaResolver(
+            downloadService: downloads,
+            cacheService: audioCache,
+            serverService: serverAPI,
             serverState: serverState,
             streamingSettings: streamingSettings,
-            mediaIdentityService: mediaIdentityService,
-            jellyfinService: jellyfinService,
-            speedProbe: networkSpeedProbe,
+            mediaIdentityService: identity,
+            jellyfinService: jellyfin,
             libraryIndex: libraryIndexService
         )
-        mediaResolver = resolver
+        mediaResolver = resolverService
 
-        let lbClient = ListenBrainzClient(transport: URLSessionListenBrainzTransport())
-        let lb = ListenBrainzService(client: lbClient, keychain: keychain)
-        listenBrainzService = lb
+        let listenBrainzClient = ListenBrainzClient(transport: URLSessionListenBrainzTransport())
+        let listenBrainz = ListenBrainzService(client: listenBrainzClient, keychain: keychainStore)
+        listenBrainzService = listenBrainz
 
-        let player = PlayerService(state: playerState, mediaResolver: resolver, serverService: server, sessionService: sessionService, artworkImageCache: artworkImageCache, lyricsService: lyricsService, libraryService: library, cacheService: cache, downloadService: download, cacheSettings: cacheSettings, streamingSettings: streamingSettings, replayGainSettings: replayGainSettings, crossfadeSettings: crossfadeSettings, gaplessSettings: gaplessSettings, toastService: toastService, statsService: stats, listenBrainzService: lb, jellyfinService: jellyfinService, engine: engine ?? AudioStreamingPlayerEngine(), transferCoordinator: transfers)
-        _player = player
-        playerService = player
+        let playback = PlayerService(state: playerState, mediaResolver: resolverService, serverService: serverAPI, sessionService: sessionService, artworkImageCache: artworkImageCache, lyricsService: lyricsService, libraryService: libraryAPI, cacheService: audioCache, downloadService: downloads, cacheSettings: cacheSettings, streamingSettings: streamingSettings, replayGainSettings: replayGainSettings, crossfadeSettings: crossfadeSettings, gaplessSettings: gaplessSettings, toastService: toastService, statsService: listeningStats, listenBrainzService: listenBrainz, jellyfinService: jellyfin, engine: engine ?? AudioStreamingPlayerEngine(), transferCoordinator: transfers)
+        _player = playback
+        playerService = playback
 
+        let favoriteStoreInstance = FavoriteStore(modelContainer: mainStore)
+        favoriteStore = favoriteStoreInstance
+        let membership = LibraryMembershipStore(
+            modelContainer: mainStore, serverState: serverState, favoriteStore: favoriteStoreInstance
+        )
+        libraryMembership = membership
         favoritesService = FavoritesService(
-            libraryService: library,
+            libraryService: libraryAPI,
             serverState: serverState,
-            modelContainer: modelContainer,
-            mediaIdentityService: mediaIdentityService
+            modelContainer: mainStore,
+            mediaIdentityService: identity,
+            favoriteStore: favoriteStoreInstance,
+            favoritesDidApply: { [weak membership] type in membership?.favoritesDidChange(type) }
         )
 
         let coverPreloadForNowPlaying = albumCoverPreloadService
         let coverIndexForNowPlaying = libraryIndexService
-        let nowPlaying = NowPlayingService(
-            playerService: player,
+        let playbackArtwork = ApplePlaybackArtworkLoader(libraryService: libraryAPI, libraryIndex: libraryIndexService,
+                                                        serverState: serverState)
+        applePlaybackArtwork = playbackArtwork
+        let nowPlayingCenter = NowPlayingService(
+            playerService: playback,
             artworkImageCache: artworkImageCache,
             serverState: serverState,
             favoritesService: favoritesService,
+            applePlaybackArtwork: playbackArtwork,
             preparedCoverIdProvider: { albumId in
                 coverPreloadForNowPlaying.preparedCoverArtId(forAlbumId: albumId)
                     ?? albumId.map { coverIndexForNowPlaying.playbackCoverID(for: .init(id: "", title: "", albumId: $0)) }
             }
         )
-        nowPlayingService = nowPlaying
+        nowPlayingService = nowPlayingCenter
 
+        let pins = PinService(modelContainer: mainStore, serverState: serverState)
+        pinService = pins
+        pins.setMembershipStore(membership)
+        let playlists = PlaylistService(serverService: serverAPI, modelContainer: mainStore, downloadService: downloads)
+        playlistService = playlists
 
-        let pin = PinService(modelContainer: modelContainer, serverState: serverState)
-        pinService = pin
-        let playlist = PlaylistService(serverService: server, modelContainer: modelContainer, downloadService: download)
-        playlistService = playlist
-
-        let widgetSync = WidgetSyncService(
-            dominantColorExtractor: dominantColorExtractor,
-            modelContainer: modelContainer,
+        let widgetSyncer = WidgetSyncService(
+            modelContainer: mainStore,
             artworkCache: artworkImageCache,
-            coversDirectory: coversDir,
+            coversDirectory: coverArtDirectory,
             serverState: serverState
         )
-        widgetSyncService = widgetSync
-        pin.setWidgetSyncService(widgetSync)
+        widgetSyncService = widgetSyncer
+        pins.setWidgetSyncService(widgetSyncer)
         // Any activity left over from a previous run would otherwise sit on the lock screen forever.
         let preparationArtwork = PreparationArtworkStore(cache: artworkImageCache)
         libraryPreparationLiveActivity.artworkProvider = { id in await preparationArtwork.prepare(coverID: id) }
         libraryPreparationLiveActivity.reconcileOnLaunch()
-        #if os(iOS)
         // ActivityKit only *starts* an activity from the foreground, so the controller is told when
         // that is true rather than importing UIKit into the Services layer.
         libraryPreparationLiveActivity.isAppActive = {
             UIApplication.shared.applicationState == .active
         }
-        #endif
         // Progress publisher for the in-app preparation screen and the iOS Live Activity. The
         // background window is opportunistic: iOS decides when a `BGProcessingTask` runs, and such a
         // pass may only *update* an activity it did not start.
@@ -299,9 +337,7 @@ final class AppContainer {
             liveActivity: libraryPreparationLiveActivity,
             serverName: { [serverState] in serverState.activeServer?.displayName ?? "" },
             requestBackgroundContinuation: {
-                #if os(iOS)
                 LumaApp.scheduleLibraryPreparation()
-                #endif
             }
         )
         // The full cover download is the one pass that also runs outside this service — onboarding's
@@ -311,21 +347,28 @@ final class AppContainer {
             libraryPreparationService.receiveExternalProgress(snapshot)
         }
         albumCoverPreloadService.requestBackgroundContinuation = {
-            #if os(iOS)
             LumaApp.scheduleLibraryPreparation()
-            #endif
         }
 
-        NowPlayingBridge.performTogglePlayPause = { [weak player] in await player?.togglePlayPause() }
-        WidgetPlaybackBridge.playTrack = { [weak player, library, serverState] trackID, serverID in
-            guard let player else { return }
+        NowPlayingBridge.performTogglePlayPause = { [weak playback] in
+            guard let playback else { return }
+            // A widget tap can launch the app. Wait for the saved account, then bring
+            // back the last session; otherwise there is nothing to resume and the tap
+            // does nothing. Restore is a no-op while something is already loaded.
+            await SiriBootGate.waitUntilReady()
+            await playback.restoreSession()
+            await playback.togglePlayPause()
+        }
+        WidgetPlaybackBridge.playTrack = { [weak playback, libraryAPI, serverState] trackID, serverID in
+            guard let playback else { return }
+            await SiriBootGate.waitUntilReady()
             if let serverID {
                 let activeID = await MainActor.run { serverState.activeServer?.id.uuidString }
                 guard activeID == serverID else { return }
             }
             do {
-                let song = try await library.song(id: trackID)
-                try await player.play(tracks: [DisplayableSong(from: song)], startIndex: 0)
+                let song = try await libraryAPI.song(id: trackID)
+                try await playback.play(tracks: [DisplayableSong(from: song)], startIndex: 0)
             } catch {
                 // A widget tap is best-effort; the app remains responsible for
                 // exposing its normal error UI when the user opens it.
@@ -336,37 +379,33 @@ final class AppContainer {
             SiriBridge.playbackProvider = { [playerService] in playerService }
             SiriBridge.favoritesProvider = { [favoritesService] in favoritesService }
             SiriBridge.playlistProvider = { [playlistService] in playlistService }
-            SiriBridge.statsProvider = { [stats] in stats }
-            SiriBridge.libraryProvider = { [library] in library }
-            SiriBridge.lyricsProvider = { [lyrics] in lyrics }
-            SiriBridge.cacheProvider = { [cache] in cache }
+            SiriBridge.statsProvider = { [listeningStats] in listeningStats }
+            SiriBridge.libraryProvider = { [libraryAPI] in libraryAPI }
+            SiriBridge.lyricsProvider = { [lyricsEngine] in lyricsEngine }
+            SiriBridge.cacheProvider = { [audioCache] in audioCache }
             SiriBridge.openURLAction = { url in
-                #if os(iOS)
                 await MainActor.run { UIApplication.shared.open(url) }
-                #elseif os(macOS)
-                _ = await MainActor.run { NSWorkspace.shared.open(url) }
-                #endif
             }
         }
 
-        let subsonicProvider = SubsonicRecommendationProvider(libraryService: library)
-        let lbProvider = ListenBrainzRecommendationProvider(client: lbClient, service: lb, libraryService: library)
-        recommendationService = RecommendationService(providers: [lbProvider, subsonicProvider])
-        personalMixService = PersonalMixService(libraryService: library, statsService: stats, serverState: serverState)
+        let subsonicSource = SubsonicRecommendationProvider(libraryService: libraryAPI)
+        let listenBrainzSource = ListenBrainzRecommendationProvider(client: listenBrainzClient, service: listenBrainz, libraryService: libraryAPI)
+        recommendationService = RecommendationService(providers: [listenBrainzSource, subsonicSource])
+        personalMixService = PersonalMixService(libraryService: libraryAPI, statsService: listeningStats, serverState: serverState)
 
-        searchHistoryService = SearchHistoryService(container: modelContainer)
+        searchHistoryService = SearchHistoryService(container: mainStore)
 
         // Siri / Apple Intelligence catalog — iOS 27 only. Kept out of the
         // stored-property list because the types are availability-gated; the
         // bridge closure retains the catalog (and its metadata store) directly.
         if #available(iOS 27.0, macOS 27.0, *) {
-            let metadataStore = LibraryMetadataStore(modelContainer: modelContainer)
+            let metadataStore = LibraryMetadataStore(modelContainer: mainStore)
             let catalog = SiriCatalogService(
-                libraryService: library,
+                libraryService: libraryAPI,
                 metadataStore: metadataStore,
                 libraryIndex: libraryIndexService,
                 serverState: serverState,
-                mediaIdentityService: mediaIdentityService
+                mediaIdentityService: identity
             )
             SiriBridge.catalogProvider = { [catalog] in catalog }
             SiriBridge.catalogIdentityProvider = { [serverState] in
@@ -384,7 +423,7 @@ final class AppContainer {
             }
             LumaNativeSearch.shared.configureArtwork(SpotlightArtworkStore(downloads: downloadService))
             LumaNativeSearch.shared.isPlaying = { [playerState] in playerState.playbackState.hasPlaybackIntent }
-            let spotlightLocalState = SpotlightLocalStateStore(container: modelContainer)
+            let spotlightLocalState = SpotlightLocalStateStore(container: mainStore)
             LumaNativeSearch.shared.localState = { [downloadService] serverID in
                 async let favorites = spotlightLocalState.favorites(serverID: serverID)
                 async let downloaded = downloadService.downloadedSongIds(serverId: serverID)
@@ -397,9 +436,9 @@ final class AppContainer {
         }
 
         // Defer non-critical disk/network work so it can't race Home's first paint.
-        Task(priority: .utility) { [playlist] in
+        Task(priority: .utility) { [playlists] in
             await AppBootGate.waitForHome()
-            await playlist.retryMissingPlaylistDownloads()
+            await playlists.retryMissingPlaylistDownloads()
         }
         Task(priority: .utility) {
             await AppBootGate.waitForHome()
@@ -416,23 +455,42 @@ final class AppContainer {
             _ = await jellyfinService.capabilities()
             await mediaIdentityReconciliationService.reconcileDownloads(serverID: serverID)
         }
+
+        // Derived colour caches are account-scoped. The callback is set after all stored
+        // properties exist and fires when the persisted active server is installed.
+        dominantColorExtractor.setAccountScope(serverState.activeServer?.id)
+        libraryMembership.reloadPins()
+        serverState.onActiveServerChanged = { [weak dominantColorExtractor, weak libraryMembership] serverID in
+            dominantColorExtractor?.setAccountScope(serverID)
+            libraryMembership?.activeServerDidChange()
+        }
     }
 
     /// Awaited by LumaApp's `.task` before the UI appears, ensuring
     /// PlayerService→NowPlayingService and PlayerService→WidgetSyncService
     /// wiring is complete before any user interaction is possible.
     func setup() async {
-        Self.removeLegacyAMLLData()
+        // Legacy cache deletion reads the filesystem. Do it once, off the main actor,
+        // instead of blocking the launch frame.
+        Task.detached(priority: .utility) { Self.removeLegacyAMLLData() }
+        // The manual Dolby Atmos version picker was retired; drop its stored overrides.
+        LibraryIndexService.retireManualAtmosSelections()
+        Task.detached(priority: .utility) { SharedStorage.warm() }
         let started = ContinuousClock.now
-        await _player.setNowPlayingService(nowPlayingService)
-        await _player.setWidgetSyncService(widgetSyncService)
-        await _player.setReplayGainService(replayGainService)
-        await _player.crossfadeSettingsDidChange()
-        await _player.gaplessSettingsDidChange()
+        let concretePlayer = _player
+        await concretePlayer.setNowPlayingService(nowPlayingService)
+        await concretePlayer.setWidgetSyncService(widgetSyncService)
+        await widgetSyncService.markPlaybackStopped()
+        await concretePlayer.setPlayHistory(playHistoryStore)
+        await concretePlayer.setReplayGainService(replayGainService)
+        await concretePlayer.crossfadeSettingsDidChange()
+        await concretePlayer.gaplessSettingsDidChange()
         // Register MPRemoteCommandCenter before Siri or background playback can begin.
         // Waiting for Home/session restoration leaves a cold Siri launch without a fully
         // initialized Now Playing session, so Apple Watch sees stale or empty metadata.
         await nowPlayingService.start()
+        await quickConnectCoordinator.restorePersistedSession()
+        quickConnectCoordinator.appDidBecomeActive()
         let elapsed = RuntimeDiagnostics.milliseconds(started.duration(to: .now))
         Logger.boot.notice("[BOOT] setup() done duration_ms=\(elapsed, privacy: .public)")
         RuntimeDiagnostics.mark(.setupReady)
@@ -440,8 +498,11 @@ final class AppContainer {
 
     /// The AMLL TTML Database integration was removed. Drop its cached files and
     /// preferences once so upgrades reclaim the disk space and privacy settings.
-    private static func removeLegacyAMLLData() {
+    private nonisolated static func removeLegacyAMLLData() {
         let defaults = UserDefaults.standard
+        let cleanupKey = "luma.legacyAMLLCleanup.v1"
+        guard !defaults.bool(forKey: cleanupKey) else { return }
+        defaults.set(true, forKey: cleanupKey)
         for key in [
             "luma.amll.enabled",
             "luma.amll.autoSearch",
@@ -452,14 +513,12 @@ final class AppContainer {
         ] {
             defaults.removeObject(forKey: key)
         }
-        guard let support = FileManager.default.urls(
-            for: .applicationSupportDirectory,
-            in: .userDomainMask
-        ).first else { return }
-        let directory = support
+        let fileManager = FileManager.default
+        guard let supportRoot = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return }
+        let legacyFolder = supportRoot
             .appendingPathComponent("app.luma", isDirectory: true)
             .appendingPathComponent("amll", isDirectory: true)
-        try? FileManager.default.removeItem(at: directory)
+        try? fileManager.removeItem(at: legacyFolder)
     }
 
     /// Call after the user re-enters a missing Keychain password so cached API clients
@@ -483,18 +542,29 @@ final class AppContainer {
         await SiriBridge.catalogProvider?()?.warmLibraryForSiri()
     }
 
-    /// Rebuilds the in-memory library index (artists/albums/playlists) and warms the
-    /// Siri catalog. The onboarding preparation screen drives this and shows progress
-    /// via libraryIndexService.progress.
+    /// Also runs for the server connected during onboarding, even if sign-in
+    /// took longer than the cold-start window for an existing account.
+    /// Returns true when the pass ran to the end for the account it started with.
     @discardableResult
-    func indexLibraryForOnboarding() async -> Bool {
-        let ready = await libraryIndexService.rebuildAndWait(using: libraryService)
-        guard ready else { return false }
-        await albumCoverPreloadService.prepareCachedThemes(albumCovers: libraryIndexService.albumArtworkSnapshot)
-        if #available(iOS 27.0, macOS 27.0, *) {
-            await warmSiriLibrary()
+    func prepareAlbumArtworkAfterLaunch() async -> Bool {
+        guard let serverID = serverState.activeServer?.id else { return false }
+        let revision = serverState.accountRevision
+        await AppBootGate.waitForHome()
+        guard !Task.isCancelled, serverState.activeServer?.id == serverID,
+              serverState.accountRevision == revision else { return false }
+        let ready = await libraryIndexService.ensureIndexedAndWait(using: libraryService)
+        guard !Task.isCancelled, serverState.activeServer?.id == serverID,
+              serverState.accountRevision == revision else { return false }
+        if ready {
+            await albumCoverPreloadService.prepareCachedThemes(
+                albumCovers: libraryIndexService.albumArtworkSnapshot,
+                catalogAlbums: libraryIndexService.albumCatalogForArtwork,
+                fillMissing: true)
         }
-        return true
+        guard !Task.isCancelled, serverState.activeServer?.id == serverID,
+              serverState.accountRevision == revision else { return false }
+        albumCoverPreloadService.reconcileChangedCovers()
+        return ready
     }
 
     /// Each track may carry distinct embedded artwork, even within one album.
@@ -507,7 +577,7 @@ final class AppContainer {
     /// library preparation (the id a download stores), then playback/effective.
     func playbackCoverCandidates(for song: DisplayableSong?) -> [String] {
         guard let song else { return [] }
-        var ids: [String] = []
+        var ids = [String]()
         if let own = song.explicitCoverArtId { ids.append(own) }
         if let prepared = preparedCoverId(forAlbumId: song.albumId) { ids.append(prepared) }
         if let playback = playbackCoverId(for: song) { ids.append(playback) }
@@ -601,9 +671,6 @@ final class AppContainer {
             "luma.replayGain.mode",
             "luma.replayGain.preAmp",
             "luma.replayGain.preventClipping",
-            "luma.crossfade.duration",
-            "luma.crossfade.disableForGapless",
-            GaplessSettings.enabledKey,
             AppleMusicSettings.enrichKey,
             AppleMusicSettings.hapticsKey,
             AppleMusicSettings.hapticsIntensityKey,
@@ -617,7 +684,7 @@ final class AppContainer {
             "luma.player.autoExtendEnabled",
             "luma.dominantColor.cache.v8",
         ]
-        for key in keys {
+        for key in keys + TrackTransitionSettings.resetKeys {
             defaults.removeObject(forKey: key)
         }
         LyricsTranslationSettings.registerDefaults()
@@ -629,9 +696,7 @@ final class AppContainer {
         gaplessSettings.reloadFromDefaults()
         LyricsTranslationSettings.shared.reloadFromDefaults()
         AppleMusicSettings.shared.reloadFromDefaults()
-        #if os(iOS)
         MusicHapticsController.shared.refresh()
-        #endif
         Task {
             await cacheService.setMaxBytes(cacheSettings.maxCacheBytes)
             await playerService.replayGainSettingsDidChange()
@@ -645,7 +710,6 @@ final class AppContainer {
     func replayOnboarding() async {
         await playerService.stop()
 
-        #if canImport(UIKit)
         await MainActor.run {
             _ = UIApplication.shared.sendAction(
                 #selector(UIResponder.resignFirstResponder),
@@ -654,7 +718,6 @@ final class AppContainer {
                 for: nil
             )
         }
-        #endif
 
         let serverIds = serverState.servers.map(\.id)
         for id in serverIds {
@@ -662,7 +725,7 @@ final class AppContainer {
                 try await serverService.removeServer(id: id)
             } catch {
                 Logger.boot.error(
-                    "Developer replay: failed to remove server \(id.uuidString, privacy: .public) — \(error.localizedDescription, privacy: .public)"
+                    "Developer replay: failed to remove server \(id.uuidString, privacy: .public) — \(error.logSummary, privacy: .public)"
                 )
             }
         }

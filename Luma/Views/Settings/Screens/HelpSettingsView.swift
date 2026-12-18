@@ -1,3 +1,10 @@
+// Luma — Music client for Subsonic/OpenSubsonic servers
+// Copyright holders: see COPYRIGHT and NOTICE in the project root.
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 import SwiftUI
 
 /// Native help destination shared by Settings and feature-specific "Learn More" rows.
@@ -6,6 +13,15 @@ struct HelpSettingsView: View {
         let short = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—"
         let build = Bundle.main.infoDictionary?["LumaBuildIdentifier"] as? String ?? ""
         return build.isEmpty ? short : "\(short) (\(build))"
+    }
+
+    private var feedbackBody: String {
+        let template = String(
+            localized: "## What were you trying to do?\n\n\n## What happened?\n\n\n## Steps to Reproduce\n1. \n2. \n3. \n\n## Environment\n- Luma Music: %@\n- Device / OS: \n- Audio format: \n\n> Diagnostic logs and the server address are not attached automatically. Review and attach them yourself if needed.",
+            bundle: AppUILanguage.localizationBundle,
+            locale: AppUILanguage.locale
+        )
+        return String(format: template, version)
     }
 
     var body: some View {
@@ -18,14 +34,14 @@ struct HelpSettingsView: View {
                     ExternalLinkOpener.openTrusted(
                         LumaURLs.newIssue(
                             title: "[Feedback] Luma Music \(version)",
-                            body: "## 무엇을 하려고 했나요?\n\n\n## 어떤 일이 일어났나요?\n\n\n## 재현 방법\n1. \n2. \n3. \n\n## 환경\n- Luma Music: \(version)\n- 기기 / OS: \n- 오디오 형식: \n\n> 진단 로그나 서버 주소는 자동으로 첨부되지 않습니다. 필요한 경우 직접 검토한 뒤 첨부해 주세요."
+                            body: feedbackBody
                         )
                     )
                 }
             } header: {
                 SettingsSectionHeader("도움말 및 지원")
             } footer: {
-                SettingsSectionFooter("문제를 재현하는 방법과 사용 중인 기기·오디오 형식을 적어 주시면 도움이 됩니다. 토큰, 서버 비밀번호, 비공개 URL은 올리지 마세요.")
+                SettingsSectionFooter("문제를 재현하는 방법과 사용 중인 기기 및 오디오 형식을 적어 주십시오. 토큰, 서버 암호, 비공개 URL은 올리지 마십시오.")
             }
 
             Section {
@@ -42,8 +58,6 @@ struct HelpSettingsView: View {
                 }
             } header: {
                 SettingsSectionHeader("가이드")
-            } footer: {
-                SettingsSectionFooter("가이드는 Luma Music GitHub 저장소의 공식 문서를 불러옵니다. 오프라인이면 마지막으로 저장된 문서를 사용합니다.")
             }
         }
         .formStyle(.grouped)

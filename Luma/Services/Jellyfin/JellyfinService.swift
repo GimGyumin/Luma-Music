@@ -30,11 +30,6 @@ actor JellyfinService {
         self.session = session
     }
 
-    func probeActiveServer() async throws -> JellyfinPublicSystemInfo {
-        let client = try await makeClient(requireToken: false)
-        return try await client.publicSystemInfo()
-    }
-
     /// Login-screen probe that does not require a persisted/active server.
     func probeLoginEndpoint(
         serverBaseURL: URL,
@@ -90,19 +85,26 @@ actor JellyfinService {
         serverBaseURL: URL,
         customHeaders: [String: String] = [:]
     ) async throws -> JellyfinQuickConnectSession {
+        let startedAt = Date()
+        Logger.server.notice("[QC] server initiate start")
         let client = try makeClient(
             baseURL: serverBaseURL,
             token: nil,
             customHeaders: customHeaders
         )
         guard try await client.quickConnectEnabled() else {
+            Logger.server.notice("[QC] server initiate rejected: disabled")
             throw JellyfinClientError.quickConnectDisabled
         }
         let state = try await client.initiateQuickConnect()
         guard let code = state.code, !code.isEmpty,
               let secret = state.secret, !secret.isEmpty else {
+            Logger.server.notice("[QC] server initiate rejected: malformed response")
             throw JellyfinClientError.malformedResponse
         }
+        Logger.server.notice(
+            "[QC] server initiate ok code_length=\(code.count, privacy: .public) elapsed_ms=\(Int(Date().timeIntervalSince(startedAt) * 1000), privacy: .public)"
+        )
         return JellyfinQuickConnectSession(
             code: code,
             secret: secret,
@@ -113,7 +115,8 @@ actor JellyfinService {
 
     func waitForQuickConnect(
         _ quickConnect: JellyfinQuickConnectSession,
-        timeout: Duration = .seconds(600)
+        timeout: Duration = .seconds(600),
+        onProgress: @Sendable (JellyfinQuickConnectProgress) async -> Void = { _ in }
     ) async throws -> JellyfinAuthenticationResult {
         let client = try makeClient(
             baseURL: quickConnect.serverBaseURL,
@@ -122,33 +125,87 @@ actor JellyfinService {
         )
         let clock = ContinuousClock()
         let deadline = clock.now.advanced(by: timeout)
+        var backoff: Duration = .seconds(2)
+        var reportedWaiting = false
+
         while clock.now < deadline {
             try Task.checkCancellation()
-            let state = try await client.quickConnectState(secret: quickConnect.secret)
-            if state.authenticated == true {
-                let result = try await client.authenticateQuickConnect(secret: quickConnect.secret)
-                try Task.checkCancellation()
-                // Authentication already registers this device. A second lookup is needed only
-                // for servers that omit User from the successful exchange response.
-                let user: JellyfinUser
-                if let authenticatedUser = result.user {
-                    user = authenticatedUser
-                } else {
-                    user = try await registerPlayer(
-                        baseURL: quickConnect.serverBaseURL,
-                        token: result.accessToken,
-                        customHeaders: quickConnect.customHeaders
-                    )
+            let state: JellyfinQuickConnectState
+            do {
+                state = try await client.quickConnectState(secret: quickConnect.secret)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                if Self.isTransientQuickConnectError(error), clock.now < deadline {
+                    try await Task.sleep(for: backoff)
+                    backoff = backoff < .seconds(8) ? backoff + .seconds(2) : .seconds(8)
+                    continue
                 }
-                return JellyfinAuthenticationResult(
-                    accessToken: result.accessToken,
-                    serverId: result.serverId,
-                    user: result.user ?? user
-                )
+                throw error
+            }
+
+            backoff = .seconds(2)
+            if state.authenticated == true {
+                await onProgress(.authenticating)
+                do {
+                    let result = try await client.authenticateQuickConnect(secret: quickConnect.secret)
+                    try Task.checkCancellation()
+                    // Authentication already registers this device. A second lookup is needed only
+                    // for servers that omit User from the successful exchange response.
+                    let user: JellyfinUser
+                    if let authenticatedUser = result.user {
+                        user = authenticatedUser
+                    } else {
+                        user = try await registerPlayer(
+                            baseURL: quickConnect.serverBaseURL,
+                            token: result.accessToken,
+                            customHeaders: quickConnect.customHeaders
+                        )
+                    }
+                    return JellyfinAuthenticationResult(
+                        accessToken: result.accessToken,
+                        serverId: result.serverId,
+                        user: result.user ?? user
+                    )
+                } catch is CancellationError {
+                    throw CancellationError()
+                } catch {
+                    // Approval can race a brief network drop; keep polling the
+                    // same secret until the session deadline.
+                    if Self.isTransientQuickConnectError(error), clock.now < deadline {
+                        try await Task.sleep(for: backoff)
+                        backoff = backoff < .seconds(8) ? backoff + .seconds(2) : .seconds(8)
+                        continue
+                    }
+                    throw error
+                }
+            }
+
+            if !reportedWaiting {
+                reportedWaiting = true
+                await onProgress(.waiting)
             }
             try await Task.sleep(for: .seconds(2))
         }
         throw JellyfinClientError.quickConnectTimedOut
+    }
+
+    private nonisolated static func isTransientQuickConnectError(_ error: Error) -> Bool {
+        if let error = error as? URLError {
+            switch error.code {
+            case .timedOut, .networkConnectionLost, .notConnectedToInternet,
+                 .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed,
+                 .resourceUnavailable, .internationalRoamingOff,
+                 .callIsActive, .dataNotAllowed:
+                return true
+            default:
+                return false
+            }
+        }
+        if case JellyfinClientError.unavailable(let code) = error, code >= 500 {
+            return true
+        }
+        return false
     }
 
     func storeLoginToken(_ token: String, serverID: UUID) async throws {
@@ -188,7 +245,7 @@ actor JellyfinService {
                 features: [:]
             )
         } catch {
-            Logger.server.debug("Jellyfin capability probe deferred: \(error.localizedDescription, privacy: .public)")
+            Logger.server.debug("Jellyfin capability probe deferred: \(error.logSummary, privacy: .public)")
             return await capabilityRecord(serverID: server.id)
         }
     }
@@ -261,10 +318,6 @@ actor JellyfinService {
             _ = try await authenticateWithSubsonicCredentials()
             return try await makeClient(requireToken: true)
         }
-    }
-
-    func clearToken(serverID: UUID) async {
-        try? await keychain.delete(forKey: Self.tokenKey(serverID))
     }
 
     private func makeClient(requireToken: Bool) async throws -> JellyfinClient {
@@ -401,6 +454,11 @@ private extension DisplayableSong {
             replayGainAlbumGain: item.albumNormalizationGain
         )
     }
+}
+
+nonisolated enum JellyfinQuickConnectProgress: Sendable, Equatable {
+    case waiting
+    case authenticating
 }
 
 nonisolated struct JellyfinLoginCapability: Sendable, Equatable {

@@ -1,0 +1,842 @@
+# MPL-2.0 covered files
+
+Generated on 2026-12-13 from the file headers; section A regenerated and moved paths corrected on 2026-12-15. This is an engineering inventory, not legal advice. **Counsel** should confirm it before any distribution that is not MPL-2.0 compliant.
+
+## What this list means
+
+- The whole repository is licensed under MPL-2.0 (`LICENSE`, `COPYRIGHT`, `NOTICE`). Every Swift file in `Luma/`, `LumaTests/`, `LumaUITests/` and `LumaWidgets/` now carries an MPL-2.0 notice.
+- Files that started from Mathieu Dubart's Cassette code keep his copyright and MPL-2.0 header unchanged. Rewriting them in this repository (round 1 and round 2 of the Cassette rewrite) makes them modified versions of those files, not new works: they remain MPL-2.0 covered and still carry his copyright.
+- MPL-2.0 is file-level copyleft. Shipping a binary (App Store, TestFlight, IPA) is allowed as long as the source of these files stays available under MPL-2.0, for example in this public repository. New files with no MPL-covered code may use other terms.
+- To ship these files under other terms, the realistic paths are: keep distributing them under MPL-2.0 with source available; get the consent of every copyright holder; or replace each file with a true clean-room rewrite written by someone who has not read the original (as in IMPLEMENTATION-PROVENANCE.md §1 and §7). Line-by-line edits of the original, including the rewrite rounds, are not clean-room.
+
+## Summary
+
+| Group | Files |
+|---|---|
+| A. Mathieu Dubart copyright header (derived from Cassette) | 687 |
+| A1. of which rewritten | 243 |
+| B. Kyumin copyright header (Luma additions) | 81 |
+| C. No header before 2026-12-13; MPL notice added, holders not named | 279 |
+| C1. of which share 10 or more non-trivial lines with Cassette (origin not established) | 23 |
+| D. Clean-room replacements of GPL-3.0-headed files (provenance §7) | 6 |
+
+## A. Files with Mathieu Dubart's copyright header
+
+These are MPL-2.0 Covered Software from Cassette, with Luma modifications. `(rewritten)` marks files rewritten in this repository; they remain covered.
+
+- `Luma/App/AppContainer+Environment.swift`
+- `Luma/App/AppContainer+LibraryActions.swift` (rewritten)
+- `Luma/App/AppContainer+Migrations.swift` (rewritten)
+- `Luma/App/AppContainer+ModelContainer.swift`
+- `Luma/App/AppContainer.swift` (rewritten)
+- `Luma/App/LumaApp.swift` (rewritten)
+- `Luma/App/LumaAppDelegate.swift`
+- `Luma/App/LumaCommands.swift`
+- `Luma/App/LumaNotifications.swift` (rewritten)
+- `Luma/DesignSystem/ChromeAppearance.swift`
+- `Luma/DesignSystem/ColorContrastUtils.swift` (rewritten)
+- `Luma/DesignSystem/Components/AccountProfileToolbar.swift`
+- `Luma/DesignSystem/Components/AdaptiveAlbumShelf.swift`
+- `Luma/DesignSystem/Components/AddMusic/AddMusicBrowseScreens.swift`
+- `Luma/DesignSystem/Components/AddMusic/AddMusicCommitter.swift`
+- `Luma/DesignSystem/Components/AddMusic/AddMusicRows.swift`
+- `Luma/DesignSystem/Components/AddMusic/AddMusicSheet.swift` (rewritten)
+- `Luma/DesignSystem/Components/AddMusic/AddMusicSongScreens.swift`
+- `Luma/DesignSystem/Components/AddMusic/AddMusicSuggestions.swift`
+- `Luma/DesignSystem/Components/AlbumGridCell.swift` (rewritten)
+- `Luma/DesignSystem/Components/AlbumNavigationLink.swift`
+- `Luma/DesignSystem/Components/AlbumRow.swift` (rewritten)
+- `Luma/DesignSystem/Components/AlphabetJumpBar.swift` (rewritten)
+- `Luma/DesignSystem/Components/AppleMusicSearchBar.swift`
+- `Luma/DesignSystem/Components/ArtistPlaceholderView.swift` (rewritten)
+- `Luma/DesignSystem/Components/ArtistRow.swift` (rewritten)
+- `Luma/DesignSystem/Components/AudioFormatSymbol.swift`
+- `Luma/DesignSystem/Components/CollectionContextMenus.swift` (rewritten)
+- `Luma/DesignSystem/Components/CollectionDownloadMenuButton.swift` (rewritten)
+- `Luma/DesignSystem/Components/ContextMenuPreviews.swift` (rewritten)
+- `Luma/DesignSystem/Components/CoverArtCard.swift` (rewritten)
+- `Luma/DesignSystem/Components/DeletePlaylistConfirmation.swift` (rewritten)
+- `Luma/DesignSystem/Components/EmptyStateView.swift` (rewritten)
+- `Luma/DesignSystem/Components/ExternalCoverView.swift`
+- `Luma/DesignSystem/Components/GlassButtonModifier.swift`
+- `Luma/DesignSystem/Components/GoToDestinationMenuLabel.swift`
+- `Luma/DesignSystem/Components/HomePinMenuButton.swift` (rewritten)
+- `Luma/DesignSystem/Components/ImagePickerController.swift` (rewritten)
+- `Luma/DesignSystem/Components/ImmersivePlayerLayout.swift`
+- `Luma/DesignSystem/Components/ItemContextMenus.swift` (rewritten)
+- `Luma/DesignSystem/Components/LibraryRowLayout.swift` (rewritten)
+- `Luma/DesignSystem/Components/LoadingStateView.swift`
+- `Luma/DesignSystem/Components/LumaProfileAvatar.swift`
+- `Luma/DesignSystem/Components/LumaShareButton.swift` (rewritten)
+- `Luma/DesignSystem/Components/LyricInstrumentalDotsView.swift`
+- `Luma/DesignSystem/Components/Lyrics/LumaLyricsTranslateButton.swift`
+- `Luma/DesignSystem/Components/MarqueeText.swift`
+- `Luma/DesignSystem/Components/MeshGradientBackground.swift` (rewritten)
+- `Luma/DesignSystem/Components/MiniPlayerBottomMargin.swift`
+- `Luma/DesignSystem/Components/NativeButtonRoles.swift`
+- `Luma/DesignSystem/Components/NowPlayingBarsIndicator.swift`
+- `Luma/DesignSystem/Components/OnboardingStepView.swift`
+- `Luma/DesignSystem/Components/PersonalMixCard.swift`
+- `Luma/DesignSystem/Components/PlayButton.swift` (rewritten)
+- `Luma/DesignSystem/Components/PlaylistCoverCarousel.swift` (rewritten)
+- `Luma/DesignSystem/Components/PlaylistCoverThumbnail.swift` (rewritten)
+- `Luma/DesignSystem/Components/RadioCard.swift` (rewritten)
+- `Luma/DesignSystem/Components/SearchHistoryEntryRow.swift` (rewritten)
+- `Luma/DesignSystem/Components/ShareSheetWrapper.swift`
+- `Luma/DesignSystem/Components/SimilarArtistCell.swift` (rewritten)
+- `Luma/DesignSystem/Components/SongContextMenuModifier.swift` (rewritten)
+- `Luma/DesignSystem/Components/SongFilterMenu.swift`
+- `Luma/DesignSystem/Components/SongRow.swift` (rewritten)
+- `Luma/DesignSystem/Components/SongSortMenu.swift` (rewritten)
+- `Luma/DesignSystem/Components/SquareCropView.swift` (rewritten)
+- `Luma/DesignSystem/Components/StatusBarScrim.swift`
+- `Luma/DesignSystem/Components/SystemVolumeView.swift` (rewritten)
+- `Luma/DesignSystem/Components/ToastView.swift` (rewritten)
+- `Luma/DesignSystem/Components/TrackSkipSwipeModifier.swift` (rewritten)
+- `Luma/DesignSystem/Components/TrackTextTransition.swift`
+- `Luma/DesignSystem/LumaAnimation.swift`
+- `Luma/DesignSystem/LumaColors.swift` (rewritten)
+- `Luma/DesignSystem/LumaPlayingAccent.swift`
+- `Luma/DesignSystem/LumaSpacing.swift`
+- `Luma/DesignSystem/LumaSystemChrome.swift`
+- `Luma/DesignSystem/LumaTypography.swift`
+- `Luma/DesignSystem/Platform/AlbumPresentationLifecycle.swift`
+- `Luma/DesignSystem/Platform/Color+Luma.swift`
+- `Luma/DesignSystem/Platform/FullScreenCover+Luma.swift`
+- `Luma/DesignSystem/Platform/NavigationTitle+Luma.swift`
+- `Luma/DesignSystem/Platform/NavigationTransitions+Luma.swift`
+- `Luma/DesignSystem/Platform/PlayerRotationObserver.swift`
+- `Luma/DesignSystem/Platform/TabBarChromeController.swift`
+- `Luma/DesignSystem/SkeletonBlock.swift` (rewritten)
+- `Luma/DesignSystem/Theming/AlbumAtmosphere.swift`
+- `Luma/DesignSystem/Theming/AlbumAtmosphereBackground.swift`
+- `Luma/DesignSystem/Theming/AlbumColor/AlbumColorAnalyzer.swift`
+- `Luma/DesignSystem/Theming/AlbumColor/AlbumColorClustering.swift`
+- `Luma/DesignSystem/Theming/AlbumColor/AlbumColorRaster.swift`
+- `Luma/DesignSystem/Theming/AlbumColor/AlbumColorSpaces.swift`
+- `Luma/DesignSystem/Theming/AlbumColor/AlbumColorTreatments.swift`
+- `Luma/DesignSystem/Theming/AlbumCoverCardHero.swift` (rewritten)
+- `Luma/DesignSystem/Theming/ArtworkColorAnalysis.swift`
+- `Luma/DesignSystem/Theming/ArtworkEdgeAnalysis.swift`
+- `Luma/DesignSystem/Theming/Color+GradientAdjust.swift` (rewritten)
+- `Luma/DesignSystem/Theming/ColorCache.swift`
+- `Luma/DesignSystem/Theming/CoverColorRefiner.swift`
+- `Luma/DesignSystem/Theming/DynamicAlbumPalette.swift`
+- `Luma/DesignSystem/Theming/FadedArtworkHero.swift`
+- `Luma/DesignSystem/Theming/MotionArtworkLayer.swift`
+- `Luma/DesignSystem/Theming/PlaylistGradient.swift` (rewritten)
+- `Luma/DesignSystem/Theming/PlaylistTheme.swift`
+- `Luma/DesignSystem/Theming/PlaylistThemedBackground.swift` (rewritten)
+- `Luma/DesignSystem/Theming/SeamlessArtworkHero.swift`
+- `Luma/DesignSystem/Theming/SilentMotionArtworkSurface.swift`
+- `Luma/DesignSystem/WrappedYearPalette.swift` (rewritten)
+- `Luma/Keychain/KeychainService.swift` (rewritten)
+- `Luma/Keychain/KeychainServiceProtocol.swift`
+- `Luma/Keychain/SensitiveSettingsStore.swift`
+- `Luma/Keychain/ServerCredentials.swift` (rewritten)
+- `Luma/Models/Domain/AdaptiveQualityPolicy.swift`
+- `Luma/Models/Domain/AlbumSort.swift` (rewritten)
+- `Luma/Models/Domain/AlbumVersionMatcher.swift`
+- `Luma/Models/Domain/ArtistSort.swift` (rewritten)
+- `Luma/Models/Domain/AudioDeliveryFormat.swift`
+- `Luma/Models/Domain/CacheFormat.swift`
+- `Luma/Models/Domain/ClassicalTitleParser.swift`
+- `Luma/Models/Domain/DisplayableSong.swift` (rewritten)
+- `Luma/Models/Domain/DownloadedAlbumDisplay.swift` (rewritten)
+- `Luma/Models/Domain/FeaturedArtist.swift` (rewritten)
+- `Luma/Models/Domain/IntegrationIntroPreference.swift`
+- `Luma/Models/Domain/LibrarySearchRanking.swift`
+- `Luma/Models/Domain/ListeningProfile.swift`
+- `Luma/Models/Domain/LumaError.swift`
+- `Luma/Models/Domain/LyricsError.swift`
+- `Luma/Models/Domain/MediaSource.swift`
+- `Luma/Models/Domain/NowPlayingSnapshot.swift`
+- `Luma/Models/Domain/PlaybackDecisionPolicy.swift`
+- `Luma/Models/Domain/PlaybackEventDTO.swift` (rewritten)
+- `Luma/Models/Domain/PlaybackNetworkPath.swift`
+- `Luma/Models/Domain/PlaybackQualityPresentation.swift`
+- `Luma/Models/Domain/PlaybackState.swift`
+- `Luma/Models/Domain/RepeatMode.swift` (rewritten)
+- `Luma/Models/Domain/ReplayGainNormalization.swift`
+- `Luma/Models/Domain/SongListFilter.swift`
+- `Luma/Models/Domain/SongSort.swift`
+- `Luma/Models/Domain/SpatialPlaybackStatus.swift`
+- `Luma/Models/Domain/UserFacingError.swift` (rewritten)
+- `Luma/Models/Domain/WrappedData.swift` (rewritten)
+- `Luma/Models/Domain/iOSAudioCapability.swift`
+- `Luma/Models/Integrations/ExternalReleaseProvider.swift` (rewritten)
+- `Luma/Models/ListenBrainz/ListenBrainzSnapshot.swift` (rewritten)
+- `Luma/Models/ListenBrainz/ListenBrainzValidation.swift` (rewritten)
+- `Luma/Models/LyricsSourcePreference.swift`
+- `Luma/Models/LyricsTranslationSettings.swift`
+- `Luma/Models/Navigation/HomeDestination.swift` (rewritten)
+- `Luma/Models/Persistence/CachedLyrics.swift` (rewritten)
+- `Luma/Models/Persistence/CachedTrack.swift` (rewritten)
+- `Luma/Models/Persistence/DownloadedAlbum.swift` (rewritten)
+- `Luma/Models/Persistence/DownloadedPlaylist.swift` (rewritten)
+- `Luma/Models/Persistence/DownloadedTrack.swift` (rewritten)
+- `Luma/Models/Persistence/FavoriteRecord.swift`
+- `Luma/Models/Persistence/JellyfinCapabilityRecord.swift`
+- `Luma/Models/Persistence/LibraryMetadataSong.swift`
+- `Luma/Models/Persistence/PinnedItem.swift` (rewritten)
+- `Luma/Models/Persistence/PlaybackEvent.swift` (rewritten)
+- `Luma/Models/Persistence/PlaybackSession.swift` (rewritten)
+- `Luma/Models/Persistence/PlaylistCoverChoice.swift` (rewritten)
+- `Luma/Models/Persistence/QueueSnapshot.swift` (rewritten)
+- `Luma/Models/Persistence/RemoteMediaIdentity.swift`
+- `Luma/Models/Persistence/SearchHistoryEntry.swift` (rewritten)
+- `Luma/Models/Persistence/ServerConfig.swift` (rewritten)
+- `Luma/Models/Recommendations/AlbumRecommendation.swift` (rewritten)
+- `Luma/Models/Recommendations/SimilarArtistRecommendation.swift` (rewritten)
+- `Luma/Models/ShareOptions.swift`
+- `Luma/Models/ShareSettings.swift`
+- `Luma/ObservableState/AppleMusicSettings.swift`
+- `Luma/ObservableState/CacheSettings.swift`
+- `Luma/ObservableState/CrossfadeSettings.swift`
+- `Luma/ObservableState/GaplessSettings.swift`
+- `Luma/ObservableState/LibraryMembershipStore.swift`
+- `Luma/ObservableState/LyricsPresentationState.swift`
+- `Luma/ObservableState/PlayerState.swift` (rewritten)
+- `Luma/ObservableState/ReplayGainSettings.swift` (rewritten)
+- `Luma/ObservableState/ServerState.swift`
+- `Luma/Services/App/ToastService.swift` (rewritten)
+- `Luma/Services/App/WidgetSyncService.swift` (rewritten)
+- `Luma/Services/AppleMusic/AppleMusicCatalogService.swift`
+- `Luma/Services/AppleMusic/ApplePlaybackArtworkLoader.swift`
+- `Luma/Services/AppleMusic/MotionArtworkDiskCache.swift`
+- `Luma/Services/AppleMusic/MotionArtworkFileLoader.swift`
+- `Luma/Services/AppleMusic/MotionArtworkPlaylist.swift`
+- `Luma/Services/Artwork/AlbumCoverPreloadService+Downloads.swift`
+- `Luma/Services/Artwork/AlbumCoverPreloadService+Reconcile.swift`
+- `Luma/Services/Artwork/AlbumCoverPreloadService+Themes.swift`
+- `Luma/Services/Artwork/AlbumCoverPreloadService.swift`
+- `Luma/Services/Artwork/AlbumCoverSnapshotStore.swift`
+- `Luma/Services/Artwork/ArtworkImageCache+Decoding.swift`
+- `Luma/Services/Artwork/ArtworkImageCache+Network.swift`
+- `Luma/Services/Artwork/ArtworkImageCache+Storage.swift`
+- `Luma/Services/Artwork/ArtworkImageCache.swift` (rewritten)
+- `Luma/Services/Artwork/ArtworkLoader.swift`
+- `Luma/Services/Artwork/DominantColorExtractor.swift` (rewritten)
+- `Luma/Services/Cache/CacheMaintenance.swift`
+- `Luma/Services/Cache/CacheService.swift` (rewritten)
+- `Luma/Services/Cache/DescriptionCache.swift`
+- `Luma/Services/Cache/ExternalArtworkCache.swift` (rewritten)
+- `Luma/Services/Cache/StreamingCacheMaintenance.swift`
+- `Luma/Services/Downloads/AudioFaststartRemuxer.swift` (rewritten)
+- `Luma/Services/Downloads/AudioResponseValidator.swift`
+- `Luma/Services/Downloads/DownloadService+Cancel.swift`
+- `Luma/Services/Downloads/DownloadService+Collections.swift`
+- `Luma/Services/Downloads/DownloadService+Covers.swift`
+- `Luma/Services/Downloads/DownloadService+Lookup.swift`
+- `Luma/Services/Downloads/DownloadService+Removal.swift`
+- `Luma/Services/Downloads/DownloadService+Transfer.swift`
+- `Luma/Services/Downloads/DownloadService.swift` (rewritten)
+- `Luma/Services/Downloads/LumaBackgroundDownloads.swift`
+- `Luma/Services/Downloads/StorageManagementService.swift`
+- `Luma/Services/Haptics/MusicHapticsController.swift`
+- `Luma/Services/Integrations/DescriptionLookupCache.swift`
+- `Luma/Services/Integrations/ExternalArtistImageResolver.swift` (rewritten)
+- `Luma/Services/Integrations/ExternalDescriptionService.swift` (rewritten)
+- `Luma/Services/Integrations/ExternalProvidersStore.swift` (rewritten)
+- `Luma/Services/Intelligence/LumaFoundationModel.swift`
+- `Luma/Services/Intelligence/PlaylistGenerationService.swift`
+- `Luma/Services/Intelligence/PlaylistIntent.swift`
+- `Luma/Services/Intelligence/SongInsightService.swift`
+- `Luma/Services/Jellyfin/JellyfinClient.swift` (rewritten)
+- `Luma/Services/Jellyfin/JellyfinDeviceIdentity.swift`
+- `Luma/Services/Jellyfin/JellyfinLANDiscoveryService.swift`
+- `Luma/Services/Jellyfin/JellyfinModels.swift`
+- `Luma/Services/Jellyfin/JellyfinService.swift`
+- `Luma/Services/Jellyfin/ServerEndpointNormalizer.swift`
+- `Luma/Services/Library/FavoriteStore.swift`
+- `Luma/Services/Library/FavoritesService.swift`
+- `Luma/Services/Library/LibraryIndexService+ArtworkSnapshots.swift`
+- `Luma/Services/Library/LibraryIndexService+Atmos.swift`
+- `Luma/Services/Library/LibraryIndexService+Rebuild.swift`
+- `Luma/Services/Library/LibraryIndexService+Search.swift`
+- `Luma/Services/Library/LibraryIndexService.swift`
+- `Luma/Services/Library/LibraryMetadataStore.swift`
+- `Luma/Services/Library/LibraryPreparationLiveActivityController.swift`
+- `Luma/Services/Library/LibraryPreparationService.swift`
+- `Luma/Services/Library/LibraryScanService.swift`
+- `Luma/Services/Library/LibraryService+Artists.swift`
+- `Luma/Services/Library/LibraryService+Discovery.swift`
+- `Luma/Services/Library/LibraryService.swift` (rewritten)
+- `Luma/Services/Library/LibrarySongQuery.swift`
+- `Luma/Services/Library/MediaIdentityReconciliationService.swift`
+- `Luma/Services/Library/MediaIdentityService.swift` (rewritten)
+- `Luma/Services/Library/PinService.swift` (rewritten)
+- `Luma/Services/Library/PlaylistCoverManager.swift` (rewritten)
+- `Luma/Services/Library/PlaylistCoverStore.swift` (rewritten)
+- `Luma/Services/Library/PlaylistGradientRenderer.swift` (rewritten)
+- `Luma/Services/Library/PlaylistGradientResolver.swift` (rewritten)
+- `Luma/Services/Library/PlaylistService.swift` (rewritten)
+- `Luma/Services/Library/RadioService.swift`
+- `Luma/Services/Library/SearchHistoryService.swift` (rewritten)
+- `Luma/Services/Library/SiriCatalogService.swift`
+- `Luma/Services/ListenBrainz/LBFreshReleaseDTO.swift` (rewritten)
+- `Luma/Services/ListenBrainz/LBSimilarArtistDTO.swift` (rewritten)
+- `Luma/Services/ListenBrainz/LBSubmitListensDTO.swift` (rewritten)
+- `Luma/Services/ListenBrainz/ListenBrainzClient.swift` (rewritten)
+- `Luma/Services/ListenBrainz/ListenBrainzError.swift` (rewritten)
+- `Luma/Services/ListenBrainz/ListenBrainzService.swift` (rewritten)
+- `Luma/Services/ListenBrainz/PendingListen.swift` (rewritten)
+- `Luma/Services/Lyrics/AppleLyricDocument.swift`
+- `Luma/Services/Lyrics/AppleMusicLyricsClient.swift`
+- `Luma/Services/Lyrics/ExternalLyricsProviding.swift`
+- `Luma/Services/Lyrics/LRCLIBClient.swift`
+- `Luma/Services/Lyrics/LRCParser.swift` (rewritten)
+- `Luma/Services/Lyrics/LyricDocumentBuilder.swift`
+- `Luma/Services/Lyrics/LyricsService+Cache.swift`
+- `Luma/Services/Lyrics/LyricsService+Library.swift`
+- `Luma/Services/Lyrics/LyricsService+RawTTML.swift`
+- `Luma/Services/Lyrics/LyricsService.swift` (rewritten)
+- `Luma/Services/Lyrics/Translation/AppleIntelligenceLyricsTranslator.swift`
+- `Luma/Services/Lyrics/Translation/LyricTranslationBundler.swift`
+- `Luma/Services/Lyrics/Translation/OnDeviceLyricTranslation.swift`
+- `Luma/Services/MusicBrainz/MusicBrainzCatalogService.swift`
+- `Luma/Services/MusicBrainz/MusicBrainzMatchPolicy.swift`
+- `Luma/Services/Networking/CustomHeadersTransport.swift` (rewritten)
+- `Luma/Services/Networking/ListenBrainzTransport.swift` (rewritten)
+- `Luma/Services/Networking/NetworkTaskDiagnostics.swift`
+- `Luma/Services/Playback/AudioInterruptionState.swift`
+- `Luma/Services/Playback/AudioRouteCoordinator.swift`
+- `Luma/Services/Playback/AudioStreamingDelegate.swift`
+- `Luma/Services/Playback/AudioStreamingPlayerEngine.swift`
+- `Luma/Services/Playback/AutoMixAnalysis.swift`
+- `Luma/Services/Playback/AutoMixAnalysisStore.swift`
+- `Luma/Services/Playback/AutoMixPlanner.swift`
+- `Luma/Services/Playback/AutoMixRhythm.swift`
+- `Luma/Services/Playback/CrossfadePlanner.swift`
+- `Luma/Services/Playback/CrossfadePrefetcher.swift` (rewritten)
+- `Luma/Services/Playback/GaplessPolicy.swift`
+- `Luma/Services/Playback/GaplessTrimMetadata.swift`
+- `Luma/Services/Playback/LumaNowPlayingEntityPublisher.swift`
+- `Luma/Services/Playback/MixAnalysis.swift`
+- `Luma/Services/Playback/NowPlaying/NowPlayingPusher.swift`
+- `Luma/Services/Playback/NowPlaying/NowPlayingService+Artwork.swift`
+- `Luma/Services/Playback/NowPlaying/NowPlayingService+Commands.swift` (rewritten)
+- `Luma/Services/Playback/NowPlaying/NowPlayingService+Update.swift`
+- `Luma/Services/Playback/NowPlaying/NowPlayingService.swift`
+- `Luma/Services/Playback/PlaybackBeatMeter.swift`
+- `Luma/Services/Playback/PlaybackEngine.swift`
+- `Luma/Services/Playback/Player/MediaResolver.swift` (rewritten)
+- `Luma/Services/Playback/Player/PlaybackSessionService.swift` (rewritten)
+- `Luma/Services/Playback/Player/PlaybackSessionStore.swift`
+- `Luma/Services/Playback/Player/PlayerService+Artwork.swift`
+- `Luma/Services/Playback/Player/PlayerService+AudioSession.swift` (rewritten)
+- `Luma/Services/Playback/Player/PlayerService+Callbacks.swift`
+- `Luma/Services/Playback/Player/PlayerService+Controls.swift` (rewritten)
+- `Luma/Services/Playback/Player/PlayerService+Crossfade.swift` (rewritten)
+- `Luma/Services/Playback/Player/PlayerService+Engine.swift`
+- `Luma/Services/Playback/Player/PlayerService+Gapless.swift` (rewritten)
+- `Luma/Services/Playback/Player/PlayerService+NowPlaying.swift` (rewritten)
+- `Luma/Services/Playback/Player/PlayerService+PlaybackRecovery.swift`
+- `Luma/Services/Playback/Player/PlayerService+Progress.swift`
+- `Luma/Services/Playback/Player/PlayerService+QualityUpgrade.swift`
+- `Luma/Services/Playback/Player/PlayerService+Queue.swift` (rewritten)
+- `Luma/Services/Playback/Player/PlayerService+Radio.swift` (rewritten)
+- `Luma/Services/Playback/Player/PlayerService+Reporting.swift` (rewritten)
+- `Luma/Services/Playback/Player/PlayerService+Session.swift` (rewritten)
+- `Luma/Services/Playback/Player/PlayerService+StallRecovery.swift`
+- `Luma/Services/Playback/Player/PlayerService+SystemPlayerEvents.swift`
+- `Luma/Services/Playback/Player/PlayerService+Transition.swift` (rewritten)
+- `Luma/Services/Playback/Player/PlayerService.swift` (rewritten)
+- `Luma/Services/Playback/Player/ReplayGainService.swift` (rewritten)
+- `Luma/Services/Playback/Player/ScrobbleThresholdDetector.swift` (rewritten)
+- `Luma/Services/Playback/StreamContinuityPolicy.swift`
+- `Luma/Services/Playback/StreamTelemetry.swift`
+- `Luma/Services/Playback/TrackEnvelope.swift`
+- `Luma/Services/Playback/VerifiedRecoveryFile.swift`
+- `Luma/Services/Playback/WirelessRouteBufferPolicy.swift`
+- `Luma/Services/Protocols/CacheServiceProtocol.swift`
+- `Luma/Services/Protocols/DownloadActivity.swift`
+- `Luma/Services/Protocols/DownloadServiceProtocol.swift`
+- `Luma/Services/Protocols/FavoritesServiceProtocol.swift`
+- `Luma/Services/Protocols/LibraryServiceProtocol.swift`
+- `Luma/Services/Protocols/MediaResolverProtocol.swift`
+- `Luma/Services/Protocols/NowPlayingServiceProtocol.swift`
+- `Luma/Services/Protocols/PinServiceProtocol.swift`
+- `Luma/Services/Protocols/PlayerServiceProtocol.swift`
+- `Luma/Services/Protocols/PlaylistServiceProtocol.swift`
+- `Luma/Services/Protocols/RadioServiceProtocol.swift`
+- `Luma/Services/Protocols/RecommendationProvider.swift`
+- `Luma/Services/Protocols/ServerServiceProtocol.swift`
+- `Luma/Services/Protocols/SiriCatalogServiceProtocol.swift`
+- `Luma/Services/QuickConnect/QuickConnectCoordinator.swift`
+- `Luma/Services/QuickConnect/QuickConnectLiveActivityController.swift`
+- `Luma/Services/Recommendations/PersonalMixService.swift`
+- `Luma/Services/Recommendations/Providers/ListenBrainzRecommendationProvider.swift` (rewritten)
+- `Luma/Services/Recommendations/Providers/SubsonicRecommendationProvider.swift` (rewritten)
+- `Luma/Services/Recommendations/RecommendationService.swift` (rewritten)
+- `Luma/Services/Server/NetworkMonitor.swift`
+- `Luma/Services/Server/ServerReachabilityMonitor.swift`
+- `Luma/Services/Server/ServerService.swift` (rewritten)
+- `Luma/Services/Sharing/ShareService.swift`
+- `Luma/Services/Spotify/SpotifyCatalogService.swift`
+- `Luma/Services/Stats/StatsService.swift` (rewritten)
+- `Luma/Services/Stats/WrappedCoverRenderer.swift` (rewritten)
+- `Luma/Services/Stats/WrappedPlaylistService.swift` (rewritten)
+- `Luma/Services/Stats/WrappedPreferences.swift` (rewritten)
+- `Luma/Shared/LibraryPreparationActivity.swift`
+- `Luma/Shared/NowPlayingBridge.swift`
+- `Luma/Shared/PlayPauseIntent.swift`
+- `Luma/Shared/QuickConnectActivity.swift`
+- `Luma/Shared/SharedNowPlayingState.swift`
+- `Luma/Shared/SharedStorage.swift`
+- `Luma/Shared/WidgetKind.swift`
+- `Luma/Siri/Bridge/SiriBootGate.swift`
+- `Luma/Siri/Bridge/SiriBridge.swift`
+- `Luma/Siri/DeepLink/LumaDeepLink.swift`
+- `Luma/Siri/Donation/SiriDonations.swift`
+- `Luma/Siri/Entities/LumaAlbumEntity.swift`
+- `Luma/Siri/Entities/LumaArtistEntity.swift`
+- `Luma/Siri/Entities/LumaAudioItem.swift`
+- `Luma/Siri/Entities/LumaPlaylistEntity.swift`
+- `Luma/Siri/Entities/LumaPlaylistOwner.swift`
+- `Luma/Siri/Entities/LumaSongEntity.swift`
+- `Luma/Siri/Entities/LumaWarmupAudioQueueResult.swift`
+- `Luma/Siri/EntityID.swift`
+- `Luma/Siri/Enums/LumaAffinityState.swift`
+- `Luma/Siri/Enums/LumaPlaybackAttributes.swift`
+- `Luma/Siri/Enums/LumaQueueInsertionLocation.swift`
+- `Luma/Siri/Intents/LumaAddToPlaylistIntent.swift`
+- `Luma/Siri/Intents/LumaAudioIntentError.swift`
+- `Luma/Siri/Intents/LumaOpenSongIntent.swift`
+- `Luma/Siri/Intents/LumaPlayAudioIntent.swift`
+- `Luma/Siri/Intents/LumaSearchInAppIntent.swift`
+- `Luma/Siri/Intents/LumaUpdateAudioAffinityIntent.swift`
+- `Luma/Siri/Intents/LumaWarmupAudioQueueIntent.swift`
+- `Luma/Siri/LumaAppShortcuts.swift`
+- `Luma/Siri/Mapping/LumaAlbumEntity+Mapping.swift`
+- `Luma/Siri/Mapping/LumaArtistEntity+Mapping.swift`
+- `Luma/Siri/Mapping/LumaEntityDisplay.swift`
+- `Luma/Siri/Mapping/LumaPlaylistEntity+Mapping.swift`
+- `Luma/Siri/Mapping/LumaSongEntity+Mapping.swift`
+- `Luma/Siri/Onscreen/OnscreenEntityAnnotation.swift`
+- `Luma/Siri/Queries/LumaAlbumQuery.swift`
+- `Luma/Siri/Queries/LumaArtistQuery.swift`
+- `Luma/Siri/Queries/LumaAudioIntentValueQuery.swift`
+- `Luma/Siri/Queries/LumaPlaylistQuery.swift`
+- `Luma/Siri/Queries/LumaSongQuery.swift`
+- `Luma/Utilities/AppLanguage.swift`
+- `Luma/Utilities/Artwork/LockScreenImmersiveArtwork.swift`
+- `Luma/Utilities/Artwork/LockScreenMotionFile.swift`
+- `Luma/Utilities/Boot/AppBootGate.swift`
+- `Luma/Utilities/Boot/AppIntroductionVersion.swift`
+- `Luma/Utilities/Color+Luminance.swift`
+- `Luma/Utilities/Diagnostics/LumaPerformance.swift`
+- `Luma/Utilities/Diagnostics/PerformanceGovernor.swift`
+- `Luma/Utilities/Diagnostics/RuntimeDiagnostics.swift`
+- `Luma/Utilities/ExternalLinkOpener.swift` (rewritten)
+- `Luma/Utilities/Formatting/DurationFormatting.swift`
+- `Luma/Utilities/Formatting/LumaCountLabel.swift`
+- `Luma/Utilities/HapticFeedback.swift`
+- `Luma/Utilities/HeaderValidator.swift` (rewritten)
+- `Luma/Utilities/LibraryChangeDetector.swift`
+- `Luma/Utilities/Logger+Luma.swift` (rewritten)
+- `Luma/Utilities/LumaSystemSettings.swift`
+- `Luma/Utilities/LumaURLs.swift`
+- `Luma/Utilities/Lyrics/EnglishKoreanPronunciation.swift`
+- `Luma/Utilities/Lyrics/HangulRomanization.swift`
+- `Luma/Utilities/Lyrics/LyricDisplayBuilder.swift`
+- `Luma/Utilities/Lyrics/LyricKaraokeText.swift`
+- `Luma/Utilities/Lyrics/LyricKaraokeTiming.swift`
+- `Luma/Utilities/Lyrics/LyricPlaybackTimeline.swift`
+- `Luma/Utilities/Lyrics/LyricPresentationClock.swift`
+- `Luma/Utilities/Lyrics/LyricTranslationRowMap.swift`
+- `Luma/Utilities/Lyrics/LyricWordKaraokeLine.swift`
+- `Luma/Utilities/Lyrics/LyricsEncoding.swift` (rewritten)
+- `Luma/Utilities/Lyrics/LyricsLayerAligner.swift`
+- `Luma/Utilities/MusicKitDeveloperTokenInfo.swift`
+- `Luma/Utilities/NetworkCostPolicy.swift`
+- `Luma/Utilities/PlatformColors.swift`
+- `Luma/Utilities/PlatformImage+Encoding.swift`
+- `Luma/Utilities/PlatformImage.swift`
+- `Luma/Utilities/PlaybackStartupGate.swift`
+- `Luma/Utilities/RegistersHomeDestinationsKey.swift`
+- `Luma/Utilities/SearchTabReselectObserver.swift`
+- `Luma/ViewModels/AddToPlaylistViewModel.swift` (rewritten)
+- `Luma/ViewModels/AlbumDetailViewModel.swift` (rewritten)
+- `Luma/ViewModels/ArtistDetailViewModel.swift`
+- `Luma/ViewModels/CreatePlaylistViewModel.swift` (rewritten)
+- `Luma/ViewModels/CustomHeaderEntry.swift` (rewritten)
+- `Luma/ViewModels/DiscoverViewModel.swift` (rewritten)
+- `Luma/ViewModels/EditServerViewModel.swift` (rewritten)
+- `Luma/ViewModels/FullPlayerViewModel.swift`
+- `Luma/ViewModels/HomeViewModel.swift`
+- `Luma/ViewModels/LibraryPageModel.swift` (rewritten)
+- `Luma/ViewModels/ListenBrainzSettingsViewModel.swift` (rewritten)
+- `Luma/ViewModels/LyricsViewModel+Chorus.swift`
+- `Luma/ViewModels/LyricsViewModel+Display.swift`
+- `Luma/ViewModels/LyricsViewModel+Seeding.swift`
+- `Luma/ViewModels/LyricsViewModel+Tracking.swift`
+- `Luma/ViewModels/LyricsViewModel+Translation.swift`
+- `Luma/ViewModels/LyricsViewModel.swift`
+- `Luma/ViewModels/OnboardingViewModel.swift` (rewritten)
+- `Luma/ViewModels/PinnedSongsLoader.swift` (rewritten)
+- `Luma/ViewModels/PlaylistDetailViewModel.swift` (rewritten)
+- `Luma/ViewModels/SearchViewModel.swift`
+- `Luma/ViewModels/SongsListViewModel.swift` (rewritten)
+- `Luma/ViewModels/StorageManagementViewModel.swift`
+- `Luma/Views/Browse/AddToPlaylistSheet.swift` (rewritten)
+- `Luma/Views/Browse/AlbumDetailAppearance.swift`
+- `Luma/Views/Browse/AlbumDetailContentView+Artwork.swift`
+- `Luma/Views/Browse/AlbumDetailContentView+FallbackInk.swift`
+- `Luma/Views/Browse/AlbumDetailContentView+Layout.swift`
+- `Luma/Views/Browse/AlbumDetailContentView+Lifecycle.swift`
+- `Luma/Views/Browse/AlbumDetailContentView+Songs.swift`
+- `Luma/Views/Browse/AlbumDetailContentView+Theme.swift`
+- `Luma/Views/Browse/AlbumDetailView+Actions.swift` (rewritten)
+- `Luma/Views/Browse/AlbumDetailView+Components.swift`
+- `Luma/Views/Browse/AlbumDetailView+Header.swift` (rewritten)
+- `Luma/Views/Browse/AlbumDetailView+Layout.swift` (rewritten)
+- `Luma/Views/Browse/AlbumDetailView+Palette.swift`
+- `Luma/Views/Browse/AlbumDetailView+RelatedMusic.swift`
+- `Luma/Views/Browse/AlbumDetailView+ScrollArtwork.swift`
+- `Luma/Views/Browse/AlbumDetailView.swift` (rewritten)
+- `Luma/Views/Browse/AlbumDownloadIndicators.swift`
+- `Luma/Views/Browse/AlbumIPadHeaderLayout.swift`
+- `Luma/Views/Browse/AlbumsListView.swift` (rewritten)
+- `Luma/Views/Browse/ArtistDetailView+Hero.swift`
+- `Luma/Views/Browse/ArtistDetailView+Menu.swift` (rewritten)
+- `Luma/Views/Browse/ArtistDetailView+Shelves.swift`
+- `Luma/Views/Browse/ArtistDetailView+Theming.swift`
+- `Luma/Views/Browse/ArtistDetailView+TopSongs.swift`
+- `Luma/Views/Browse/ArtistDetailView.swift` (rewritten)
+- `Luma/Views/Browse/ArtistIPadCatalogShelves.swift`
+- `Luma/Views/Browse/ArtistIPadLayout.swift`
+- `Luma/Views/Browse/ArtistInfoView.swift` (rewritten)
+- `Luma/Views/Browse/ArtistListView.swift` (rewritten)
+- `Luma/Views/Browse/ArtistReleaseDownloadButton.swift`
+- `Luma/Views/Browse/CoverArtView.swift` (rewritten)
+- `Luma/Views/Browse/CreatePlaylistSheet.swift` (rewritten)
+- `Luma/Views/Browse/DownloadedView+Management.swift`
+- `Luma/Views/Browse/DownloadedView.swift` (rewritten)
+- `Luma/Views/Browse/FavoritesView.swift` (rewritten)
+- `Luma/Views/Browse/FeaturedArtistAvatar.swift` (rewritten)
+- `Luma/Views/Browse/OutOfLibraryArtistSheet.swift` (rewritten)
+- `Luma/Views/Browse/PlaylistDetailView+Actions.swift` (rewritten)
+- `Luma/Views/Browse/PlaylistDetailView+Components.swift` (rewritten)
+- `Luma/Views/Browse/PlaylistDetailView+Editing.swift` (rewritten)
+- `Luma/Views/Browse/PlaylistDetailView+Header.swift` (rewritten)
+- `Luma/Views/Browse/PlaylistDetailView+Layout.swift` (rewritten)
+- `Luma/Views/Browse/PlaylistDetailView+Presentation.swift`
+- `Luma/Views/Browse/PlaylistDetailView.swift` (rewritten)
+- `Luma/Views/Browse/PlaylistListView.swift` (rewritten)
+- `Luma/Views/Browse/RadioListView.swift` (rewritten)
+- `Luma/Views/Browse/RecentlyAddedAlbumsView.swift` (rewritten)
+- `Luma/Views/Browse/SongsListView.swift` (rewritten)
+- `Luma/Views/Lyrics/LyricsView+Content.swift`
+- `Luma/Views/Lyrics/LyricsView+Layout.swift`
+- `Luma/Views/Lyrics/LyricsView+Scrolling.swift`
+- `Luma/Views/Lyrics/LyricsView+Translation.swift`
+- `Luma/Views/Lyrics/LyricsView.swift`
+- `Luma/Views/LyricsPlaybackLineRow.swift`
+- `Luma/Views/LyricsScrollSupport.swift`
+- `Luma/Views/Main/DashboardHomeView.swift`
+- `Luma/Views/Main/DiscoverView.swift` (rewritten)
+- `Luma/Views/Main/FullPlayerView+Artwork.swift`
+- `Luma/Views/Main/FullPlayerView+Desktop.swift`
+- `Luma/Views/Main/FullPlayerView+Landscape.swift`
+- `Luma/Views/Main/FullPlayerView+Layout.swift`
+- `Luma/Views/Main/FullPlayerView+Lyrics.swift`
+- `Luma/Views/Main/FullPlayerView+Portrait.swift`
+- `Luma/Views/Main/FullPlayerView+Queue.swift`
+- `Luma/Views/Main/FullPlayerView.swift` (rewritten)
+- `Luma/Views/Main/Home/HomeDestinationRegistrar.swift`
+- `Luma/Views/Main/Home/HomeTiles.swift` (rewritten)
+- `Luma/Views/Main/Home/HomeView.swift` (rewritten)
+- `Luma/Views/Main/InlineQueueList.swift` (rewritten)
+- `Luma/Views/Main/LibraryPreparationView.swift`
+- `Luma/Views/Main/MainTabSidebarViews.swift`
+- `Luma/Views/Main/MainTabView+Destinations.swift`
+- `Luma/Views/Main/MainTabView+Navigation.swift`
+- `Luma/Views/Main/MainTabView+Presentation.swift`
+- `Luma/Views/Main/MainTabView+Sidebar.swift`
+- `Luma/Views/Main/MainTabView+Tabs.swift`
+- `Luma/Views/Main/MainTabView.swift` (rewritten)
+- `Luma/Views/Main/MiniPlayerAccessoryView.swift` (rewritten)
+- `Luma/Views/Main/Player/AppleMusicArtworkBackdrop.swift`
+- `Luma/Views/Main/Player/ImmersiveNowPlayingBackground.swift`
+- `Luma/Views/Main/Player/LandscapeArtworkEdgeColors.swift`
+- `Luma/Views/Main/Player/PhoneLandscapePlayerMetrics.swift`
+- `Luma/Views/Main/Player/PlayerBottomControls.swift` (rewritten)
+- `Luma/Views/Main/Player/PlayerTrackInfo.swift` (rewritten)
+- `Luma/Views/Main/Player/PlayerTransportControls.swift` (rewritten)
+- `Luma/Views/Main/RootView.swift`
+- `Luma/Views/Main/SearchHistoryListView.swift` (rewritten)
+- `Luma/Views/Main/SearchView.swift` (rewritten)
+- `Luma/Views/Main/ServerUnreachableView.swift`
+- `Luma/Views/Main/SongInfoSheet.swift`
+- `Luma/Views/Onboarding/CustomHeaderRowView.swift` (rewritten)
+- `Luma/Views/Onboarding/OnboardingAboutView.swift`
+- `Luma/Views/Onboarding/OnboardingAlbumCoversStepView.swift`
+- `Luma/Views/Onboarding/OnboardingCacheStepView.swift`
+- `Luma/Views/Onboarding/OnboardingLanguageStepView.swift`
+- `Luma/Views/Onboarding/OnboardingTranslationDownloadSection.swift`
+- `Luma/Views/Onboarding/OnboardingView.swift`
+- `Luma/Views/Onboarding/OnboardingWelcomeView.swift`
+- `Luma/Views/Onboarding/ServerPasswordSignInView.swift`
+- `Luma/Views/Platform/Duo/ExpandedCanvasLayout.swift`
+- `Luma/Views/Platform/iPad/IPadNowPlayingLayout.swift`
+- `Luma/Views/Platform/iPad/IPadPlayerAlignment.swift`
+- `Luma/Views/Platform/iPad/SidebarArtworkStore.swift`
+- `Luma/Views/Settings/AccountSettingsView.swift`
+- `Luma/Views/Settings/AccountSheetView.swift`
+- `Luma/Views/Settings/CacheSectionView.swift` (rewritten)
+- `Luma/Views/Settings/DownloadedMusicManagementView.swift` (rewritten)
+- `Luma/Views/Settings/EditServerView.swift` (rewritten)
+- `Luma/Views/Settings/Integrations/ExternalProviderEditView.swift` (rewritten)
+- `Luma/Views/Settings/Integrations/ExternalProvidersSettingsView.swift` (rewritten)
+- `Luma/Views/Settings/Integrations/LumaSplashView.swift`
+- `Luma/Views/Settings/ListenBrainzSettingsView.swift` (rewritten)
+- `Luma/Views/Settings/Screens/AboutSettingsView.swift`
+- `Luma/Views/Settings/Screens/AdvancedSettingsView.swift`
+- `Luma/Views/Settings/Screens/AudioQualitySettingsView.swift`
+- `Luma/Views/Settings/Screens/DolbyAtmosSettingsView.swift`
+- `Luma/Views/Settings/Screens/LyricsSettingsView.swift`
+- `Luma/Views/Settings/Screens/PlaybackSettingsView.swift`
+- `Luma/Views/Settings/Screens/ReplayGainDetailSettingsView.swift`
+- `Luma/Views/Settings/Screens/SharingSettingsView.swift`
+- `Luma/Views/Settings/Sections/CrossfadeSettingsSection.swift`
+- `Luma/Views/Settings/ServerSettingsView.swift`
+- `Luma/Views/Settings/SettingsComponents.swift` (rewritten)
+- `Luma/Views/Settings/SettingsView.swift`
+- `Luma/Views/Settings/StorageManagementView.swift` (rewritten)
+- `Luma/Views/Wrapped/Components/ReplaySummaryCard.swift` (rewritten)
+- `Luma/Views/Wrapped/WrappedView.swift` (rewritten)
+- `LumaTests/Artwork/ArtworkColorAnalysisTests.swift`
+- `LumaTests/Artwork/ArtworkColorAnchorTests.swift`
+- `LumaTests/Artwork/ArtworkPaletteCacheTests.swift`
+- `LumaTests/Artwork/ArtworkPresentationTests.swift`
+- `LumaTests/Artwork/ArtworkTierResolutionTests.swift`
+- `LumaTests/Integrations/DiscoverViewModelFreshReleasesTests.swift` (rewritten)
+- `LumaTests/Integrations/ExternalArtistImageResolverTests.swift` (rewritten)
+- `LumaTests/Integrations/ExternalArtworkCacheTests.swift` (rewritten)
+- `LumaTests/Integrations/ExternalProvidersStoreTests.swift` (rewritten)
+- `LumaTests/Integrations/ExternalReleaseProviderTests.swift` (rewritten)
+- `LumaTests/Integrations/LBOfflineQueueTests.swift` (rewritten)
+- `LumaTests/Integrations/LBSubmitListensTests.swift` (rewritten)
+- `LumaTests/Integrations/ListenBrainzClientFreshReleasesTests.swift` (rewritten)
+- `LumaTests/Integrations/ListenBrainzClientSimilarArtistsTests.swift` (rewritten)
+- `LumaTests/Integrations/ListenBrainzClientTests.swift` (rewritten)
+- `LumaTests/Integrations/ListenBrainzRecommendationProviderTests.swift` (rewritten)
+- `LumaTests/Integrations/ListenBrainzServiceTests.swift` (rewritten)
+- `LumaTests/Integrations/ListenBrainzSettingsViewModelTests.swift` (rewritten)
+- `LumaTests/Integrations/ListenBrainzTokenValidationTests.swift` (rewritten)
+- `LumaTests/Integrations/MusicBrainzMatchPolicyTests.swift`
+- `LumaTests/Integrations/QuickConnectSessionTests.swift`
+- `LumaTests/Integrations/ScrobbleThresholdTests.swift` (rewritten)
+- `LumaTests/Integrations/StatsServiceTests.swift` (rewritten)
+- `LumaTests/Integrations/WrappedAggregationTests.swift` (rewritten)
+- `LumaTests/Integrations/WrappedPlaylistServiceTests.swift` (rewritten)
+- `LumaTests/Integrations/WrappedStreakTests.swift` (rewritten)
+- `LumaTests/Integrations/WrappedYearTransitionTests.swift` (rewritten)
+- `LumaTests/Intelligence/AppleIntelligencePromptTests.swift`
+- `LumaTests/Intelligence/ListeningProfileTests.swift`
+- `LumaTests/Intelligence/RecommendationServiceIntegrationTests.swift` (rewritten)
+- `LumaTests/Intelligence/RecommendationServiceTests.swift` (rewritten)
+- `LumaTests/Library/AlbumCommentSplitTests.swift`
+- `LumaTests/Library/AlbumDetailOfflineTests.swift` (rewritten)
+- `LumaTests/Library/AlbumScrollProgressTests.swift`
+- `LumaTests/Library/AlbumVersionMatcherTests.swift`
+- `LumaTests/Library/AlbumZoomRouteTests.swift`
+- `LumaTests/Library/ClassicalTitleParserTests.swift`
+- `LumaTests/Library/DisplayableSongTests.swift`
+- `LumaTests/Library/LibraryChangeDetectorTests.swift`
+- `LumaTests/Library/LibraryMetadataStoreTests.swift`
+- `LumaTests/Library/LibraryPageModelTests.swift`
+- `LumaTests/Library/LibraryServiceTests.swift` (rewritten)
+- `LumaTests/Library/LibrarySongQueryTests.swift`
+- `LumaTests/Library/OfflineDownloadRoundTripTests.swift` (rewritten)
+- `LumaTests/Library/PlaylistDetailOfflineTests.swift` (rewritten)
+- `LumaTests/Library/SearchViewModelDebounceTests.swift` (rewritten)
+- `LumaTests/Library/SongsListViewModelTests.swift`
+- `LumaTests/Lyrics/AppleLyricTTMLParserTests.swift`
+- `LumaTests/Lyrics/CachedLyricsTests.swift` (rewritten)
+- `LumaTests/Lyrics/EnglishKoreanPronunciationTests.swift`
+- `LumaTests/Lyrics/HangulRomanizationTests.swift`
+- `LumaTests/Lyrics/LRCParserTests.swift` (rewritten)
+- `LumaTests/Lyrics/LyricDisplayBuilderTests.swift`
+- `LumaTests/Lyrics/LyricDocumentBuilderTests.swift`
+- `LumaTests/Lyrics/LyricTranslationBundlerTests.swift`
+- `LumaTests/Lyrics/LyricTranslationRowMapTests.swift`
+- `LumaTests/Lyrics/LyricsServiceTests.swift` (rewritten)
+- `LumaTests/Lyrics/LyricsViewModelTests.swift` (rewritten)
+- `LumaTests/Lyrics/OnDeviceLyricTranslationTests.swift`
+- `LumaTests/Lyrics/StructuredLyricsAdapterTests.swift`
+- `LumaTests/Lyrics/TTMLTimingEdgeCaseTests.swift`
+- `LumaTests/Lyrics/TranslationCacheEvictionTests.swift`
+- `LumaTests/Playback/AdaptiveQualityPolicyTests.swift`
+- `LumaTests/Playback/AudioDeliveryFormatTests.swift`
+- `LumaTests/Playback/AudioFaststartRemuxerTests.swift` (rewritten)
+- `LumaTests/Playback/AudioResponseValidatorTests.swift` (rewritten)
+- `LumaTests/Playback/CacheMaintenanceTests.swift`
+- `LumaTests/Playback/CacheServiceServerIsolationTests.swift`
+- `LumaTests/Playback/CrossfadePrefetcherTests.swift` (rewritten)
+- `LumaTests/Playback/DownloadedTrackRGMappingTests.swift` (rewritten)
+- `LumaTests/Playback/EngineProgressWrapTests.swift`
+- `LumaTests/Playback/LosslessSettingsTests.swift`
+- `LumaTests/Playback/PlaybackDecisionPolicyTests.swift`
+- `LumaTests/Playback/PlaybackEngineTests.swift`
+- `LumaTests/Playback/PlaybackStartupGateTests.swift`
+- `LumaTests/Playback/PromptPlaybackGateTests.swift`
+- `LumaTests/Playback/QueueBackfillTests.swift` (rewritten)
+- `LumaTests/Playback/ReplayGainNormalizationTests.swift`
+- `LumaTests/Playback/ReplayGainServiceTests.swift` (rewritten)
+- `LumaTests/Playback/SpatialPlaybackStatusTests.swift`
+- `LumaTests/Playback/StreamTelemetryTests.swift`
+- `LumaTests/Playback/StreamingSettingsTests.swift`
+- `LumaTests/Server/CustomHeadersTransportTests.swift` (rewritten)
+- `LumaTests/Server/HeaderValidatorTests.swift` (rewritten)
+- `LumaTests/Server/NetworkCostPolicyTests.swift`
+- `LumaTests/Server/NetworkDiagnosticsTests.swift`
+- `LumaTests/Server/OnboardingViewModelTests.swift` (rewritten)
+- `LumaTests/Server/ServerServiceTests.swift` (rewritten)
+- `LumaTests/System/KeychainUpsertTests.swift`
+- `LumaTests/System/LocalStoreMigrationTests.swift`
+- `LumaTests/System/SiriEntityMappingTests.swift`
+- `LumaTests/UI/ImmersivePlayerLayoutTests.swift`
+- `LumaTests/UI/TrackTextTransitionTests.swift`
+- `LumaUITests/LumaUITests.swift`
+- `LumaUITests/LumaUITestsLaunchTests.swift` (rewritten)
+- `LumaWidgets/Helpers/SharedWidgetData.swift`
+- `LumaWidgets/LibraryPreparation/LibraryPreparationLiveActivity.swift`
+- `LumaWidgets/LumaWidgets.swift`
+- `LumaWidgets/LumaWidgetsBundle.swift` (rewritten)
+- `LumaWidgets/NowPlaying/NowPlayingWidgetComponents.swift`
+- `LumaWidgets/PinnedWidget/PinnedEntry.swift` (rewritten)
+- `LumaWidgets/PinnedWidget/PinnedWidget.swift` (rewritten)
+- `LumaWidgets/PinnedWidget/PinnedWidgetComponents.swift`
+- `LumaWidgets/PinnedWidget/PinnedWidgetView.swift` (rewritten)
+- `LumaWidgets/QuickConnect/QuickConnectLiveActivity.swift`
+
+## B. Files with Kyumin's copyright header
+
+Luma additions licensed under MPL-2.0 by the Luma maintainer.
+
+- `Luma/DesignSystem/Components/LoadFailureView.swift`
+- `Luma/DesignSystem/Components/PlaylistGradientCoverArt.swift`
+- `Luma/DesignSystem/Components/SongCreditsMenu.swift`
+- `Luma/DesignSystem/Components/SongMenuActions.swift`
+- `Luma/DesignSystem/Theming/AlbumArtworkEffects.swift`
+- `Luma/DesignSystem/Theming/AlbumThemeEngine.swift`
+- `Luma/DesignSystem/Theming/ArtworkPixelMath.swift`
+- `Luma/Models/Domain/CDLosslessPolicy.swift`
+- `Luma/Models/Domain/LibraryBrowseCatalog.swift`
+- `Luma/Models/Persistence/PlayHistoryEntry.swift`
+- `Luma/Models/Wrapped/ReplayMilestone.swift`
+- `Luma/ObservableState/AppForeground.swift`
+- `Luma/ObservableState/ImmersiveArtworkSettings.swift`
+- `Luma/Services/AppleMusic/AppleAlbumColorPreparation.swift`
+- `Luma/Services/AppleMusic/AppleAlbumEditorial.swift`
+- `Luma/Services/AppleMusic/AppleArtistMatch.swift`
+- `Luma/Services/AppleMusic/AppleImmersiveArtwork.swift`
+- `Luma/Services/AppleMusic/AppleMusicArtworkProvider.swift`
+- `Luma/Services/AppleMusic/LocalizedTitles.swift`
+- `Luma/Services/Stats/PlayHistoryStore.swift`
+- `Luma/Services/Playback/Player/PlayerService+Connectivity.swift`
+- `Luma/Services/Intelligence/PlaylistCurator.swift`
+- `Luma/Services/Jellyfin/JellyfinMusicTransport+Mapping.swift`
+- `Luma/Services/Jellyfin/JellyfinMusicTransport.swift`
+- `Luma/Services/Jellyfin/NavidromeJellyfinIDCodec.swift`
+- `Luma/Services/Lyrics/AppleLyricTTMLParser.swift`
+- `Luma/Services/Lyrics/LyricsCandidateRanking.swift`
+- `Luma/Services/MusicBrainz/MusicBrainzRequestGate.swift`
+- `Luma/Services/MusicBrainz/MusicCreditsService.swift`
+- `Luma/Services/Playback/BassPulseAnalyzer.swift`
+- `Luma/Services/Playback/PlaybackHandoff.swift`
+- `Luma/Services/Playback/PlaybackConnectivityPolicy.swift`
+- `Luma/Services/Playback/PlaybackListeningSession.swift`
+- `Luma/Shared/MusicPlaceholderArtwork.swift`
+- `Luma/Utilities/Boot/BootReadiness.swift`
+- `Luma/Utilities/Storage/CostBoundedCache.swift`
+- `Luma/Utilities/Lyrics/Motion/LyricGapDots.swift`
+- `Luma/Utilities/Lyrics/Motion/LyricGlyphMotion.swift`
+- `Luma/Utilities/Lyrics/Motion/LyricLineTimeline.swift`
+- `Luma/Utilities/Lyrics/Motion/LyricMotionEasing.swift`
+- `Luma/Utilities/Lyrics/Motion/LyricScrollSpring.swift`
+- `Luma/Utilities/Lyrics/Motion/LyricTokenizer.swift`
+- `Luma/Utilities/Lyrics/Motion/LyricWipeEdge.swift`
+- `Luma/Utilities/Lyrics/Motion/PlaybackJumpDetector.swift`
+- `Luma/Utilities/Lyrics/LyricPronunciationFallback.swift`
+- `Luma/Utilities/Lyrics/LyricScrollTrajectory.swift`
+- `Luma/Utilities/Lyrics/LyricVocalEnvelope.swift`
+- `Luma/Utilities/Lyrics/LyricsFollowState.swift`
+- `Luma/Views/Browse/PlaylistDetailView+Search.swift`
+- `Luma/Views/Browse/PlaylistSongSort.swift`
+- `Luma/Views/LyricLineCascade.swift`
+- `Luma/Views/LyricScrollMotion.swift`
+- `Luma/Views/Main/Player/LumaFlowBackground.swift`
+- `Luma/Views/Main/Player/LumaFlowRenderer.swift`
+- `Luma/Views/Main/Player/PortraitPlayerSurfaceTransition.swift`
+- `Luma/Views/Main/PreparationProgressViews.swift`
+- `Luma/Views/Main/QueueHistoryModel.swift`
+- `Luma/Views/Main/RadioHomeView.swift`
+- `Luma/Views/Main/SearchDiscoverView.swift`
+- `Luma/Views/Onboarding/PrivacyConsentView.swift`
+- `Luma/Views/Wrapped/ReplayArtwork.swift`
+- `Luma/Views/Wrapped/ReplayModel.swift`
+- `Luma/Views/Wrapped/ReplayPages.swift`
+- `Luma/Views/Wrapped/ReplaySections.swift`
+- `LumaTests/Support/AppleLookupTestSupport.swift`
+- `LumaTests/Playback/AtmosVariantMatchingTests.swift`
+- `LumaTests/Playback/AutoMixExecutionTests.swift`
+- `LumaTests/Playback/BassPulseAnalyzerTests.swift`
+- `LumaTests/Playback/CDLosslessTierTests.swift`
+- `LumaTests/UI/LoadFailureCopyTests.swift`
+- `LumaTests/Lyrics/LyricActivationContinuityTests.swift`
+- `LumaTests/Lyrics/LyricMotionTests.swift`
+- `LumaTests/Integrations/PlayHistoryStoreTests.swift`
+- `LumaTests/Playback/PlaybackConnectivityTests.swift`
+- `LumaTests/Artwork/PlayerSemanticInkTests.swift`
+- `LumaTests/Library/PlaylistSortAndConsentTests.swift`
+- `LumaTests/UI/PortraitPlayerSurfaceMotionTests.swift`
+- `LumaTests/Lyrics/PronunciationLanguageTests.swift`
+- `LumaTests/Playback/QualityCardTests.swift`
+- `LumaTests/Integrations/ReplayMilestoneTests.swift`
+- `LumaWidgets/Helpers/WidgetArtworkPalette.swift`
+
+## C. Files that had no license header
+
+An MPL-2.0 notice that points to COPYRIGHT and NOTICE was added on 2026-12-13 without naming a holder, because the commit history was squashed and does not show who wrote them. Most share only a few generic lines with Cassette (SwiftUI modifiers, common declarations). The files below share 10 or more non-trivial lines with a Cassette file; whether they derive from Cassette is not established, so treat them as possibly containing Mathieu Dubart's code.
+
+- `Luma/DesignSystem/Components/AudioQualityLabelView.swift` (27 lines)
+- `Luma/DesignSystem/Components/HomeDiscoveryComponents.swift` (28 lines)
+- `Luma/Models/Domain/AudioQualityInfo.swift` (15 lines)
+- `Luma/Services/Playback/Player/PlayerService+Commit.swift` (14 lines)
+- `Luma/Services/Playback/AVPlayerPlaybackEngine.swift` (38 lines)
+- `Luma/Siri/Intents/LumaSiriToolIntents.swift` (18 lines)
+- `Luma/Views/Help/GuideView.swift` (13 lines)
+- `Luma/Views/Main/AccountAccessView.swift` (13 lines)
+- `Luma/Views/Main/Player/PlayerQueueModeButton.swift` (14 lines)
+- `Luma/Views/Main/SearchResultsList.swift` (11 lines)
+- `Luma/Views/Main/SearchTabContent.swift` (16 lines)
+- `Luma/Views/Onboarding/OnboardingServerSignInView.swift` (10 lines)
+- `Luma/Views/Onboarding/OnboardingSignInOptionsView.swift` (12 lines)
+- `Luma/Views/Settings/LibraryPreparationStatusView.swift` (10 lines)
+- `LumaTests/Playback/GaplessPolicyTests.swift` (14 lines)
+- `LumaTests/Playback/GaplessTrimMetadataTests.swift` (13 lines)
+- `LumaTests/Server/JellyfinFeatureClientTests.swift` (17 lines)
+- `LumaTests/Server/JellyfinMusicTransportTests.swift` (12 lines)
+- `LumaTests/Device/PlaybackRecoveryPositionTests.swift` (12 lines)
+- `LumaTests/Device/PlaybackRequestCancellationTests.swift` (18 lines)
+- `LumaTests/Device/TranscodeHTTPSeekTests.swift` (12 lines)
+- `LumaWidgets/Recent/RecentWidget.swift` (19 lines)
+- `LumaWidgets/Recommendations/RecommendationsWidget.swift` (25 lines)
+
+Origin check, 2026-12-15 (diff against `cassette-lab/main`, 435 Swift files): the 16 non-test files above have no same-name upstream file and share 4% to 35% of their non-trivial lines with upstream, spread over many files with no dominant source. This fits independent authorship; it is an engineering check, not proof. The 10 test entries refer to files that were later renamed or split.
+
+The other 253 files in this group are listed by `git grep -l 'Copyright holders: see COPYRIGHT' -- 'Luma*/*.swift'`.
+
+## D. Clean-room replacements
+
+These replaced files whose headers said GPL-3.0-or-later. See IMPLEMENTATION-PROVENANCE.md §7. They carry the Kyumin MPL-2.0 header.
+
+- `Luma/DesignSystem/Components/CopyableCodeLabel.swift`
+- `Luma/DesignSystem/Platform/PlatformPasteboard.swift`
+- `Luma/Models/Domain/ConnectionErrorPresentation.swift`
+- `Luma/Models/Domain/ConnectionTestError.swift`
+- `Luma/Views/Onboarding/ConnectionErrorView.swift`
+- `LumaTests/Server/ConnectionTestErrorMappingTests.swift`

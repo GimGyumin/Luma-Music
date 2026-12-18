@@ -33,15 +33,11 @@ private struct LumaMatchedTransitionSource: ViewModifier {
     }
 
     func body(content: Content) -> some View {
-        #if os(iOS)
         if let id, let namespace {
             content.matchedTransitionSource(id: id, in: namespace)
         } else {
             content
         }
-        #else
-        content
-        #endif
     }
 }
 
@@ -50,14 +46,20 @@ private struct LumaZoomTransition: ViewModifier {
     let namespace: Namespace.ID?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     func body(content: Content) -> some View {
-        #if os(iOS)
-        if !reduceMotion, let sourceID, let namespace {
+        if !reduceMotion, let sourceID, let namespace,
+           Self.hasLiveSource(id: sourceID, namespace: namespace) {
             content.navigationTransition(.zoom(sourceID: sourceID, in: namespace))
         } else {
             content
         }
-        #else
-        content
-        #endif
+    }
+
+    /// Zoom needs a mounted source. Opening the player from Siri, a notification or the
+    /// iPad menu bar can happen with no mini player on screen; zooming from nothing
+    /// leaves a stray snapshot, so those presentations use the standard transition.
+    /// Read once per body without observing the registry: scrolling grids register
+    /// and unregister sources constantly and must not re-render a presented page.
+    private static func hasLiveSource(id: String, namespace: Namespace.ID) -> Bool {
+        AlbumZoomSourceRegistry.shared.sourceCount(id: id, namespace: namespace) > 0
     }
 }

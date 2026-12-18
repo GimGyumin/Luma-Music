@@ -91,7 +91,7 @@ struct LumaPlayAudioIntent: AudioPlaybackIntent {
         switch audioEntity {
         case .song:
             if let track = await catalog.playableSong(id: id) {
-                Logger.player.info("[SIRI-PLAY] resolved song id=\(id.localId, privacy: .public) title=\(track.title, privacy: .public)")
+                Logger.player.info("[SIRI-PLAY] resolved song id=\(id.localId, privacy: .public) title=\(track.title, privacy: .private)")
                 return [track]
             }
             Logger.player.warning("[SIRI-PLAY] song resolution returned nil id=\(id.localId, privacy: .public)")

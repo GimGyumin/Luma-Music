@@ -85,6 +85,15 @@ open class AudioPlayer {
         return entry.progress
     }
 
+    /// Encoded input on the playing entry (not the stereo PCM mixer output).
+    public var playingInputFormat: (AudioStreamBasicDescription, Double)? {
+        guard let entry = playerContext.entriesLock.withLock(body: { playerContext.audioPlayingEntry }),
+              entry.audioFileHint != kAudioFileOggType else { return nil }
+        let format = entry.lock.withLock { entry.audioStreamFormat }
+        guard format.mFormatID != 0 else { return nil }
+        return (format, entry.calculatedBitrate())
+    }
+
     /// The number of audio frames that have been played
     public var framesPlayed: Int {
         guard playerContext.internalState != .pendingNext else { return 0 }
@@ -148,8 +157,11 @@ open class AudioPlayer {
     /// An `AVAudioFormat` object for the canonical audio stream
     private var outputAudioFormat: AVAudioFormat = .init(commonFormat: .pcmFormatFloat32, sampleRate: 44100.0, channels: 2, interleaved: true)!
 
-    /// Keeps track of the player's state before being paused.
-    private var stateBeforePaused: InternalState = .initial
+    // Owned by serializationQueue. Source setup can finish after a transport command.
+    private enum OutputIntent {
+        case play, pause(InternalState), stop
+    }
+    private var outputIntent: OutputIntent = .play
 
     /// The underlying `AVAudioEngine` object
     private let audioEngine: AVAudioEngine
@@ -248,9 +260,70 @@ open class AudioPlayer {
     ///
     /// - parameter url: A `URL` specifying the audio context to be played.
     /// - parameter headers: A `Dictionary` specifying any additional headers to be pass to the network request.
-    public func play(url: URL, headers: [String: String]) {
+    public func play(url: URL, headers: [String: String], playbackGain: Float = 1,
+                     capturesTransitionAnalysis: Bool = false) {
         let audioEntry = entryProvider.provideAudioEntry(url: url, headers: headers)
+        audioEntry.playbackGain.write { $0 = Self.safePlaybackGain(playbackGain) }
+        audioEntry.setTransitionAnalysisEnabled(capturesTransitionAnalysis)
         play(audioEntry: audioEntry)
+    }
+
+    public func updatePlayingGain(_ gain: Float) {
+        let entry = playerContext.entriesLock.withLock { playerContext.audioPlayingEntry }
+        entry?.playbackGain.write { $0 = Self.safePlaybackGain(gain) }
+    }
+
+    public var isMixingTransition: Bool {
+        rendererContext.lock.withLock { rendererContext.overlap != nil }
+    }
+
+    /// Duration already rendered under the previous track, before the queue's ownership changed.
+    public func overlappedHeadDuration(for url: URL) -> TimeInterval {
+        let entry = playerContext.entriesLock.withLock { playerContext.audioPlayingEntry }
+        guard let entry, entry.id.id == url.absoluteString else { return 0 }
+        return entry.lock.withLock { Double(entry.framesState.overlappedHead) / outputAudioFormat.sampleRate }
+    }
+
+    public func setPlayingTransitionAnalysisEnabled(_ enabled: Bool, expectedURL: URL) {
+        let entry = playerContext.entriesLock.withLock { playerContext.audioPlayingEntry }
+        guard let entry, entry.id.id == expectedURL.absoluteString else { return }
+        entry.setTransitionAnalysisEnabled(enabled)
+    }
+
+    public func transitionAnalysis(outgoingURL: URL, incomingURL: URL) -> PCMTransitionAnalysis? {
+        let playing = playerContext.entriesLock.withLock { playerContext.audioPlayingEntry }
+        guard let playing, playing.id.id == outgoingURL.absoluteString,
+              let next = entriesQueue.firstBuffered(), next.id.id == incomingURL.absoluteString,
+              !next.cancelled.value, next.currentTransition == nil,
+              let head = next.analysisCapture?.intro(), let tail = playing.analysisCapture?.outro()
+        else { return nil }
+        // Frames are counted from the last seek point.
+        let origin = playing.lock.withLock { playing.seekTime }
+        return PCMTransitionAnalysis(outgoingID: playing.id, incomingID: next.id,
+            sampleRate: PCMTransitionAnalysisCapture.rate, outgoingTail: tail.samples,
+            outgoingTailStart: origin + tail.start, outgoingDuration: origin + tail.duration, incomingHead: head)
+    }
+
+    /// The successor stays queued while analysis runs. Updating its recipe must
+    /// never insert, restart, or seek either entry.
+    public func applyAnalyzedTransition(_ transition: PCMTransition, outgoingID: AudioEntryId,
+                                        incomingID: AudioEntryId) -> Bool {
+        serializationQueue.sync {
+            let playing = playerContext.entriesLock.withLock { playerContext.audioPlayingEntry }
+            guard let playing, playing.id == outgoingID, playing.analysisCapture != nil,
+                  let next = entriesQueue.firstBuffered(), next.id == incomingID,
+                  !next.cancelled.value, transition.duration > 0 else { return false }
+            let remaining = playing.lock.withLock {
+                playing.framesState.lastFrameQueued - playing.framesState.played
+            }
+            guard Double(remaining) / outputAudioFormat.sampleRate > transition.duration else { return false }
+            next.setTransition(transition)
+            return true
+        }
+    }
+
+    private static func safePlaybackGain(_ value: Float) -> Float {
+        value.isFinite ? min(16, max(0, value)) : 1
     }
     
     /// Starts the audio playback for the given URL
@@ -279,6 +352,7 @@ open class AudioPlayer {
 
         checkRenderWaitingAndNotifyIfNeeded()
         serializationQueue.sync {
+            outputIntent = .play
             clearQueue()
             // Reset loop tracking when starting new playback
             playedEntries.removeAll()
@@ -301,6 +375,7 @@ open class AudioPlayer {
     public func playNextInQueue() {
         checkRenderWaitingAndNotifyIfNeeded()
         serializationQueue.sync {
+            outputIntent = .play
             if entriesQueue.count(for: .upcoming) > 0 {
                 playerContext.setInternalState(to: .pendingNext)
             }
@@ -346,17 +421,18 @@ open class AudioPlayer {
     }
 
     public func removeFromQueue(url: URL) {
-        serializationQueue.sync {
+        let buffering: AudioEntry? = serializationQueue.sync {
             if let item = entriesQueue.items(type: .upcoming).first(where: { $0.id.id == url.absoluteString }) {
                 entriesQueue.remove(item: item, type: .upcoming)
-
-                if playerContext.audioPlayingEntry?.id.id == item.id.id {
-                    stop(clearQueue: false)
-                }
+                return nil
             }
+            guard let next = entriesQueue.firstBuffered(), next.id.id == url.absoluteString else { return nil }
+            next.cancelled.write { $0 = true }
+            return next
         }
         checkRenderWaitingAndNotifyIfNeeded()
         sourceQueue.async { [weak self] in
+            if let buffering { self?.discardBufferedSuccessor(buffering) }
             self?.processSource()
         }
     }
@@ -365,8 +441,13 @@ open class AudioPlayer {
     ///
     /// - Parameter url: A `URL` specifying the audio content to be played.
     /// - parameter headers: A `Dictionary` specifying any additional headers to be pass to the network request.
-    public func queue(url: URL, headers: [String: String], after afterUrl: URL? = nil) {
+    public func queue(url: URL, headers: [String: String], after afterUrl: URL? = nil,
+                      transition: PCMTransition? = nil, playbackGain: Float = 1,
+                      capturesTransitionAnalysis: Bool = false) {
         let audioEntry = entryProvider.provideAudioEntry(url: url, headers: headers)
+        audioEntry.setTransition(transition)
+        audioEntry.playbackGain.write { $0 = Self.safePlaybackGain(playbackGain) }
+        audioEntry.setTransitionAnalysisEnabled(capturesTransitionAnalysis)
         queue(audioEntry: audioEntry, after: afterUrl)
     }
 
@@ -376,6 +457,7 @@ open class AudioPlayer {
     /// - parameter headers: A `Dictionary` specifying any additional headers to be pass to the network request.
     public func queue(urls: [URL], headers: [String: String]) {
         serializationQueue.sync {
+            if case .stop = outputIntent, !urls.isEmpty { outputIntent = .play }
             for url in urls {
                 let audioEntry = entryProvider.provideAudioEntry(url: url, headers: headers)
                 audioEntry.delegate = self
@@ -390,6 +472,7 @@ open class AudioPlayer {
 
     private func queue(audioEntry: AudioEntry, after afterUrl: URL? = nil) {
         serializationQueue.sync {
+            if case .stop = outputIntent { outputIntent = .play }
             audioEntry.delegate = self
             if let afterUrl = afterUrl {
                 if let afterUrlEntry = entriesQueue.items(type: .upcoming).first(where: { $0.id.id == afterUrl.absoluteString }) {
@@ -407,11 +490,13 @@ open class AudioPlayer {
 
     /// Stops the audio playback
     public func stop(clearQueue: Bool = true) {
-        guard playerContext.internalState != .stopped else { return }
-
-        serializationQueue.sync {
+        let alreadyStopped = serializationQueue.sync {
+            outputIntent = .stop
+            guard playerContext.internalState != .stopped else { return true }
             stopEngine(reason: .userAction)
+            return false
         }
+        guard !alreadyStopped else { return }
         checkRenderWaitingAndNotifyIfNeeded()
         sourceQueue.async { [weak self] in
             guard let self = self else { return }
@@ -435,37 +520,31 @@ open class AudioPlayer {
 
     /// Pauses the audio playback
     public func pause() {
-        if playerContext.internalState != .paused, playerContext.internalState.contains(.running) {
-            stateBeforePaused = playerContext.internalState
+        serializationQueue.sync {
+            let state = playerContext.internalState
+            guard case .play = outputIntent, state == .pendingNext || state.contains(.running),
+                  state != .paused else { return }
+            outputIntent = .pause(state)
             playerContext.setInternalState(to: .paused)
-            serializationQueue.sync {
-                pauseEngine()
-            }
+            pauseEngine()
             playerContext.audioPlayingEntry?.suspend()
-            sourceQueue.async { [weak self] in
-                self?.processSource()
-            }
         }
     }
 
-    /// Resumes the audio playback, if previous paused
+    /// Resumes the current entry, including one paused before its source opened.
     public func resume() {
-        guard playerContext.internalState == .paused else { return }
-        playerContext.setInternalState(to: stateBeforePaused)
-        serializationQueue.sync {
-            do {
-                try startEngine()
-            } catch {
-                Logger.debug("resuming audio engine failed: \(error.localizedDescription)", category: .generic)
+        let resumed = serializationQueue.sync {
+            guard case .pause(let previous) = outputIntent else { return false }
+            outputIntent = .play
+            playerContext.setInternalState(to: previous)
+            if let reading = playerContext.audioReadingEntry {
+                if reading.seekRequest.requested { rendererContext.resetBuffers() }
+                reading.resume()
             }
-            if let playingEntry = playerContext.audioReadingEntry {
-                if playingEntry.seekRequest.requested {
-                    rendererContext.resetBuffers()
-                }
-                playingEntry.resume()
-            }
-            startPlayer(resetBuffers: false)
+            if previous != .pendingNext { startPlayer() }
+            return true
         }
+        if resumed { sourceQueue.async { [weak self] in self?.processSource() } }
     }
 
     /// Seeks the audio to the specified time.
@@ -474,6 +553,7 @@ open class AudioPlayer {
         guard let playingEntry = playerContext.audioPlayingEntry else {
             return
         }
+        playingEntry.restartTransitionAnalysisAfterSeek()
         playingEntry.seekRequest.lock.lock()
         let alreadyRequestedToSeek = playingEntry.seekRequest.requested
         playingEntry.seekRequest.requested = true
@@ -601,6 +681,7 @@ open class AudioPlayer {
         playerRenderProcessor.audioFinishedPlaying = { [weak self] entry in
             guard let self = self else { return }
             self.serializationQueue.sync {
+                if self.entriesQueue.firstBuffered()?.cancelled.value == true { return }
                 let nextEntry = self.entriesQueue.dequeue(type: .buffering)
                 
                 if nextEntry == nil {
@@ -615,6 +696,7 @@ open class AudioPlayer {
                 self.processSource()
             }
         }
+        playerRenderProcessor.firstBufferedEntry = { [weak self] in self?.entriesQueue.firstBuffered() }
 
         fileStreamProcessor.fileStreamCallback = { [weak self] effect in
             guard let self = self else { return }
@@ -624,9 +706,49 @@ open class AudioPlayer {
                     self.processSource()
                 }
             case let .raiseError(error):
+                if self.cancelFailingSuccessor() { return }
                 self.raiseUnexpected(error: error)
             }
         }
+    }
+
+    /// Only the source queue can retire a decoder and truncate bytes it may have
+    /// published. Keep the outgoing frames and reopen any later queued entries.
+    private func discardBufferedSuccessor(_ successor: AudioEntry) {
+        dispatchPrecondition(condition: .onQueue(sourceQueue))
+        guard entriesQueue.firstBuffered() === successor else { return }
+        if let reading = playerContext.entriesLock.withLock(body: { playerContext.audioReadingEntry }) {
+            reading.close()
+            playerContext.entriesLock.withLock { playerContext.audioReadingEntry = nil }
+        }
+        fileStreamProcessor.closeFileStreamIfNeeded()
+        let bufferedEntries = entriesQueue.items(type: .buffering)
+        let discarded = bufferedEntries.reduce(0) { frames, entry in
+            frames + entry.lock.withLock { entry.framesState.queued }
+        }
+        rendererContext.lock.withLock {
+            let ring = rendererContext.bufferContext
+            ring.frameUsedCount -= UInt32(min(Int(ring.frameUsedCount), discarded))
+            rendererContext.overlap = nil
+        }
+        entriesQueue.remove(item: successor, type: .buffering)
+        entriesQueue.requeueBufferingEntries { $0.reset() }
+    }
+
+    private func cancelFailingSuccessor() -> Bool {
+        let entries = playerContext.entriesLock.withLock {
+            (playerContext.audioReadingEntry, playerContext.audioPlayingEntry)
+        }
+        guard let reading = entries.0, reading !== entries.1, entriesQueue.firstBuffered() === reading else {
+            return false
+        }
+        reading.cancelled.write { $0 = true }
+        checkRenderWaitingAndNotifyIfNeeded()
+        sourceQueue.async { [weak self] in
+            self?.discardBufferedSuccessor(reading)
+            self?.processSource()
+        }
+        return true
     }
 
     /// Attaches and connect nodes to the `AudioEngine`.
@@ -698,13 +820,7 @@ open class AudioPlayer {
         Logger.debug("engine stopped 🛑", category: .generic)
     }
 
-    /// Starts the audio player, resetting the buffers if requested
-    ///
-    /// - parameter resetBuffers: A `Bool` value indicating if the buffers should be reset, prior starting the player.
-    private func startPlayer(resetBuffers: Bool) {
-        if resetBuffers {
-            rendererContext.resetBuffers()
-        }
+    private func startPlayer() {
         do {
             try startEngineIfNeeded()
             try player.auAudioUnit.allocateRenderResources()
@@ -729,7 +845,6 @@ open class AudioPlayer {
             let entry = entriesQueue.dequeue(type: .upcoming)
             playerContext.setInternalState(to: .waitingForData)
             setCurrentReading(entry: entry, startPlaying: true, shouldClearQueue: true)
-            rendererContext.resetBuffers()
         } else if let playingEntry = snapshot.playing,
                   playingEntry.seekRequest.requested,
                   playingEntry != snapshot.reading
@@ -793,11 +908,11 @@ open class AudioPlayer {
     }
 
     private func setCurrentReading(entry: AudioEntry?, startPlaying: Bool, shouldClearQueue: Bool) {
+        // A new playback selection retires the old PCM by rounding the cursors back
+        // to an empty ring. The render callback supplies silence until decoding queues data.
+        if startPlaying { rendererContext.resetBuffers() }
         guard let entry = entry else { return }
         Logger.debug("Setting current reading entry to: \(entry.debugDescription)", category: .generic)
-        if startPlaying {
-            rendererContext.fillSilenceAudioBuffer()
-        }
 
         fileStreamProcessor.closeFileStreamIfNeeded()
 
@@ -807,7 +922,6 @@ open class AudioPlayer {
         }
 
         entry.delegate = self
-        entry.seek(at: 0)
         playerContext.entriesLock.lock()
         playerContext.audioReadingEntry = entry
         playerContext.entriesLock.unlock()
@@ -817,9 +931,26 @@ open class AudioPlayer {
                 clearQueue()
             }
             processFinishPlaying(entry: playerContext.audioPlayingEntry, with: entry)
-            startPlayer(resetBuffers: true)
+            // Opening a local source can report an error synchronously. Publish both
+            // entries first so the callback can distinguish the current track and a successor.
+            entry.seek(at: 0)
+            guard playerContext.internalState != .error else { return }
+            serializationQueue.sync {
+                switch outputIntent {
+                case .play:
+                    startPlayer()
+                case .pause:
+                    // The entry is installed now. Resume this entry without dequeuing again.
+                    outputIntent = .pause(.waitingForData)
+                    playerContext.setInternalState(to: .paused)
+                    entry.suspend()
+                case .stop:
+                    playerContext.setInternalState(to: .stopped)
+                }
+            }
         } else {
             entriesQueue.enqueue(item: entry, type: .buffering)
+            entry.seek(at: 0)
         }
     }
 
@@ -1050,6 +1181,7 @@ extension AudioPlayer: AudioStreamSourceDelegate {
         if fileStreamProcessor.isFileStreamOpen {
             let streamBytesStatus = fileStreamProcessor.parseFileStreamBytes(data: data)
             guard streamBytesStatus == noErr else {
+                if cancelFailingSuccessor() { return }
                 if let playingEntry = playerContext.audioPlayingEntry, playingEntry.has(same: source) {
                     let streamBytesError = AudioFileStreamError(status: streamBytesStatus)
                     raiseUnexpected(error: .streamParseBytesFailure(streamBytesError))
@@ -1065,6 +1197,7 @@ extension AudioPlayer: AudioStreamSourceDelegate {
 
     public func errorOccurred(source: CoreAudioStreamSource, error: Error) {
         guard let entry = playerContext.audioReadingEntry, entry.has(same: source) else { return }
+        if cancelFailingSuccessor() { return }
         raiseUnexpected(error: .networkError(.failure(error)))
     }
 
@@ -1097,8 +1230,10 @@ extension AudioPlayer: AudioStreamSourceDelegate {
         }
 
         readingEntry.lock.lock()
-        readingEntry.framesState.lastFrameQueued = readingEntry.framesState.queued
+        let finalFrame = readingEntry.framesState.queued
+        readingEntry.framesState.lastFrameQueued = finalFrame
         readingEntry.lock.unlock()
+        if flushStatus == noErr { readingEntry.analysisCapture?.finish(frame: finalFrame) }
 
         readingEntry.delegate = nil
         readingEntry.close()

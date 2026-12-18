@@ -11,13 +11,14 @@ struct SeamlessArtworkHero: View {
     let coverArtId: String
     let initialImage: PlatformImage?
     let background: Color
+    var artworkReveal: CoverArtReveal? = nil
 
     var body: some View {
         background
             .aspectRatio(1, contentMode: .fit)
             .overlay {
                 CoverArtView(id: coverArtId, size: ArtworkTier.hero.decodePixels, tier: .hero,
-                             initialImage: initialImage, contentMode: .fit)
+                             initialImage: initialImage, contentMode: .fit, reveal: artworkReveal)
             }
             .accessibilityHidden(true)
     }

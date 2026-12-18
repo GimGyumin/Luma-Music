@@ -1,8 +1,13 @@
+// Luma — Music client for Subsonic/OpenSubsonic servers
+// Copyright holders: see COPYRIGHT and NOTICE in the project root.
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 import Foundation
 import Observation
-#if canImport(UIKit)
 import UIKit
-#endif
 
 nonisolated struct DiagnosticsConfiguration: Sendable {
     static let consentKey = "luma.diagnostics.sharing"

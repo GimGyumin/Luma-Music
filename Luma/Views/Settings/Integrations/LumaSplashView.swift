@@ -18,6 +18,8 @@ struct LumaSplashView: View {
     let icon: String
     let accent: Color
     var appIconName: String? = nil
+    var appIconSize: CGFloat = 104
+    var headerTitle: String? = nil
     let features: [Feature]
     let footnote: String?
     let buttonTitle: String
@@ -32,8 +34,8 @@ struct LumaSplashView: View {
                         Image(appIconName)
                             .resizable()
                             .scaledToFit()
-                            .frame(width: 104, height: 104)
-                            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                            .frame(width: appIconSize, height: appIconSize)
+                            .clipShape(RoundedRectangle(cornerRadius: appIconSize * 0.23, style: .continuous))
                     } else {
                         Image(systemName: icon)
                             .font(.system(size: 46, weight: .medium))
@@ -93,22 +95,27 @@ struct LumaSplashView: View {
             .frame(maxWidth: .infinity)
         }
         .background(PlatformColors.secondarySystemBackground)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            Button(action: onContinue) {
-                Text(buttonTitle)
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, minHeight: 54)
-                    .background(accent, in: Capsule())
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if let headerTitle {
+                Text(headerTitle)
+                    .font(.headline)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 28)
+                    .padding(.vertical, 12)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background(PlatformColors.secondarySystemBackground)
             }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier(buttonIdentifier)
-            .padding(.horizontal, 28)
-            .padding(.top, 12)
-            .padding(.bottom, 24)
-            .frame(maxWidth: 500)
-            .frame(maxWidth: .infinity)
-            .background(PlatformColors.secondarySystemBackground)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            Button(buttonTitle, action: onContinue)
+                .buttonStyle(SetupPrimaryButtonStyle(accent: accent, isCapsule: true))
+                .accessibilityIdentifier(buttonIdentifier)
+                .padding(.horizontal, 28)
+                .padding(.top, 12)
+                .padding(.bottom, 24)
+                .frame(maxWidth: 500)
+                .frame(maxWidth: .infinity)
+                .background(PlatformColors.secondarySystemBackground)
         }
     }
 }

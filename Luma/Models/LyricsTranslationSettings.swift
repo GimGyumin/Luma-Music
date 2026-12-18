@@ -170,10 +170,13 @@ final class LyricsTranslationSettings: ObservableObject {
             .trimmingCharacters(in: .whitespacesAndNewlines)
         self.lyricsSource = LyricsSourcePreference.current(from: defaults)
 
+        // `queue: nil` and an asynchronous hop: with `.main`, a background
+        // `UserDefaults.set` blocks until the main thread runs this, which
+        // deadlocked playback when the writer held a lock the main thread needed.
         NotificationCenter.default.addObserver(
             forName: UserDefaults.didChangeNotification,
             object: defaults,
-            queue: .main
+            queue: nil
         ) { [weak self] _ in
             Task { @MainActor [weak self] in
                 self?.reloadFromDefaults()

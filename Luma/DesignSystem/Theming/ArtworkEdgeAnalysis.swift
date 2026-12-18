@@ -9,8 +9,10 @@ import SwiftUI
 
 /// Image facts, kept separately from the user's presentation preference and page theme.
 nonisolated struct ArtworkEdgeAnalysis: Codable, Equatable, Sendable {
-    // v11 preserves bright lower fields and regenerates the cover-first page seed.
-    static let currentVersion = 11
+    // v13 follows the artwork's largest *colored* field and its overall warm tone, so
+    // photographic covers keep their hue instead of averaging to gray, and regenerates the
+    // cover-first page seed.
+    static let currentVersion = 13
     let version: Int
     let packedBackground: Int
     let uniformity: Double

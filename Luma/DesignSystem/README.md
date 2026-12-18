@@ -4,6 +4,32 @@ A lightweight, token-based design system for SwiftUI. The goal is visual consist
 
 ---
 
+## Toolbar and modal controls
+
+The system owns toolbar chrome and native presentation chrome. Do not draw a
+second glass, capsule or material surface inside a `ToolbarItem`.
+
+| Action | API |
+|---|---|
+| Confirm / Done / Save | `Button("Done", role: .lumaConfirm)` (native `.confirm` on iOS 26+, `nil` on iOS 18) |
+| Cancel an edit | `Button("Cancel", role: .cancel)` |
+| Close a sheet without saving | `LumaToolbarCloseButton` (native `.close` on iOS 26+) |
+| Delete | `Button(role: .destructive)` |
+| Back | the `NavigationStack` back button; custom only when an unsaved-changes guard requires it |
+
+- Content CTAs outside toolbars use `.lumaGlassAction(prominent: true)` (`.glassProminent`
+  on iOS 26+, `.borderedProminent` on iOS 18).
+- A toolbar button's label is just its label — no `.background`, `.glassEffect`,
+  `.lumaGlassButton` or custom `ButtonStyle` inside the toolbar.
+- `CircleToolbarLabel` is a label-only check / X used by edit sheets. The
+  system toolbar supplies its glass and hit target.
+- Use `.keyboardShortcut(.defaultAction)` only for the non-destructive primary
+  action of an alert.
+
+CI enforces the no-custom-chrome rule with `ci_scripts/check_source_policy.py`.
+
+---
+
 ## Colors
 
 Defined in two places:
@@ -68,7 +94,6 @@ All font styles are `Font` extensions defined in `LumaTypography.swift`. Use the
 | `.lumaCellTitle` | `.callout`, medium | Primary text in list cells |
 | `.lumaCellSubtitle` | `.subheadline` | Secondary text in list cells (artist name, owner) |
 | `.lumaCaption` | `.caption` | Metadata (year, track count, duration) |
-| `.lumaCaption2` | `.caption2` | Smallest text (footnotes, timestamps) |
 
 ---
 
@@ -113,12 +138,9 @@ Use `SettingsSectionHeader`, `SettingsSectionFooter`, `SettingsNavigationRow`, a
 
 ### Album navigation
 
-`AlbumNavigationLink(album:namespace:) { namespace in … }` pushes the standard
-`HomeDestination.album` route on iOS (and the normal detail route on macOS). Album
-pages use the default NavigationStack transition. Do **not** add a navigation zoom
-transition to the album page: the interactive pop is owned by UIKit's normal
-transition, and a matched source inside a lazy/re-created shelf can invalidate it.
-Cover expansion inside the page may use `.lumaZoomTransition` separately.
+`AlbumNavigationLink(album:namespace:) { namespace in … }` opens album detail.
+Album links use the standard NavigationStack push and pop on iOS. macOS uses
+the normal detail route.
 
 ### Seamless album artwork
 
@@ -137,7 +159,7 @@ into a full-width square; no fade or crop removes artwork near the bottom.
 The existing dominant-color palette and manual override still determine the page
 background. `AlbumAtmosphere` chooses contrast from that canvas, independently of
 the layout decision. Edge-analysis version 2 backfills the earlier preparation policy.
-Other covers keep `ImmersiveCoverHero`'s inset card. The root navigation stack and
+Other covers keep `AlbumCoverCardHero`'s inset card. The root navigation stack and
 mini player remain responsible for transitions and playback chrome.
 
 ### `SongRow`
@@ -176,7 +198,9 @@ Use in flat lists (search results, etc.). For grids, use `CoverArtView + lumaCov
 
 ### `ArtistRow`
 
-List cell with an initials avatar (gradient circle). Does not attempt to load a cover art image — Subsonic servers rarely supply artist artwork.
+List cell with a 44pt round portrait, name and album count. Falls back to the person symbol, because many Subsonic servers supply no artist artwork.
+
+`AlbumRow` and `ArtistRow` share `LibraryRowLayout` (artwork, text lines, full-width hit area). Use it for a new flat library row instead of repeating the stack.
 
 ```swift
 ArtistRow(artist: artist)
@@ -215,14 +239,6 @@ EmptyStateView(
 )
 ```
 
-### `SectionHeader`
-
-SF Pro Rounded semibold header for use inside scroll views (not inside `List`/`Section` headers).
-
-```swift
-SectionHeader("Recent Albums")
-```
-
 ---
 
 ## Adding a new component
@@ -244,6 +260,6 @@ Prepared `ArtworkEdgeAnalysis` v3 selects Uniform, Faded or Standard. Uniform
 uses `SeamlessArtworkHero` with exact edge color and no fade. Texture/gradients
 use `FadedArtworkHero`: full-width square, noninteractive lower gradient and a
 single layout-sized title over a separate dark content canvas. Complex edges
-keep `ImmersiveCoverHero` inset presentation. Both full-width components request
+keep `AlbumCoverCardHero` inset presentation. Both full-width components request
 the 1200 px hero tier; no pixel analysis occurs in view rendering or scrolling.
 See [the implementation and validation report](../../docs/fixes/2026-10-21-album-artwork-presentation-v3.md).

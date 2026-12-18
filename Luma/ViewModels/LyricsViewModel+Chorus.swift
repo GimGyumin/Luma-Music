@@ -86,11 +86,29 @@ extension LyricsViewModel {
     }
 
     /// The embedded vocal has its own timing even when its lead line is inactive.
+    /// Reads `visibleChorusRows`, not the tracking clock, so the calling view only
+    /// re-renders when this row's chorus starts or ends.
     func isEmbeddedChorusVisible(at index: Int) -> Bool {
         guard displayRows.indices.contains(index) else { return false }
         guard followsPlayback else { return true }
-        let lyric = translatedLyrics.indices.contains(index) ? translatedLyrics[index] : nil
-        return chorusWindow(for: displayRows[index], at: index, lyric: lyric).contains(karaokePlaybackMs)
+        return visibleChorusRows.contains(index)
+    }
+
+    func rebuildChorusWindows() {
+        var windows: [Int: Range<Int>] = [:]
+        for index in displayRows.indices where displayRows[index].words.contains(where: \.isBackground) {
+            let lyric = translatedLyrics.indices.contains(index) ? translatedLyrics[index] : nil
+            windows[index] = chorusWindow(for: displayRows[index], at: index, lyric: lyric)
+        }
+        chorusWindows = windows
+        refreshVisibleChorusRows()
+    }
+
+    func refreshVisibleChorusRows() {
+        let now = karaokePlaybackMs
+        var visible = Set<Int>()
+        for (index, window) in chorusWindows where window.contains(now) { visible.insert(index) }
+        if visible != visibleChorusRows { visibleChorusRows = visible }
     }
 
     private func chorusWindow(for row: LyricDisplayRow, at index: Int, lyric: TranslatedLyric?) -> Range<Int> {
@@ -166,19 +184,6 @@ extension LyricsViewModel {
         text.trimmingCharacters(in: .whitespacesAndNewlines)
             .trimmingCharacters(in: CharacterSet(charactersIn: "()（）"))
             .trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    nonisolated private static func stripParenthesizedSuffix(from text: String) -> String {
-        var result = text
-        // Strip trailing "(...)" with optional leading space.
-        if let range = result.range(of: #"\s*\([^)]*\)\s*$"#, options: .regularExpression) {
-            result = String(result[..<range.lowerBound])
-        }
-        // Strip leading "(...)" with optional trailing space.
-        if let range = result.range(of: #"^\s*\([^)]*\)\s*"#, options: .regularExpression) {
-            result = String(result[range.upperBound...])
-        }
-        return result.trimmingCharacters(in: .whitespaces)
     }
 
     nonisolated private static func chorusDisplayText(from words: [LyricDisplayWord]) -> String {

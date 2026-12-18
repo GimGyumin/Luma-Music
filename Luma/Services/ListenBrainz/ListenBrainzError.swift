@@ -15,61 +15,46 @@ nonisolated enum ListenBrainzError: Error, Sendable {
     case unauthorized
 }
 
-extension ListenBrainzError: LocalizedError {
-    /// Generic descriptions — username and internal details are never included.
-    nonisolated var errorDescription: String? {
+extension ListenBrainzError {
+    /// A fixed, generic sentence for each case. It never contains the username, the token or
+    /// the wrapped underlying error, so it is safe to print anywhere.
+    fileprivate nonisolated var redactedSummary: String {
         switch self {
-        case .invalidUsername:
-            return "The username format is not valid."
-        case .userNotFound:
-            return "This account does not exist on ListenBrainz."
-        case .network:
-            return "A network error occurred. Please check your connection and try again."
-        case .decoding:
-            return "Unable to parse the server response."
-        case .rateLimited(let retryAfter):
-            if let delay = retryAfter {
-                return "Too many requests. Please wait \(Int(delay)) seconds before trying again."
-            }
-            return "Too many requests. Please wait before trying again."
-        case .httpError(let code):
-            return "The server returned an unexpected error (HTTP \(code))."
-        case .unauthorized:
-            return "Authentication failed."
+        case .invalidUsername: return "The username contains invalid characters."
+        case .userNotFound: return "No ListenBrainz account uses this username."
+        case .network: return "Couldn’t reach ListenBrainz. Check the connection and try again."
+        case .decoding: return "Couldn’t read the response from ListenBrainz."
+        case .unauthorized: return "ListenBrainz rejected the request."
+        case .httpError(let status): return "ListenBrainz returned an error (\(status))."
+        case .rateLimited(let wait):
+            guard let wait else { return "Too many requests. Try again in a moment." }
+            return "Too many requests. Try again in \(Int(wait)) seconds."
+        }
+    }
+
+    /// Whether retrying later may succeed: connectivity problems, rate limiting and 5xx answers.
+    nonisolated var isTransient: Bool {
+        switch self {
+        case .network, .rateLimited:
+            return true
+        case .httpError(let status):
+            return status >= 500 && status <= 599
+        case .invalidUsername, .userNotFound, .decoding, .unauthorized:
+            return false
         }
     }
 }
 
-// Override description and debugDescription to prevent username leaking
-// through default error printing in logs or crash reporters.
+extension ListenBrainzError: LocalizedError {
+    nonisolated var errorDescription: String? { redactedSummary }
+}
+
+// Printing the error (logs, crash reports, string interpolation) goes through these two,
+// so they return the same redacted sentence instead of the synthesized dump of the case.
 extension ListenBrainzError: CustomStringConvertible {
-    nonisolated var description: String { errorDescription ?? "ListenBrainz error" }
+    nonisolated var description: String { redactedSummary }
 }
 
 extension ListenBrainzError: CustomDebugStringConvertible {
-    nonisolated var debugDescription: String { errorDescription ?? "ListenBrainz error" }
-}
-
-extension ListenBrainzError {
-    nonisolated var isTransient: Bool {
-        switch self {
-        case .network, .rateLimited: return true
-        case .httpError(let code) where (500...599).contains(code): return true
-        default: return false
-        }
-    }
-
-    nonisolated var isAuthenticationFailure: Bool {
-        if case .unauthorized = self { return true }
-        return false
-    }
-
-    /// Suggested seconds to wait before retrying. `nil` means no retry is appropriate.
-    nonisolated var suggestedRetryDelay: TimeInterval? {
-        switch self {
-        case .rateLimited(let after): return after ?? 60
-        case .network: return 5
-        default: return nil
-        }
-    }
+    nonisolated var debugDescription: String { redactedSummary }
 }

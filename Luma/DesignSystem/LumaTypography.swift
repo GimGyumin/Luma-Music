@@ -17,8 +17,8 @@ import SwiftUI
 extension Font {
     // MARK: Headings (SF Pro Rounded)
 
-    static let lumaImmersivePlayerTitle = Font.system(size: 20, weight: .semibold)
-    static let lumaImmersivePlayerArtist = Font.system(size: 20, weight: .regular)
+    static let lumaImmersivePlayerTitle = Font.system(.title3, weight: .semibold)
+    static let lumaImmersivePlayerArtist = Font.system(.title3, weight: .regular)
 
     /// Album or artist name in detail-screen headers. ~22pt. Rounded, semibold.
     static let lumaDetailTitle = Font.system(.title2, design: .rounded, weight: .semibold)
@@ -46,7 +46,4 @@ extension Font {
 
     /// Tertiary metadata (duration, year, genre). ~12pt. Regular.
     static let lumaCaption = Font.system(.caption, design: .default, weight: .regular)
-
-    /// Very small labels (track count badge, etc.). ~11pt. Regular.
-    static let lumaCaption2 = Font.system(.caption2, design: .default, weight: .regular)
 }

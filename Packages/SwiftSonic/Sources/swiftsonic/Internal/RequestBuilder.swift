@@ -81,6 +81,13 @@ final class RequestBuilder: Sendable {
                 URLQueryItem(name: "u", value: username),
                 URLQueryItem(name: "jwt", value: token),
             ])
+
+        case .saltedToken(let username, let token, let salt):
+            queryItems.append(contentsOf: [
+                URLQueryItem(name: "u", value: username),
+                URLQueryItem(name: "t", value: token),
+                URLQueryItem(name: "s", value: salt),
+            ])
         }
 
         // Endpoint-specific scalar parameters

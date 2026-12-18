@@ -11,7 +11,7 @@ import SwiftSonic
 /// Constructed from either a SwiftSonic `Song` (online) or a `DownloadedTrack` (offline).
 /// PlayerService, SongRow, and all detail ViewModels work exclusively with this type —
 /// SwiftSonic types are DTOs consumed at the API boundary only.
-nonisolated struct DisplayableSong: Identifiable, Hashable, Sendable, Codable {
+nonisolated struct DisplayableSong: Codable, Hashable, Identifiable, Sendable {
     /// Large API lists are value types; prepare them off the UI executor and publish once.
     /// Queue metadata stays complete, while audio preparation remains limited to the next item.
     static func prepare(
@@ -20,34 +20,34 @@ nonisolated struct DisplayableSong: Identifiable, Hashable, Sendable, Codable {
         fallbackCoverArtID: String? = nil,
         sortedBy areInIncreasingOrder: (@Sendable (DisplayableSong, DisplayableSong) -> Bool)? = nil
     ) async throws -> [DisplayableSong] {
-        try Task.checkCancellation()
-        let worker = Task.detached(priority: .userInitiated) {
-            var result: [DisplayableSong] = []
-            result.reserveCapacity(entries.count)
-            for (index, song) in entries.enumerated() {
-                if index.isMultiple(of: 256) { try Task.checkCancellation() }
-                result.append(DisplayableSong(from: song, isDownloaded: downloadedIDs.contains(song.id))
-                    .withFallbackCoverArtID(fallbackCoverArtID))
+        if Task.isCancelled { throw CancellationError() }
+        let conversion = Task.detached(priority: .userInitiated) {
+            var prepared = [DisplayableSong]()
+            prepared.reserveCapacity(entries.count)
+            for offset in entries.indices {
+                // Polling every 256 entries keeps the cancellation check off the hot path.
+                if offset % 256 == 0, Task.isCancelled { throw CancellationError() }
+                let entry = entries[offset]
+                let converted = DisplayableSong(from: entry, isDownloaded: downloadedIDs.contains(entry.id))
+                prepared.append(converted.withFallbackCoverArtID(fallbackCoverArtID))
             }
-            if let areInIncreasingOrder { result.sort(by: areInIncreasingOrder) }
-            try Task.checkCancellation()
-            return result
+            if let areInIncreasingOrder { prepared.sort(by: areInIncreasingOrder) }
+            if Task.isCancelled { throw CancellationError() }
+            return prepared
         }
         return try await withTaskCancellationHandler {
-            let result = try await worker.value
-            try Task.checkCancellation()
-            return result
+            let prepared = try await conversion.value
+            if Task.isCancelled { throw CancellationError() }
+            return prepared
         } onCancel: {
-            worker.cancel()
+            conversion.cancel()
         }
     }
 
     let id: String
     let title: String
     let artist: String?
-    let albumId: String?
-    let albumName: String?
-    let artistId: String?
+    let albumId, albumName, artistId: String?
     /// Preserve OpenSubsonic identities; do not infer featured artists from display strings.
     let contributingArtists: [ArtistID3]?
     let albumArtists: [ArtistID3]?
@@ -56,26 +56,31 @@ nonisolated struct DisplayableSong: Identifiable, Hashable, Sendable, Codable {
     /// downloads and older persisted queues may not carry one.
     let year: Int?
     let duration: TimeInterval
+    var libraryPlayCount: Int?
+    var libraryLastPlayed: Date?
+    var libraryStarred: Date?
     let trackNumber: Int?
     /// OpenSubsonic disc number (1-based). Nil when the server omits it.
     let discNumber: Int?
     var isDownloaded: Bool
     private(set) var coverArtId: String?
-    let audioFormat: String?
+    private(set) var audioFormat: String?
     let contentType: String?
-    let bitRate: Int?
-    let bitDepth: Int?
-    let samplingRate: Int?
+    private(set) var bitRate: Int?
+    private(set) var bitDepth: Int?
+    private(set) var samplingRate: Int?
+    /// Set only on the copy that describes a song Luma plays converted to the
+    /// Lossless tier: the values of the server's own file.
+    private(set) var conversionSource: LosslessConversionSource? = nil
     let channelCount: Int?
     /// OpenSubsonic comment — used to detect Dolby Atmos tags when channelCount is 2 (JOC).
     let comment: String?
     /// OpenSubsonic content advisory (`explicit`, `notExplicit`, `edited`) or a
     /// server-provided display value such as `E` / `19`.
     let explicitStatus: String?
-    let replayGainTrackGain: Double?
-    let replayGainTrackPeak: Double?
-    let replayGainAlbumGain: Double?
-    let replayGainAlbumPeak: Double?
+    /// Per-track and per-album ReplayGain values as the server reports them.
+    let replayGainTrackGain, replayGainTrackPeak: Double?
+    let replayGainAlbumGain, replayGainAlbumPeak: Double?
     /// OpenSubsonic: always added to the selected mode's gain when present.
     let replayGainBaseGain: Double?
     /// OpenSubsonic: used as fallback when the selected mode's gain is absent.
@@ -92,6 +97,29 @@ nonisolated struct DisplayableSong: Identifiable, Hashable, Sendable, Codable {
     let workName: String?
     /// Classical movement label, e.g. `"II. Andante"` (OpenSubsonic `movements`).
     let movementLabel: String?
+
+    var librarySearchDetails: String {
+        var fields = (contributingArtists ?? []).map(\.name) + (albumArtists ?? []).map(\.name)
+        if let genre { fields.append(genre) }
+        if let year { fields.append(String(year)) }
+        if AtmosVariantCatalogue.isAtmos(self) { fields.append("Dolby Atmos") }
+        // Servers that send `works`/`movements` already index them through these fields;
+        // a flat title is parsed once here so "Beethoven 5" or "Op. 67" finds the
+        // movements of a work that carries no structured classical metadata.
+        if let classical = derivedClassicalWork {
+            fields.append(classical.work)
+            if let movement = classical.movement { fields.append(movement) }
+            if let catalogue = classical.catalogue { fields.append(catalogue) }
+        }
+        return fields.joined(separator: " ")
+    }
+
+    /// Classical structure derived from the title when the server sends none. Server
+    /// metadata always wins, and nothing here is displayed unless a surface asked for it.
+    var derivedClassicalWork: ClassicalTitleParser.Parsed? {
+        if workName?.isEmpty == false || movementLabel?.isEmpty == false { return nil }
+        return ClassicalTitleParser.parse(title)
+    }
 
     /// Server payloads occasionally contain an empty/whitespace `coverArt` value.
     /// Treat it as absent so every surface can reuse album artwork before falling back
@@ -140,35 +168,24 @@ nonisolated struct DisplayableSong: Identifiable, Hashable, Sendable, Codable {
     }
 
     nonisolated init(
-        id: String,
-        title: String,
-        artist: String? = nil,
-        albumId: String? = nil,
-        albumName: String? = nil,
-        artistId: String? = nil,
+        id: String, title: String, artist: String? = nil,
+        albumId: String? = nil, albumName: String? = nil, artistId: String? = nil,
         contributingArtists: [ArtistID3]? = nil,
         albumArtists: [ArtistID3]? = nil,
-        genre: String? = nil,
-        year: Int? = nil,
+        genre: String? = nil, year: Int? = nil,
         duration: TimeInterval = 0,
-        trackNumber: Int? = nil,
-        discNumber: Int? = nil,
+        trackNumber: Int? = nil, discNumber: Int? = nil,
         isDownloaded: Bool = false,
-        coverArtId: String? = nil,
-        audioFormat: String? = nil,
+        coverArtId: String? = nil, audioFormat: String? = nil,
         contentType: String? = nil,
         bitRate: Int? = nil,
         bitDepth: Int? = nil,
         samplingRate: Int? = nil,
         channelCount: Int? = nil,
-        comment: String? = nil,
-        explicitStatus: String? = nil,
-        replayGainTrackGain: Double? = nil,
-        replayGainTrackPeak: Double? = nil,
-        replayGainAlbumGain: Double? = nil,
-        replayGainAlbumPeak: Double? = nil,
-        replayGainBaseGain: Double? = nil,
-        replayGainFallbackGain: Double? = nil,
+        comment: String? = nil, explicitStatus: String? = nil,
+        replayGainTrackGain: Double? = nil, replayGainTrackPeak: Double? = nil,
+        replayGainAlbumGain: Double? = nil, replayGainAlbumPeak: Double? = nil,
+        replayGainBaseGain: Double? = nil, replayGainFallbackGain: Double? = nil,
         isrc: String? = nil,
         musicBrainzRecordingID: String? = nil,
         isOriginalAudio: Bool? = nil,
@@ -215,171 +232,186 @@ nonisolated struct DisplayableSong: Identifiable, Hashable, Sendable, Codable {
 }
 
 extension DisplayableSong {
+    /// Online entry point: maps the server DTO field by field and keeps the library
+    /// statistics (play count, last played, starred) that only the server knows.
     nonisolated init(from song: Song, isDownloaded: Bool = false) {
-        self.id = song.id
-        self.title = song.title
-        self.artist = song.artist
-        self.albumId = song.albumId
-        self.albumName = song.album
-        self.artistId = song.artistId
-        self.contributingArtists = song.artists
-        self.albumArtists = song.albumArtists
-        self.genre = song.genres?.first?.name ?? song.genre
-        self.year = song.year
-        self.duration = song.duration.map(TimeInterval.init) ?? 0
-        self.trackNumber = song.track
-        self.discNumber = song.discNumber
-        self.isDownloaded = isDownloaded
-        self.coverArtId = song.coverArt
-        self.audioFormat = song.suffix?.uppercased()
-        self.contentType = song.contentType
-        self.bitRate = song.bitRate
-        self.bitDepth = song.bitDepth
-        self.samplingRate = song.samplingRate
-        self.channelCount = song.channelCount
-        self.comment = song.comment
-        self.explicitStatus = song.explicitStatus
-        self.replayGainTrackGain = song.replayGain?.trackGain
-        self.replayGainTrackPeak = song.replayGain?.trackPeak
-        self.replayGainAlbumGain = song.replayGain?.albumGain
-        self.replayGainAlbumPeak = song.replayGain?.albumPeak
-        self.replayGainBaseGain = song.replayGain?.baseGain
-        self.replayGainFallbackGain = song.replayGain?.fallbackGain
-        self.isrc = song.isrc?.first
-        self.musicBrainzRecordingID = song.musicBrainzId
-        self.isOriginalAudio = nil
-        self.displayComposer = song.displayComposer
-        self.workName = song.works?.first?.name
-        self.movementLabel = song.movements?.first?.displayLabel
+        let gain = song.replayGain
+        self.init(
+            id: song.id,
+            title: song.title,
+            artist: song.artist,
+            albumId: song.albumId,
+            albumName: song.album,
+            artistId: song.artistId,
+            contributingArtists: song.artists,
+            albumArtists: song.albumArtists,
+            genre: song.genres?.first?.name ?? song.genre,
+            year: song.year,
+            duration: song.duration.map { TimeInterval($0) } ?? 0,
+            trackNumber: song.track,
+            discNumber: song.discNumber,
+            isDownloaded: isDownloaded,
+            coverArtId: song.coverArt,
+            audioFormat: song.suffix?.uppercased(),
+            contentType: song.contentType,
+            bitRate: song.bitRate,
+            bitDepth: song.bitDepth,
+            samplingRate: song.samplingRate,
+            channelCount: song.channelCount,
+            comment: song.comment,
+            explicitStatus: song.explicitStatus,
+            replayGainTrackGain: gain?.trackGain,
+            replayGainTrackPeak: gain?.trackPeak,
+            replayGainAlbumGain: gain?.albumGain,
+            replayGainAlbumPeak: gain?.albumPeak,
+            replayGainBaseGain: gain?.baseGain,
+            replayGainFallbackGain: gain?.fallbackGain,
+            isrc: song.isrc?.first,
+            musicBrainzRecordingID: song.musicBrainzId,
+            isOriginalAudio: nil,
+            displayComposer: song.displayComposer,
+            workName: song.works?.first?.name,
+            movementLabel: song.movements?.first?.displayLabel
+        )
+        libraryPlayCount = song.playCount
+        libraryLastPlayed = song.played
+        libraryStarred = song.starred
     }
 
     /// Read on the owning ModelContext's executor; only the value snapshot crosses actors.
     nonisolated
     init(from track: DownloadedTrack) {
-        self.id = track.songId
-        self.title = track.title
-        self.artist = track.artist
-        self.albumId = track.albumId
-        self.albumName = track.album
-        self.artistId = track.artistId
-        self.contributingArtists = nil
-        self.albumArtists = nil
-        self.genre = track.genre
-        self.year = nil
-        self.duration = track.durationSeconds.map(TimeInterval.init) ?? 0
-        self.trackNumber = track.trackNumber
-        self.discNumber = track.discNumber
-        self.isDownloaded = true
-        self.coverArtId = track.coverArtId
-        self.audioFormat = track.suffix?.uppercased()
-        self.contentType = track.mimeType
-        self.bitRate = track.bitRate
-        self.bitDepth = track.bitDepth
-        self.samplingRate = track.samplingRate
-        self.channelCount = track.channelCount
-        self.comment = track.comment
-        self.explicitStatus = track.explicitStatus
-        self.replayGainTrackGain = track.replayGainTrackGain
-        self.replayGainTrackPeak = track.replayGainTrackPeak
-        self.replayGainAlbumGain = track.replayGainAlbumGain
-        self.replayGainAlbumPeak = track.replayGainAlbumPeak
-        self.replayGainBaseGain = track.replayGainBaseGain
-        self.replayGainFallbackGain = track.replayGainFallbackGain
-        self.isrc = track.isrc
-        self.musicBrainzRecordingID = track.musicBrainzID
-        self.isOriginalAudio = track.isOriginalAudio
-        self.displayComposer = nil
-        self.workName = nil
-        self.movementLabel = nil
+        // Downloads carry no artist identities, year or classical metadata.
+        self.init(
+            id: track.songId,
+            title: track.title,
+            artist: track.artist,
+            albumId: track.albumId,
+            albumName: track.album,
+            artistId: track.artistId,
+            contributingArtists: nil,
+            albumArtists: nil,
+            genre: track.genre,
+            year: nil,
+            duration: track.durationSeconds.map { TimeInterval($0) } ?? 0,
+            trackNumber: track.trackNumber,
+            discNumber: track.discNumber,
+            isDownloaded: true,
+            coverArtId: track.coverArtId,
+            audioFormat: track.suffix?.uppercased(),
+            contentType: track.mimeType,
+            bitRate: track.bitRate,
+            bitDepth: track.bitDepth,
+            samplingRate: track.samplingRate,
+            channelCount: track.channelCount,
+            comment: track.comment,
+            explicitStatus: track.explicitStatus,
+            replayGainTrackGain: track.replayGainTrackGain,
+            replayGainTrackPeak: track.replayGainTrackPeak,
+            replayGainAlbumGain: track.replayGainAlbumGain,
+            replayGainAlbumPeak: track.replayGainAlbumPeak,
+            replayGainBaseGain: track.replayGainBaseGain,
+            replayGainFallbackGain: track.replayGainFallbackGain,
+            isrc: track.isrc,
+            musicBrainzRecordingID: track.musicBrainzID,
+            isOriginalAudio: track.isOriginalAudio,
+            displayComposer: nil,
+            workName: nil,
+            movementLabel: nil
+        )
     }
 
     /// Streaming-cache entry. Cached tracks are playable from disk but are not
     /// permanent downloads, so `isDownloaded` stays false.
     nonisolated init(from track: CachedTrack) {
-        let fallbackTitle = track.title?.trimmingCharacters(in: .whitespacesAndNewlines)
-        self.id = track.songId
-        self.title = (fallbackTitle?.isEmpty == false ? fallbackTitle : nil) ?? track.songId
-        self.artist = track.artist
-        self.albumId = track.albumId
-        self.albumName = track.album
-        self.artistId = track.artistId
-        self.contributingArtists = nil
-        self.albumArtists = nil
-        self.genre = track.genre
-        self.year = track.year
-        self.duration = track.durationSeconds.map(TimeInterval.init) ?? 0
-        self.trackNumber = track.trackNumber
-        self.discNumber = track.discNumber
-        self.isDownloaded = false
-        self.coverArtId = track.coverArtId
-        self.audioFormat = track.audioFormat
-        self.contentType = track.mimeType
-        self.bitRate = nil
-        self.bitDepth = nil
-        self.samplingRate = nil
-        self.channelCount = nil
-        self.comment = nil
-        self.explicitStatus = nil
-        self.replayGainTrackGain = nil
-        self.replayGainTrackPeak = nil
-        self.replayGainAlbumGain = nil
-        self.replayGainAlbumPeak = nil
-        self.replayGainBaseGain = nil
-        self.replayGainFallbackGain = nil
-        self.isrc = nil
-        self.musicBrainzRecordingID = nil
-        self.isOriginalAudio = nil
-        self.displayComposer = nil
-        self.workName = nil
-        self.movementLabel = nil
+        // A blank cached title falls back to the song identifier.
+        let storedTitle = track.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        self.init(
+            id: track.songId,
+            title: storedTitle.isEmpty ? track.songId : storedTitle,
+            artist: track.artist,
+            albumId: track.albumId,
+            albumName: track.album,
+            artistId: track.artistId,
+            genre: track.genre,
+            year: track.year,
+            duration: track.durationSeconds.map { TimeInterval($0) } ?? 0,
+            trackNumber: track.trackNumber,
+            discNumber: track.discNumber,
+            isDownloaded: false,
+            coverArtId: track.coverArtId,
+            audioFormat: track.audioFormat,
+            contentType: track.mimeType
+        )
+    }
+
+    /// What reaches the listener when the Lossless tier converts this song.
+    ///
+    /// `deliveredSampleRate`/`deliveredBitDepth` are what the server says its converted
+    /// stream carries. Without them the conversion is Luma's own engine, which renders at
+    /// `CDLosslessPolicy.deviceRenderSampleRate`.
+    nonisolated func convertedToCDLossless(deliveredFormat: String?, deliveredSampleRate: Int? = nil,
+                                           deliveredBitDepth: Int? = nil) -> DisplayableSong {
+        // Converting twice would overwrite the original file's values with the tier's.
+        if conversionSource != nil { return self }
+        var converted = self
+        converted.conversionSource = LosslessConversionSource(samplingRate: samplingRate, bitDepth: bitDepth,
+                                                              audioFormat: audioFormat)
+        let rate = deliveredSampleRate ?? CDLosslessPolicy.deviceRenderSampleRate
+        converted.samplingRate = min(rate, samplingRate ?? rate, CDLosslessPolicy.sampleRate)
+        let depth = deliveredBitDepth ?? bitDepth ?? CDLosslessPolicy.bitDepth
+        converted.bitDepth = min(depth, CDLosslessPolicy.bitDepth)
+        converted.audioFormat = deliveredFormat ?? audioFormat
+        return converted
+    }
+
+    /// What reaches the listener when the server transcodes this song to a lossy stream it
+    /// described (High Efficiency HE-AAC). The catalogue values of the file are not kept:
+    /// re-resolving a lossy copy never upgrades it, the song is resolved again from the queue.
+    nonisolated func deliveredAsLossy(codec: String, bitRateKbps: Int?, sampleRate: Int?) -> DisplayableSong {
+        var delivered = self
+        delivered.audioFormat = codec
+        delivered.bitRate = bitRateKbps
+        delivered.bitDepth = nil
+        delivered.samplingRate = sampleRate ?? samplingRate
+        return delivered
+    }
+
+    /// The song as the server describes it, before any Lossless-tier conversion.
+    nonisolated var beforeConversion: DisplayableSong {
+        guard let source = conversionSource else { return self }
+        var original = self
+        original.conversionSource = nil
+        original.samplingRate = source.samplingRate
+        original.bitDepth = source.bitDepth
+        original.audioFormat = source.audioFormat
+        return original
     }
 
     /// A copy with `isDownloaded` flipped — the 16 fields are otherwise identical. Rebuilding it by hand (as 10
     /// sites did) risks silently dropping a newly-added optional field; this can't.
-    func withDownloaded(_ flag: Bool) -> DisplayableSong {
-        var copy = self
-        copy.isDownloaded = flag
-        return copy
+    func withDownloaded(_ downloaded: Bool) -> DisplayableSong {
+        var updated = self
+        updated.isDownloaded = downloaded
+        return updated
     }
 
     /// Minimal SwiftSonic `Song` for DownloadService / playlist APIs that still take the DTO.
     func asSong() -> Song {
-        Song(
-            id: id,
-            title: title,
-            parent: nil,
-            isDir: false,
-            album: albumName,
-            artist: artist,
-            track: trackNumber,
-            year: year,
-            genre: genre,
-            coverArt: coverArtId,
-            size: nil,
-            contentType: contentType,
-            suffix: audioFormat?.lowercased(),
-            transcodedContentType: nil,
-            transcodedSuffix: nil,
-            duration: duration > 0 ? Int(duration) : nil,
-            bitRate: bitRate,
-            path: nil,
-            isVideo: false,
-            userRating: nil,
-            averageRating: nil,
-            playCount: nil,
-            discNumber: discNumber,
-            created: nil,
-            starred: nil,
-            albumId: albumId,
-            artistId: artistId,
-            type: nil,
-            comment: comment,
-            musicBrainzId: musicBrainzRecordingID,
-            artists: contributingArtists,
-            albumArtists: albumArtists,
-            bitDepth: bitDepth,
-            samplingRate: samplingRate,
-            channelCount: channelCount,
+        // A zero duration means "unknown" here, which the DTO expresses as nil.
+        let wholeSeconds: Int? = duration > 0 ? Int(duration) : nil
+        return Song(
+            id: id, title: title, parent: nil, isDir: false,
+            album: albumName, artist: artist, track: trackNumber, year: year, genre: genre,
+            coverArt: coverArtId, size: nil, contentType: contentType,
+            suffix: audioFormat?.lowercased(), transcodedContentType: nil, transcodedSuffix: nil,
+            duration: wholeSeconds, bitRate: bitRate, path: nil, isVideo: false,
+            userRating: nil, averageRating: nil, playCount: nil,
+            discNumber: discNumber, created: nil, starred: nil,
+            albumId: albumId, artistId: artistId, type: nil,
+            comment: comment, musicBrainzId: musicBrainzRecordingID,
+            artists: contributingArtists, albumArtists: albumArtists,
+            bitDepth: bitDepth, samplingRate: samplingRate, channelCount: channelCount,
             explicitStatus: explicitStatus,
             works: workName.map { [Work(name: $0)] },
             movements: movementLabel.map { [Movement(name: $0)] }

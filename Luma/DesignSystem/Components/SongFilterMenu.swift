@@ -7,23 +7,20 @@ import SwiftUI
 
 /// Source control for the Library → Songs list: All Songs / Favorites / Downloads.
 ///
-/// Rows are explicit `Button`s so the active filter keeps both its checkmark and its icon, matching
-/// the Apple Music filter menu (and `SongSortMenu`, which shares `SongMenuRowLabel`).
+/// A `Picker` inside the `Menu` gives the native checkmark and selection
+/// traits while keeping each option's icon (shares `SongMenuOptionLabel`).
 struct SongFilterMenu: View {
     @Binding var filter: SongListFilter
 
     var body: some View {
         Menu {
-            ForEach(SongListFilter.allCases, id: \.self) { option in
-                Button {
-                    filter = option
-                } label: {
-                    SongMenuRowLabel(
-                        title: option.label,
-                        systemImage: option.systemImage,
-                        isSelected: filter == option
-                    )
+            Picker(selection: $filter) {
+                ForEach(SongListFilter.allCases, id: \.self) { option in
+                    SongMenuOptionLabel(title: option.label, systemImage: option.systemImage)
+                        .tag(option)
                 }
+            } label: {
+                Text(accessibilityLabel)
             }
         } label: {
             Image(systemName: "line.3.horizontal.decrease")

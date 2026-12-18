@@ -3,105 +3,107 @@
 // Licensed under the Mozilla Public License 2.0.
 // See LICENSE file in the project root for full license information.
 
-import SwiftUI
 import SwiftSonic
-import OSLog
-#if canImport(UIKit)
+import SwiftUI
 import UIKit
-#endif
-#if os(macOS)
-import AppKit
-#endif
 
+// MARK: - Share action
+
+/// "Share" in a context menu: creates a share link on the server, then opens the system share sheet.
 struct ContextMenuShareAction: View {
     let itemID: String
     let text: String
+
     @Environment(\.appContainer) private var container
 
     var body: some View {
-        Button {
+        Button("Share", systemImage: "square.and.arrow.up") {
             guard let container else { return }
             let options = ShareSettings.shared.makeOptions(trackTitle: text)
             Task {
                 do {
-                    let client = try await container.serverService.makeSwiftSonicClient()
-                    let url = try await client.createShareURL(id: itemID, options: options)
-                    #if os(iOS)
-                    presentContextMenuShare(url)
-                    #else
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(url.absoluteString, forType: .string)
-                    #endif
+                    let link = try await ShareService.createShare(id: itemID, options: options,
+                                                                  serverService: container.serverService)
+                    await ShareSheetPresenter.present(link)
                 } catch {
                     container.toastService.showError(error.localizedDescription)
                 }
             }
-        } label: {
-            Label("Share", systemImage: "square.and.arrow.up")
         }
     }
 }
 
-#if os(iOS)
-/// A ShareLink hosted inside UIContextMenu can be dismissed with the menu that created it.
-/// Wait for that transient controller to leave, then present from the stable app hierarchy.
-private func presentContextMenuShare(_ url: URL) {
-    Task { @MainActor in
-        try? await Task.sleep(for: .milliseconds(300))
-        guard !Task.isCancelled,
-              let scene = UIApplication.shared.connectedScenes
-                .compactMap({ $0 as? UIWindowScene })
-                .first(where: { $0.activationState == .foregroundActive }),
-              let root = scene.keyWindow?.rootViewController else { return }
+/// Presents the share sheet from the app's own view controllers. A `ShareLink` inside a context menu
+/// belongs to the menu's transient controller and disappears together with it.
+@MainActor
+private enum ShareSheetPresenter {
+    /// Long enough for the context menu to finish dismissing.
+    private static let menuDismissal: Duration = .milliseconds(300)
 
-        var presenter = root
-        while let presented = presenter.presentedViewController,
-              !presented.isBeingDismissed {
-            presenter = presented
+    static func present(_ link: URL) async {
+        try? await Task.sleep(for: menuDismissal)
+        guard !Task.isCancelled, let host = frontmostController() else { return }
+        let sheet = UIActivityViewController(activityItems: [link], applicationActivities: nil)
+        if let popover = sheet.popoverPresentationController {
+            // iPad requires an anchor; the menu's row is gone, so use the middle of the screen.
+            popover.sourceView = host.view
+            popover.sourceRect = CGRect(x: host.view.bounds.midX, y: host.view.bounds.midY, width: 1, height: 1)
         }
-        let controller = UIActivityViewController(
-            activityItems: [url],
-            applicationActivities: nil
-        )
-        controller.popoverPresentationController?.sourceView = presenter.view
-        controller.popoverPresentationController?.sourceRect = CGRect(
-            x: presenter.view.bounds.midX,
-            y: presenter.view.bounds.midY,
-            width: 1,
-            height: 1
-        )
-        presenter.present(controller, animated: true)
+        host.present(sheet, animated: true)
+    }
+
+    private static func frontmostController() -> UIViewController? {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let active = scenes.first { $0.activationState == .foregroundActive }
+        var controller = active?.keyWindow?.rootViewController
+        while let next = controller?.presentedViewController, !next.isBeingDismissed {
+            controller = next
+        }
+        return controller
     }
 }
-#endif
 
-// MARK: - Context menu preview views
-// Internal (not private) so SongRow can reference SongContextPreview directly.
+// MARK: - Long-press previews
 
-struct CollectionContextPreview: View {
-    let coverImage: PlatformImage?
-    let displayName: String
-    let displaySubtitle: String
-    /// Artists use a circular avatar; albums/playlists stay square.
-    var isArtist: Bool = false
+/// Frame shared by every long-press preview: artwork on the left, text on the right. The width is fixed
+/// because a context menu preview has no container to take its width from.
+private struct ContextPreviewCard<Artwork: View, Details: View>: View {
+    @ViewBuilder let artwork: Artwork
+    @ViewBuilder let details: Details
 
     var body: some View {
         HStack(spacing: LumaSpacing.m) {
-            artwork
-                .frame(width: 112, height: 112)
+            artwork.frame(width: 112, height: 112)
+            details.frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(LumaSpacing.m)
+        .frame(width: 360)
+        .frame(minHeight: 136)
+    }
+}
 
+/// Preview of an album, playlist or artist. The chevron says that tapping the preview opens the page.
+struct CollectionContextPreview: View {
+    let coverImage: PlatformImage?
+    let coverArtID: String
+    let displayName: String
+    let displaySubtitle: String
+    /// Artists are shown in a circle, everything else as a rounded square.
+    var isArtist: Bool = false
+
+    var body: some View {
+        ContextPreviewCard {
+            CoverArtView(id: coverArtID, size: 224, tier: .thumb,
+                         placeholderSystemImage: isArtist ? "person.fill" : "music.note",
+                         initialImage: coverImage)
+                .aspectRatio(1, contentMode: .fit)
+                .clipShape(isArtist ? AnyShape(Circle()) : AnyShape(RoundedRectangle(cornerRadius: 12)))
+        } details: {
             HStack(spacing: LumaSpacing.s) {
                 VStack(alignment: .leading, spacing: LumaSpacing.xs) {
-                    Text(displayName)
-                        .font(.headline)
-                        .foregroundStyle(.primary)
-                        .lineLimit(2)
-
+                    Text(displayName).font(.headline).foregroundStyle(.primary).lineLimit(2)
                     if !displaySubtitle.isEmpty {
-                        Text(displaySubtitle)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                        Text(displaySubtitle).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -110,80 +112,31 @@ struct CollectionContextPreview: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.tertiary)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(LumaSpacing.m)
-        .frame(width: 360)
-        .frame(minHeight: 136)
-    }
-
-    @ViewBuilder
-    private var artwork: some View {
-        let content = Group {
-            if let coverImage {
-                Image(platformImage: coverImage)
-                    .resizable()
-                    .aspectRatio(1, contentMode: .fill)
-            } else {
-                Rectangle()
-                    .fill(.secondary.opacity(0.15))
-                    .aspectRatio(1, contentMode: .fit)
-                    .overlay {
-                        Image(systemName: isArtist ? "person.fill" : "music.note")
-                            .font(.system(size: 60))
-                            .foregroundStyle(.secondary)
-                    }
-            }
-        }
-        if isArtist {
-            content.clipShape(Circle())
-        } else {
-            content.clipShape(RoundedRectangle(cornerRadius: 12))
         }
     }
 }
 
+/// Preview of a song: title, artist and album.
 struct SongContextPreview: View {
     let coverImage: PlatformImage?
     let song: DisplayableSong
 
     var body: some View {
-        HStack(spacing: LumaSpacing.m) {
-            CoverArtView(
-                id: song.effectiveCoverArtId, size: 224, tier: .thumb,
-                initialImage: coverImage, contentMode: .fit
-            )
-            .frame(width: 112, height: 112)
-            .clipShape(RoundedRectangle(cornerRadius: 10))
-
+        ContextPreviewCard {
+            CoverArtView(id: song.effectiveCoverArtId, size: 224, tier: .thumb,
+                         initialImage: coverImage, contentMode: .fit)
+                .frame(width: 112, height: 112)
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+        } details: {
             VStack(alignment: .leading, spacing: LumaSpacing.xs) {
-                Text(song.title)
-                    .font(.headline)
-                    .foregroundStyle(.primary)
-                    .lineLimit(2)
-
-                if let artist = song.artist {
-                    Text(artist)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                Text(song.shownTitle).font(.headline).foregroundStyle(.primary).lineLimit(2)
+                if let artist = song.shownArtist {
+                    Text(artist).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                 }
-
-                if let albumName = song.albumName {
-                    Text(albumName)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                if let album = song.shownAlbumName {
+                    Text(album).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(LumaSpacing.m)
-        .frame(width: 360)
-        .frame(minHeight: 136)
     }
 }
-
-// MARK: - Song context menu
-
-/// Adds Play / Play Next / Add to Queue / Pin / Favorite actions for a single song.

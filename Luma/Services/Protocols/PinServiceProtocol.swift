@@ -10,7 +10,12 @@ nonisolated enum PinError: Error, LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .limitReached: "Maximum 6 items can be pinned to Home."
+        case .limitReached:
+            return String(
+                localized: "You can pin up to 6 items to Home.",
+                bundle: AppUILanguage.localizationBundle,
+                locale: AppUILanguage.locale
+            )
         }
     }
 }
@@ -30,8 +35,6 @@ protocol PinServiceProtocol: AnyObject {
     func isPinnedInBackground(itemType: PinnedItemType, itemId: String) async -> Bool
     func reorder(items: [PinnedItem])
     func currentPinnedCount() -> Int
-    /// Updates the stored cover art ID for a pinned item. No-op if not pinned.
-    func updateCoverArtId(itemType: PinnedItemType, itemId: String, newCoverArtId: String?)
 }
 
 extension PinServiceProtocol {

@@ -6,7 +6,7 @@
 import Foundation
 import OSLog
 
-public struct AudioPlayerConfiguration: Equatable {
+public struct AudioPlayerConfiguration: Equatable, Sendable {
     /// All pending items will be flushed when seeking a track if this is set to `true`
     let flushQueueOnSeek: Bool
     /// The size of the decompressed buffer.

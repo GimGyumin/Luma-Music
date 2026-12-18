@@ -5,19 +5,40 @@
 
 import Foundation
 
-/// Result of a /1/validate-token call.
+/// Outcome of asking the server whether a user token is accepted (`/1/validate-token`).
 nonisolated struct ListenBrainzValidation: Sendable {
     let isValid: Bool
-    /// Username associated with the token, as returned by the server.
+    /// The account name the server associates with the token, when it reports one.
     let username: String?
 }
 
-/// Immutable snapshot of scrobbling configuration at a given point in time.
-/// Separate from ListenBrainzSnapshot (recommendations) — token-based auth vs username-based.
-nonisolated struct ScrobblingSnapshot: Sendable, Equatable {
+/// Point-in-time view of the scrobbling setup, safe to hand across actors.
+/// Kept apart from `ListenBrainzSnapshot`: scrobbling authenticates with a token,
+/// recommendations only need a public username.
+nonisolated struct ScrobblingSnapshot: Equatable, Sendable {
     let isEnabled: Bool
-    /// Username returned by /1/validate-token and persisted to Keychain for display on restart.
+    /// Account name reported by the token check; kept in the Keychain so it can be shown after relaunch.
     let username: String?
     let serverRootURL: String
     let validationStatus: ValidationStatus
+}
+
+/// Local shape check for ListenBrainz usernames, shared by the client and the settings screen.
+///
+/// A username passes when it is 1 to 40 characters long and every scalar is an ASCII letter,
+/// an ASCII digit, an underscore or a hyphen.
+nonisolated enum ListenBrainzUsernameRule {
+    static func accepts(_ candidate: String) -> Bool {
+        guard (1...40).contains(candidate.count) else { return false }
+        return candidate.unicodeScalars.allSatisfy { isPermittedScalar($0) }
+    }
+
+    private static func isPermittedScalar(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar {
+        case "a"..."z", "A"..."Z", "0"..."9", "_", "-":
+            return true
+        default:
+            return false
+        }
+    }
 }

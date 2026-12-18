@@ -1,9 +1,12 @@
+// Luma — Music client for Subsonic/OpenSubsonic servers
+// Copyright holders: see COPYRIGHT and NOTICE in the project root.
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 import SwiftUI
-#if os(iOS)
 import UIKit
-#else
-import AppKit
-#endif
 
 /// Log rows embedded in the combined Advanced settings screen.
 struct DeveloperLogsSection: View {
@@ -18,26 +21,16 @@ struct DeveloperLogsSection: View {
             SettingsActionRow("Export Logs", isBusy: exporting) {
                 Task { await exportLogs() }
             }
-            #if os(macOS)
-            if let exportedURL {
-                ShareLink(item: exportedURL) { Label("Share Logs", systemImage: "square.and.arrow.up") }
-            }
-            #endif
         } footer: {
             Text("Exports available logs from this app session. Authentication values are removed.")
         }
         .alert("Log Export Failed", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
-            Button("OK", role: .cancel) { errorMessage = nil }
+            Button("OK") { errorMessage = nil }
         } message: { Text(errorMessage ?? "") }
-        #if os(iOS)
         .sheet(isPresented: $showShare, onDismiss: removeExport) {
             if let exportedURL { ActivityShareSheet(activityItems: [exportedURL]) }
         }
-        #endif
         .onDisappear {
-            #if os(macOS)
-            removeExport()
-            #endif
         }
     }
 
@@ -104,22 +97,21 @@ struct AnalyticsLogListView: View {
                 Text("\(visibleFiles.count) logs")
             }
         }
-        #if os(iOS)
         .listStyle(.insetGrouped)
-        #else
-        .listStyle(.inset)
-        #endif
         .navigationTitle("Analytics Logs")
         .toolbarTitleDisplayMode(.inline)
         .searchable(text: $query, placement: .toolbar, prompt: "Search Analytics Logs")
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button(selecting ? "Done" : "Select") {
-                    selecting.toggle()
-                    if !selecting { selected.removeAll() }
+                if selecting {
+                    LumaToolbarConfirmButton {
+                        selecting = false
+                        selected.removeAll()
+                    }
+                } else {
+                    Button("Select") { selecting = true }
                 }
             }
-            #if os(iOS)
             ToolbarItemGroup(placement: .bottomBar) {
                 sortMenu
                 Spacer()
@@ -133,23 +125,11 @@ struct AnalyticsLogListView: View {
                         .disabled(loading)
                 }
             }
-            #else
-            ToolbarItemGroup {
-                sortMenu
-                ShareLink(items: selected.sorted(by: { $0.path < $1.path })) {
-                    Label("Share Logs", systemImage: "square.and.arrow.up")
-                }.disabled(selected.isEmpty)
-                Button("Delete", systemImage: "trash", role: .destructive) { showDelete = true }
-                    .disabled(selected.isEmpty)
-            }
-            #endif
         }
-        #if os(iOS)
         .environment(\.editMode, .constant(selecting ? .active : .inactive))
         .sheet(isPresented: $showShare) {
             ActivityShareSheet(activityItems: selected.sorted(by: { $0.path < $1.path }))
         }
-        #endif
         .overlay { if loading && files.isEmpty { ProgressView() } }
         .refreshable { await refresh() }
         .task { await refresh() }
@@ -157,7 +137,7 @@ struct AnalyticsLogListView: View {
             Button("Delete", role: .destructive) { deleteSelected() }
         }
         .alert("Log Export Failed", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
-            Button("OK", role: .cancel) { errorMessage = nil }
+            Button("OK") { errorMessage = nil }
         } message: { Text(errorMessage ?? "") }
     }
 
@@ -220,7 +200,6 @@ private struct AnalyticsLogDetailView: View {
     }
 }
 
-#if os(iOS)
 private struct ReadOnlyLogText: UIViewRepresentable {
     let text: String
     func makeUIView(context: Context) -> UITextView {
@@ -236,20 +215,3 @@ private struct ReadOnlyLogText: UIViewRepresentable {
         if view.text != text { view.text = text }
     }
 }
-#else
-private struct ReadOnlyLogText: NSViewRepresentable {
-    let text: String
-    func makeNSView(context: Context) -> NSScrollView {
-        let scroll = NSTextView.scrollableTextView()
-        if let view = scroll.documentView as? NSTextView {
-            view.isEditable = false
-            view.font = .monospacedSystemFont(ofSize: 13, weight: .regular)
-            view.textContainerInset = NSSize(width: 12, height: 16)
-        }
-        return scroll
-    }
-    func updateNSView(_ scroll: NSScrollView, context: Context) {
-        if let view = scroll.documentView as? NSTextView, view.string != text { view.string = text }
-    }
-}
-#endif

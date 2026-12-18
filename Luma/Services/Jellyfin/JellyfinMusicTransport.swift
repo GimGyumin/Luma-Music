@@ -271,8 +271,13 @@ nonisolated final class JellyfinMusicTransport: HTTPTransport, Sendable {
         var query = query
         query.limit = 500
         var items: [JellyfinItem] = []
+        var previousFirstID: String?
         while true {
             let batch = try await page(query)
+            // A server or proxy that ignores `StartIndex` returns the same full page forever;
+            // without this the loop never ended and kept appending the same items.
+            if let first = batch.first?.id, first == previousFirstID { return items }
+            previousFirstID = batch.first?.id
             items.append(contentsOf: batch)
             if batch.count < 500 { return items }
             query.startIndex = (query.startIndex ?? 0) + batch.count

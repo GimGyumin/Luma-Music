@@ -1,9 +1,17 @@
+// Luma — Music client for Subsonic/OpenSubsonic servers
+// Copyright holders: see COPYRIGHT and NOTICE in the project root.
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 import SwiftUI
 
 /// Secondary sign-in methods and nearby servers, separate from the main credential form.
 struct OnboardingSignInOptionsView: View {
     @Bindable var viewModel: OnboardingViewModel
     let onQuickConnect: () -> Void
+    var onSkipSignIn: (() -> Void)? = nil
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
@@ -18,15 +26,7 @@ struct OnboardingSignInOptionsView: View {
             ScrollView {
                 VStack(spacing: 28) {
                     VStack(spacing: 20) {
-                        ZStack {
-                            Circle().strokeBorder(LumaColors.accent.opacity(0.5), style: StrokeStyle(lineWidth: 6, dash: [1, 12]))
-                                .frame(width: 104, height: 104)
-                            Image(systemName: "waveform")
-                                .font(.system(size: 38, weight: .semibold))
-                                .foregroundStyle(LumaColors.accent)
-                                .frame(width: 46, height: 32)
-                        }
-                        .accessibilityHidden(true)
+                        LumaSignInLogo()
                         Text(text("Sign in to Luma"))
                             .font(.largeTitle.bold())
                             .accessibilityAddTraits(.isHeader)
@@ -77,6 +77,20 @@ struct OnboardingSignInOptionsView: View {
                     }
                     .padding(22)
                     .background(.quaternary.opacity(0.3), in: RoundedRectangle(cornerRadius: 24))
+
+                    if let onSkipSignIn {
+                        Button {
+                            onSkipSignIn()
+                            dismiss()
+                        } label: {
+                            Text(text("Skip Sign-In"))
+                                .font(.body)
+                                .foregroundStyle(.secondary)
+                                .frame(minHeight: 44)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("onboarding.server.skip")
+                    }
                 }
                 .padding(.horizontal, 24)
                 .padding(.bottom, 32)
@@ -86,21 +100,13 @@ struct OnboardingSignInOptionsView: View {
             .background { SetupBackground() }
             .navigationDestination(isPresented: $showsNearbyServers) { nearbyServers }
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button { dismiss() } label: {
-                        Image(systemName: "xmark").font(.body.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                            .lumaGlassButton(size: 36)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(text("Close"))
+                ToolbarItem(placement: .cancellationAction) {
+                    LumaToolbarCloseButton { dismiss() }
+                        .accessibilityLabel(text("Close"))
+                        .accessibilityIdentifier("onboarding.server.options.close")
                 }
             }
         }
-        .tint(LumaColors.accent)
-        #if os(macOS)
-        .frame(minWidth: 480, minHeight: 620)
-        #endif
     }
 
     private func optionCard(icon: String, title: String, detail: String) -> some View {
@@ -170,9 +176,7 @@ struct OnboardingSignInOptionsView: View {
             }
         }
         .navigationTitle(text("Nearby Servers"))
-        #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
-        #endif
         .task {
             if viewModel.discoveryState == .idle { await viewModel.discoverLANServers() }
         }

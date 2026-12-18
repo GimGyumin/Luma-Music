@@ -5,69 +5,72 @@
 
 import SwiftUI
 
-/// Sort control for the Library → Songs list, bound to the caller's persisted
-/// `@AppStorage("luma.songSort")` preference (mirrors `AlbumSortMenu` / `ArtistSortMenu`).
+/// The sort menu of Library → Songs. `sort` is the caller's persisted `@AppStorage("luma.songSort")` value,
+/// the same pattern as `AlbumSortMenu` and `ArtistSortMenu`.
 ///
-/// Explicit `Button` rows — rather than a `Picker` — so the active option can show a checkmark *and*
-/// its own icon, and so the "Artist" row can carry Apple Music's "A–Z" subtitle underneath its label.
+/// The options live in a `Picker` inside the `Menu`, so the system draws the checkmark and reports the
+/// selected state to VoiceOver. Each option's second `Text` shows as the menu item's subtitle ("A–Z").
 struct SongSortMenu: View {
     @Binding var sort: SongSort
     /// The Songs screen places this next to the filter control, so the label is icon-only by default.
     var iconOnly: Bool = true
 
+    private static let sortSymbol = "arrow.up.arrow.down"
+
     var body: some View {
         Menu {
-            ForEach(SongSort.allCases, id: \.self) { option in
-                Button {
-                    sort = option
-                } label: {
-                    SongMenuRowLabel(
-                        title: option.label,
-                        subtitle: option.subtitle,
-                        systemImage: option.systemImage,
-                        isSelected: sort == option
-                    )
-                }
-            }
+            sortPicker
         } label: {
-            if iconOnly {
-                Image(systemName: "arrow.up.arrow.down")
-                    .accessibilityLabel(accessibilityLabel)
-            } else {
-                Label(sort.label, systemImage: "arrow.up.arrow.down")
-            }
+            menuLabel
         }
     }
 
-    private var accessibilityLabel: String {
-        String(localized: "Sort songs: \(sort.label)", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
+    private var sortPicker: some View {
+        Picker(selection: $sort) {
+            ForEach(SongSort.allCases, id: \.self) { option in
+                SongMenuOptionLabel(title: option.label, subtitle: option.subtitle, systemImage: option.systemImage)
+                    .tag(option)
+            }
+        } label: {
+            Text(spokenSummary)
+        }
+    }
+
+    @ViewBuilder
+    private var menuLabel: some View {
+        if iconOnly {
+            Image(systemName: Self.sortSymbol)
+                .accessibilityLabel(spokenSummary)
+        } else {
+            Label(sort.label, systemImage: Self.sortSymbol)
+        }
+    }
+
+    /// "Sort songs: <current order>", localized in the app's chosen UI language.
+    private var spokenSummary: String {
+        String(
+            localized: "Sort songs: \(sort.label)",
+            bundle: AppUILanguage.localizationBundle,
+            locale: AppUILanguage.locale
+        )
     }
 }
 
-/// One menu row: optional checkmark, option icon, label and (for "Artist") a secondary "A–Z" line.
-/// Shared by `SongSortMenu` and `SongFilterMenu` so both menus render identically.
-struct SongMenuRowLabel: View {
+/// Option label shared by `SongSortMenu` and `SongFilterMenu`. Only title,
+/// optional subtitle and icon: the menu owns the checkmark.
+struct SongMenuOptionLabel: View {
     let title: String
     var subtitle: String? = nil
     let systemImage: String
-    let isSelected: Bool
 
     var body: some View {
-        HStack(spacing: LumaSpacing.s) {
-            if isSelected {
-                Image(systemName: "checkmark")
-            }
-            Image(systemName: systemImage)
+        Label {
+            Text(title)
             if let subtitle {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(title)
-                    Text(subtitle)
-                        .font(.lumaCaption)
-                        .foregroundStyle(.secondary)
-                }
-            } else {
-                Text(title)
+                Text(subtitle)
             }
+        } icon: {
+            Image(systemName: systemImage)
         }
     }
 }

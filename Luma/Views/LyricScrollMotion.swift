@@ -3,11 +3,7 @@
 
 import SwiftUI
 import QuartzCore
-#if os(iOS)
 import UIKit
-#elseif os(macOS)
-import AppKit
-#endif
 
 /// Moves the existing native scroll view during active transitions without publishing
 /// frame offsets to SwiftUI. The reader still owns jumps to rows outside the lazy layout.
@@ -101,11 +97,7 @@ final class LyricScrollMotion {
         sampledAt = now
         if displayLink == nil {
             let target = LyricScrollDisplayTarget(motion: self)
-            #if os(iOS)
             let link = CADisplayLink(target: target, selector: #selector(LyricScrollDisplayTarget.tick(_:)))
-            #else
-            let link = probe.displayLink(target: target, selector: #selector(LyricScrollDisplayTarget.tick(_:)))
-            #endif
             displayLink = link
             updateFrameRate(lowPower: lowPower)
             link.add(to: .main, forMode: .common)
@@ -115,11 +107,7 @@ final class LyricScrollMotion {
 
     func updateFrameRate(lowPower: Bool) {
         guard let probe, let displayLink else { return }
-        #if os(iOS)
         let available = probe.window?.screen.maximumFramesPerSecond ?? 60
-        #else
-        let available = probe.window?.screen?.maximumFramesPerSecond ?? 60
-        #endif
         let maximum = Float(min(lowPower ? 60 : 120, max(1, available)))
         displayLink.preferredFrameRateRange = CAFrameRateRange(minimum: min(30, maximum),
             maximum: maximum, preferred: maximum)
@@ -164,7 +152,6 @@ private final class LyricScrollDisplayTarget: NSObject {
     }
 }
 
-#if os(iOS)
 struct LyricScrollProbe: UIViewRepresentable {
     let motion: LyricScrollMotion
 
@@ -217,63 +204,3 @@ final class LyricScrollProbeView: UIView {
         }
     }
 }
-#elseif os(macOS)
-struct LyricScrollProbe: NSViewRepresentable {
-    let motion: LyricScrollMotion
-
-    func makeNSView(context: Context) -> LyricScrollProbeView { LyricScrollProbeView(motion: motion) }
-    func updateNSView(_ nsView: LyricScrollProbeView, context: Context) {}
-}
-
-@MainActor
-final class LyricScrollProbeView: NSView {
-    private weak var motion: LyricScrollMotion?
-
-    init(motion: LyricScrollMotion) {
-        self.motion = motion
-        super.init(frame: .zero)
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError() }
-
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        if window == nil { motion?.detach(self) }
-        else { motion?.attach(self) }
-    }
-
-    var scrollView: NSScrollView? { window == nil ? nil : enclosingScrollView }
-
-    // SwiftUI's scroll-phase callback stops the motion when the user takes over.
-    func isBeingDragged(_ scroll: NSScrollView) -> Bool { false }
-
-    func offset(in scroll: NSScrollView) -> CGFloat {
-        guard let document = scroll.documentView else { return 0 }
-        let clip = scroll.contentView.bounds
-        return document.isFlipped ? clip.minY - document.frame.minY : document.frame.maxY - clip.maxY
-    }
-
-    func contentTop(in scroll: NSScrollView) -> CGFloat {
-        guard let document = scroll.documentView else { return 0 }
-        let y = convert(.zero, to: document).y
-        return document.isFlipped ? y - document.bounds.minY : document.bounds.maxY - y
-    }
-
-    func clamp(_ offset: CGFloat, in scroll: NSScrollView) -> CGFloat {
-        let maximum = (scroll.documentView?.frame.height ?? 0) - scroll.contentView.bounds.height
-        return min(max(0, maximum), max(0, offset))
-    }
-
-    func setOffset(_ offset: CGFloat, in scroll: NSScrollView) {
-        guard let document = scroll.documentView else { return }
-        let clip = scroll.contentView
-        let offset = clamp(offset, in: scroll)
-        let y = document.isFlipped ? document.frame.minY + offset : document.frame.maxY - clip.bounds.height - offset
-        if abs(clip.bounds.minY - y) > 0.05 {
-            clip.scroll(to: CGPoint(x: clip.bounds.minX, y: y))
-            scroll.reflectScrolledClipView(clip)
-        }
-    }
-}
-#endif

@@ -39,7 +39,7 @@ enum Atoms {
     static var stco: Int { fourCcToInt("stco") }
     static var co64: Int { fourCcToInt("co64") }
 
-    static var atomPreampleSize: Int = 8
+    static let atomPreampleSize: Int = 8
 
     static func fourCcToInt(_ fourCc: String) -> Int {
         let data = fourCc.data(using: .ascii)!
@@ -219,6 +219,12 @@ final class Mp4Restructure {
                     if foundMoov && !foundMdat {
                         Logger.debug("🕵️ detected an optimized mp4 (header-only observation)", category: .generic)
                         return .optimized
+                    } else if atomType == Atoms.mdat && !foundMoov {
+                        // LUMA PATCH: the mdat header already gives its size, so the moov's
+                        // offset is known now. Waiting for the whole atom meant buffering the
+                        // entire audio payload in memory before the moov could be fetched.
+                        Logger.debug("🕵️ detected a non-optimized mp4 (header-only observation)", category: .generic)
+                        return .needsRestructure(moovOffset: atomOffset + atomSize)
                     }
                 }
                 break

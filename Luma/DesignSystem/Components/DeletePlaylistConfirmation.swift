@@ -6,40 +6,44 @@
 import SwiftUI
 
 extension View {
-    /// Shared destructive-confirmation for deleting a playlist — identical across the playlist list and the
-    /// iOS / macOS detail views (data-safety: same affordance everywhere).
+    /// The one confirmation every screen shows before a playlist is deleted, so the playlist list and the
+    /// detail views behave the same.
     ///
-    /// When the playlist has downloaded files (`hasDownloads`), it offers a CHOICE — keep the local files or
-    /// purge them too — mirroring the per-song "Remove from Playlist" / "Remove Download" split. Otherwise it's
-    /// a plain confirm. `onConfirm` receives `purgeDownloads`: `false` = server delete only, keep the local
-    /// files (an intentional offline orphan); `true` = server delete + purge the downloads.
+    /// If some of the playlist's songs are downloaded (`hasDownloads`), the dialog lets the user choose
+    /// between keeping those files and removing them as well, like the per-song "Remove from Playlist" /
+    /// "Remove Download" pair; otherwise it is a single Delete. `onConfirm` gets `purgeDownloads`: `false`
+    /// deletes on the server and leaves the local files in place (they stay playable offline), `true`
+    /// also removes the downloads.
     ///
-    /// Hosted with an isolated label tint so Cancel stays white/black under Luma’s red accent.
+    /// The dialog is hosted through `lumaSystemAlertTint` so Cancel keeps the system label colour.
     func deletePlaylistConfirmation(
         playlistName: String,
         isPresented: Binding<Bool>,
         hasDownloads: Bool,
         onConfirm: @escaping (_ purgeDownloads: Bool) -> Void
     ) -> some View {
-        lumaSystemAlertTint {
-            Color.clear
-                .confirmationDialog(
-                    "Delete \"\(playlistName)\"?",
-                    isPresented: isPresented,
-                    titleVisibility: .visible
-                ) {
-                    if hasDownloads {
-                        Button("Delete Playlist Only", role: .destructive) { onConfirm(false) }
-                        Button("Delete Playlist & Downloads", role: .destructive) { onConfirm(true) }
-                    } else {
-                        Button("Delete", role: .destructive) { onConfirm(false) }
-                    }
-                    Button("Cancel", role: .cancel) {}
-                } message: {
-                    Text(hasDownloads
-                        ? "This removes the playlist from your server. You can keep the files downloaded on this device, or remove them too. This cannot be undone."
-                        : "This permanently deletes the playlist from your server. This action cannot be undone.")
+        let keepDownloads = { onConfirm(false) }
+        let removeDownloads = { onConfirm(true) }
+        let explanation: LocalizedStringKey = hasDownloads
+            ? "This removes the playlist from your server. You can keep the files downloaded on this device, or remove them too. This cannot be undone."
+            : "This permanently deletes the playlist from your server. This action cannot be undone."
+
+        return lumaSystemAlertTint {
+            Color.clear.confirmationDialog(
+                "Delete \"\(playlistName)\"?",
+                isPresented: isPresented,
+                titleVisibility: .visible
+            ) {
+                if hasDownloads {
+                    Button("Delete Playlist Only", role: .destructive, action: keepDownloads)
+                    Button("Delete Playlist & Downloads", role: .destructive, action: removeDownloads)
+                } else {
+                    Button("Delete", role: .destructive, action: keepDownloads)
                 }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text(explanation)
+            }
         }
     }
 }

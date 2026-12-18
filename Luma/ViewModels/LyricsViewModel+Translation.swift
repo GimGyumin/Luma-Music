@@ -12,33 +12,29 @@ import QuartzCore
 extension LyricsViewModel {
     // MARK: Translation Core
 
+    /// Canonical per-row source text shared by translation requests, stored rows and
+    /// cache keys. Must stay identical to the text the seed pass writes.
+    var translationSourceLines: [String] { LyricTranslationRowMap.sourceLines(for: displayRows) }
+
     var hidesEnglishTranslation: Bool {
         hasEnglishOnlyLyrics && (AppLanguage.current == .english || LyricsTranslationSettings.shared.targetLanguage == "en")
     }
 
     /// True when at least one lyric line still needs translation into the user’s target language.
     var needsTranslation: Bool {
-        guard !hidesEnglishTranslation, case .loaded(let structured) = state else { return false }
-        // Show button if translations already exist (TTML / server / cached) — for toggle.
-        if selectedServerTranslationLang != nil { return true }
-        if translatedLyrics.contains(where: { !$0.translatedText.isEmpty && $0.translatedText != $0.originalText }) { return true }
-        let target = LyricsTranslationSettings.normalizedLanguageCode(
-            LyricsTranslationSettings.shared.targetLanguage
-        )
-        let source = LyricsLanguage.resolvedSourceLanguage(from: structured.lang)
-        let lines = displayRows.map(\.text)
-        let anyForeign = LyricsLanguage.needsTranslation(lines: lines, targetCode: target)
-        // Trust the actual displayed text over server metadata. Some TTML providers label
-        // mixed-language or English lyrics with the user's locale.
-        if source == target && !anyForeign { return false }
-        return anyForeign
+        guard case .loaded = state else { return false }
+        return hasStoredTranslation || (!hidesEnglishTranslation && canGenerateTranslation)
     }
 
-    func translateCurrentLyrics() async {
+    func canShowLyricLayers(translationEnabled: Bool) -> Bool {
+        guard case .loaded = state else { return false }
+        return hasPronunciation || (translationEnabled && (needsTranslation || !availableServerTranslations.isEmpty || isTranslating))
+    }
+
+    func translateCurrentLyrics(rememberVisibility: Bool = true) async {
         await refreshTranslationSettingsIfNeeded()
-        guard !hidesEnglishTranslation, case .loaded(let structured) = state else { return }
-        // Already have translations (TTML / server / cached API) — just toggle visibility.
-        if selectedServerTranslationLang != nil || translatedLyrics.contains(where: { !$0.translatedText.isEmpty && $0.translatedText != $0.originalText }) {
+        guard case .loaded(let structured) = state else { return }
+        if hasStoredTranslation {
             if areTranslationsVisible {
                 clearTranslation()
             } else {
@@ -47,13 +43,11 @@ extension LyricsViewModel {
             return
         }
         guard needsTranslation else {
-            clearTranslation()
             return
         }
+        if rememberVisibility { translationVisibilityPreference = true }
 
         let language = languageGeneration
-        // Always keep original lines on screen while a request is in flight.
-        await seedOriginalLyrics(from: structured, hideTranslations: false)
         guard language == languageGeneration, !Task.isCancelled else { return }
 
         translationTask?.cancel()
@@ -65,7 +59,7 @@ extension LyricsViewModel {
         // Prefer the user’s target; only rewrite when Apple would hang on identical codes.
         let finalTarget: String = {
             if preferredTarget == resolvedSource,
-               LyricsLanguage.needsTranslation(lines: displayRows.map(\.text), targetCode: preferredTarget) {
+               canGenerateTranslation {
                 // Mixed-script lyrics with a matching metadata lang — keep user target.
                 return preferredTarget
             }
@@ -75,7 +69,7 @@ extension LyricsViewModel {
             )
         }()
 
-        let originalLines = displayRows.map(\.text)
+        let originalLines = translationSourceLines
 
         // 1. Device cache — never re-call the provider when we already have a match.
         let cachedTranslation: [TranslatedLyric]? = if provider == .apple {
@@ -107,15 +101,7 @@ extension LyricsViewModel {
                     cacheHit: true
                 )
             }
-            replaceTranslatedLyrics(cached, reveal: true)
-            translationErrorMessage = nil
-            isTranslating = false
-            return
-        }
-
-        // Already holding a valid in-memory translation for this target — just reveal.
-        if hasStoredTranslationMatching(originalLines: originalLines, targetCode: finalTarget) {
-            revealTranslation()
+            applyClientTranslation(cached, reveal: true)
             translationErrorMessage = nil
             isTranslating = false
             return
@@ -127,10 +113,11 @@ extension LyricsViewModel {
 
             if provider == .openAI {
                 let translator = OpenAITranslator()
-                // Only send lines that are not already in the target language.
-                let linesToTranslate = structured.line.map { line in
-                    LyricsLanguage.shouldTranslateRow(line.value, targetCode: finalTarget) ? line.value : ""
-                }
+                // One request entry per display row. Indexing by `sourceLineIndex`
+                // mapped TTML/duet rows onto unrelated source lines.
+                let rows = self.displayRows
+                let sourceLines = LyricTranslationRowMap.sourceLines(for: rows)
+                let linesToTranslate = LyricTranslationRowMap.requestLines(for: rows, targetCode: finalTarget)
 
                 do {
                     let translatedTexts = try await translator.translate(
@@ -141,24 +128,19 @@ extension LyricsViewModel {
 
                     guard language == self.languageGeneration, !Task.isCancelled else { return }
 
-                    let sourceTranslations: [String] = (0..<structured.line.count).map { index in
-                        let line = structured.line[index]
-                        let needs = LyricsLanguage.shouldTranslateRow(line.value, targetCode: finalTarget)
-                        guard needs else { return "" }
-                        return index < translatedTexts.count ? translatedTexts[index] : ""
-                    }
+                    let sourceTranslations = LyricTranslationRowMap.translations(
+                        from: translatedTexts, for: rows
+                    )
 
-                    let results = self.displayRows.enumerated().map { displayIndex, row in
-                        let translated = row.isSecondaryAgent
-                            ? ""
-                            : (row.sourceLineIndex < sourceTranslations.count
-                                ? sourceTranslations[row.sourceLineIndex]
-                                : "")
+                    let results = rows.enumerated().map { displayIndex, row in
+                        // Store the canonical row text: the cache fingerprint computed
+                        // here must match the one used for lookup.
+                        let text = displayIndex < sourceLines.count ? sourceLines[displayIndex] : row.text
                         return self.makeTranslatedLyric(
                             at: displayIndex,
-                            text: row.text,
+                            text: text,
                             startMs: row.startMs,
-                            translatedText: translated,
+                            translatedText: sourceTranslations[displayIndex],
                             translationSource: .openAI
                         )
                     }
@@ -171,13 +153,11 @@ extension LyricsViewModel {
                         provider: provider
                     )
 
-                    self.replaceTranslatedLyrics(results, reveal: true)
+                    self.applyClientTranslation(results, reveal: true)
                     self.isTranslating = false
                 } catch {
                     guard language == self.languageGeneration, !Task.isCancelled else { return }
                     self.presentTranslationFailure(error)
-                    // Keep originals visible; only clear translated rows.
-                    await self.seedOriginalLyrics(from: structured, hideTranslations: true)
                     self.isTranslating = false
                 }
             } else if !AppleIntelligenceLyricsTranslator.normalizedPrompt(effectiveAppleIntelligencePrompt).isEmpty {
@@ -211,8 +191,6 @@ extension LyricsViewModel {
                 }
             } else {
                 // Apple Translation is completed by LyricsView.translationTask → apply/fail.
-                // Do not wipe originals — seed keeps them while the session runs.
-                await self.seedOriginalLyrics(from: structured, hideTranslations: false)
                 guard language == self.languageGeneration, !Task.isCancelled else { return }
                 self.appleTranslationRequestID += 1
 
@@ -238,13 +216,15 @@ extension LyricsViewModel {
 
     func refreshTranslationSettingsIfNeeded() async {
         let identity = LyricsTranslationSettings.shared.translationIdentity
-        guard identity != translationSettingsIdentity else { return }
+        guard identity != translationSettingsIdentity, case .loaded(let structured) = state else { return }
         usesStandardTranslationForCurrentTrack = false
         translationSettingsIdentity = identity
         invalidateTranslationWork()
-        guard selectedServerTranslationLang == nil, case .loaded(let structured) = state else { return }
-        replaceTranslatedLyrics([], reveal: false)
-        await seedOriginalLyrics(from: structured, hideTranslations: true)
+        let hadAuthoredTranslation = translatedLyrics.contains {
+            ($0.translationSource == .server || $0.translationSource == .ttml) && $0.hasTranslation
+        }
+        updateAutomaticServerTranslationSelection()
+        await seedOriginalLyrics(from: structured, hideTranslations: !hadAuthoredTranslation, preserveClientTranslation: false)
     }
 
 
@@ -301,12 +281,7 @@ extension LyricsViewModel {
             )
         }
 
-        let hasMeaningfulTranslation = results.contains {
-            (!$0.translatedText.isEmpty && $0.translatedText != $0.originalText)
-                || !$0.backgroundTranslation.isEmpty
-        }
-
-        if hasMeaningfulTranslation {
+        if results.contains(where: \.hasTranslation) {
             LyricsTranslationService.shared.storeTranslation(
                 results,
                 songID: songId,
@@ -315,10 +290,9 @@ extension LyricsViewModel {
                 strategyPreference: settings.strategyPreference,
                 customPrompt: effectiveAppleIntelligencePrompt
             )
-            replaceTranslatedLyrics(results, reveal: true)
+            applyClientTranslation(results, reveal: true)
             translationErrorMessage = nil
         } else {
-            await seedOriginalLyrics(from: structured, hideTranslations: true)
             translationErrorMessage = String(localized: "Translation result was empty. Check the translation language in Settings.", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
         }
 
@@ -405,31 +379,45 @@ extension LyricsViewModel {
         appleTranslationRequestID &+= 1
     }
 
-    func selectServerTranslation(lang: String?) async {
-        invalidateTranslationWork()
-        let generation = languageGeneration
-        selectedServerTranslationLang = lang
-        guard case .loaded(let structured) = state else { return }
-        await seedOriginalLyrics(from: structured, hideTranslations: lang == nil)
-        guard generation == languageGeneration, !Task.isCancelled else { return }
-        if lang != nil {
-            areTranslationsVisible = true
-        }
+    /// Shows the reading in another language the server supplied. The choice
+    /// applies to later songs that have the same language.
+    func selectPronunciation(lang: String) async {
+        guard case .loaded(let structured) = state, availablePronunciations.contains(where: { $0.lang == lang }) else { return }
+        selectedPronunciationLang = lang
+        UserDefaults.standard.set(lang, forKey: Self.pronunciationLanguageKey)
+        pronunciationVisibilityPreference = true
+        await seedOriginalLyrics(from: structured, hideTranslations: !areTranslationsVisible)
+        setPronunciationVisible(true)
     }
 
-    private func hasStoredTranslationMatching(
-        originalLines: [String],
-        targetCode: String
-    ) -> Bool {
-        guard translatedLyrics.count == originalLines.count else { return false }
-        for (lyric, original) in zip(translatedLyrics, originalLines) {
-            guard lyric.originalText == original else { return false }
+    func selectServerTranslation(lang: String?) async {
+        let lang = lang.flatMap(LyricsLayerAligner.normalize)
+        guard case .loaded(let structured) = state,
+              lang == nil || lyricsList.map({ LyricsLayerAligner.translationTracks(in: $0).contains {
+                  LyricsLayerAligner.normalize($0.lang) == lang
+              } }) == true else { return }
+        invalidateTranslationWork()
+        let generation = languageGeneration
+        hasExplicitServerTranslationSelection = true
+        selectedServerTranslationLang = lang
+        translationVisibilityPreference = lang != nil
+        await seedOriginalLyrics(from: structured, hideTranslations: lang == nil, preserveClientTranslation: false)
+        guard generation == languageGeneration, !Task.isCancelled else { return }
+        if lang != nil { revealTranslation() }
+    }
+
+    /// Client results own only translation text. Never replace readings or IDs
+    /// from the freshly loaded document with another session's row metadata.
+    func applyClientTranslation(_ results: [TranslatedLyric], reveal: Bool) {
+        guard results.count == translatedLyrics.count else { return }
+        let rows = zip(translatedLyrics, results).map { current, translation in
+            TranslatedLyric(id: current.id, time: current.time, originalText: current.originalText,
+                translatedText: translation.translatedText, backgroundTranslation: translation.backgroundTranslation,
+                backgroundBegin: translation.backgroundBegin, backgroundEnd: translation.backgroundEnd,
+                pronunciationText: current.pronunciationText, isBlank: current.isBlank,
+                translationSource: translation.translationSource)
         }
-        return translatedLyrics.contains {
-            !$0.translatedText.isEmpty
-                && $0.translatedText != $0.originalText
-                && LyricsLanguage.shouldTranslateRow($0.originalText, targetCode: targetCode)
-        }
+        replaceTranslatedLyrics(rows, reveal: reveal)
     }
 
     /// Keeps stable row identity across translation rebuilds so ScrollView doesn't jump to top.
@@ -442,6 +430,7 @@ extension LyricsViewModel {
         backgroundBegin: Double? = nil,
         backgroundEnd: Double? = nil,
         pronunciationText: String = "",
+        preserveExistingPronunciation: Bool = true,
         translationSource: TranslationSource = .none
     ) -> TranslatedLyric {
         let preservedID = index < translatedLyrics.count ? translatedLyrics[index].id : UUID()
@@ -456,62 +445,30 @@ extension LyricsViewModel {
             backgroundTranslation: backgroundTranslation,
             backgroundBegin: backgroundBegin,
             backgroundEnd: backgroundEnd,
-            pronunciationText: pronunciationText.isEmpty ? existingPronunciation : pronunciationText,
+            pronunciationText: pronunciationText.isEmpty && preserveExistingPronunciation ? existingPronunciation : pronunciationText,
             isBlank: text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
             translationSource: translationSource
         )
     }
 
     func replaceTranslatedLyrics(_ results: [TranslatedLyric], reveal: Bool = false) {
-        let changed = translatedLyrics != results
-        let visibilityChanged = reveal && !areTranslationsVisible
-        let apply = {
-            self.translatedLyrics = results
-            if results.contains(where: { !$0.translatedText.isEmpty && $0.translatedText != $0.originalText }) {
-                self.translationErrorMessage = nil
-            }
-            if reveal {
-                self.areTranslationsVisible = true
-            }
-        }
-        if reveal && visibilityChanged {
-            withAnimation(LumaAnimation.surface) {
-                apply()
-            }
+        if translatedLyrics != results { translatedLyrics = results }
+        if hasStoredTranslation {
+            translationErrorMessage = nil
+            if reveal { areTranslationsVisible = true }
         } else {
-            apply()
-        }
-        // Re-center when line heights change from newly revealed translations.
-        if changed || visibilityChanged {
-            scrollRestoreToken += 1
-        }
-    }
-
-    /// Always `false` — chorus is rendered inside the same VStack below
-    /// translation, so there's no layout shift that would fight the scroll
-    /// animation. Auto-scroll never needs to pause.
-    var isChorusActive: Bool { false }
-
-    /// True when at least one stored line has a meaningful translation (even if currently hidden).
-    var hasStoredTranslation: Bool {
-        translatedLyrics.contains {
-            !$0.translatedText.isEmpty && $0.translatedText != $0.originalText
-        }
-    }
-
-    var hasPronunciation: Bool {
-        translatedLyrics.contains {
-            !$0.pronunciationText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                && $0.pronunciationText != $0.originalText
+            areTranslationsVisible = false
         }
     }
 
     func togglePronunciationVisibility() {
         guard hasPronunciation else { return }
-        withAnimation(LumaAnimation.surface) {
-            arePronunciationsVisible.toggle()
-            scrollRestoreToken += 1
-        }
+        setPronunciationVisible(!arePronunciationsVisible)
+    }
+
+    func setPronunciationVisible(_ visible: Bool) {
+        pronunciationVisibilityPreference = visible
+        arePronunciationsVisible = visible && hasPronunciation
         if !generatedPronunciationIndices.isEmpty {
             UserDefaults.standard.set(
                 arePronunciationsVisible,
@@ -520,17 +477,10 @@ extension LyricsViewModel {
         }
     }
 
-    func clearCache() async {
-        LyricsTranslationService.shared.clearCache()
-
-        if case .loaded(let structured) = state {
-            await seedOriginalLyrics(from: structured, hideTranslations: true)
-        }
-    }
-
-    /// Hides translated lines without discarding them (allows a smooth fade-out and instant re-show).
+    /// Hides translated lines without discarding them.
     func clearTranslation() {
         translationErrorMessage = nil
+        translationVisibilityPreference = false
         areTranslationsVisible = false
     }
 
@@ -538,6 +488,7 @@ extension LyricsViewModel {
     func revealTranslation() {
         guard hasStoredTranslation else { return }
         translationErrorMessage = nil
+        translationVisibilityPreference = true
         areTranslationsVisible = true
     }
 }

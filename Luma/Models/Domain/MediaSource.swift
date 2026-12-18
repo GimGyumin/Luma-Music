@@ -83,9 +83,22 @@ nonisolated enum MediaSource: Sendable {
         return context
     }
 
+    /// These continuous OpenSubsonic responses can be decoded from their beginning. A user
+    /// scrub still opens the server's time-based native path when the extension is available.
+    var isProgressivePCMTranscode: Bool {
+        guard case .stream(let url, _, let jellyfin, _, _) = self, jellyfin == nil,
+              url.path.lowercased().contains("/rest/"),
+              ["stream", "stream.view"].contains(url.lastPathComponent.lowercased()),
+              let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
+              !items.contains(where: { $0.name.lowercased() == "timeoffset" }),
+              let format = items.first(where: { $0.name.lowercased() == "format" })?.value?.lowercased()
+        else { return false }
+        return format == "mp3" || format == "aac"
+    }
+
     var supportsTranscodeOffset: Bool {
         guard case .stream(_, _, _, let supported, _) = self else { return false }
-        return supported || isJellyfinProgressiveTranscode || isJellyfinUniversal
+        return supported && !isUnpositionableJellyfinStream
     }
 
     var isJellyfinUniversal: Bool {
@@ -93,48 +106,52 @@ nonisolated enum MediaSource: Sendable {
         return url.path.lowercased().contains("/audio/") && url.lastPathComponent.lowercased() == "universal"
     }
 
-    private var isJellyfinProgressiveTranscode: Bool {
-        guard case .stream(let url, _, _, _, _) = self,
-              url.path.lowercased().contains("/audio/"),
-              url.lastPathComponent.lowercased().hasPrefix("stream.") else { return false }
+    /// Audio served through the Jellyfin API, in any delivery mode.
+    var isJellyfinMedia: Bool {
+        guard case .stream(let url, _, let context, _, _) = self else { return false }
+        if context != nil { return true }
+        let path = url.path.lowercased()
+        return path.contains("/audio/") || (path.contains("/items/") && url.lastPathComponent.lowercased() == "file")
+    }
+
+    /// A Jellyfin API response that is encoded as it is sent (progressive,
+    /// Universal or HLS). Navidrome's implementation does not read
+    /// `StartTimeTicks`, its HLS playlist is one segment for the whole song, and
+    /// there are no byte ranges: a position is reached only by receiving
+    /// everything before it (docs/RESPONSIVENESS_AND_AAC_PLAYBACK.md).
+    var isUnpositionableJellyfinStream: Bool {
+        guard case .stream(let url, _, _, _, _) = self, url.path.lowercased().contains("/audio/") else { return false }
+        let name = url.lastPathComponent.lowercased()
+        if name.hasSuffix(".m3u8") { return true }
+        guard name == "universal" || name == "stream" || name.hasPrefix("stream.") else { return false }
         return URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.contains {
-            $0.name.lowercased() == "static" && $0.value?.lowercased() == "false"
-        } == true
+            $0.name.lowercased() == "static" && $0.value?.lowercased() == "true"
+        } != true
     }
 
     /// The server encodes from a media-time offset; byte seeking a growing transcode is unreliable.
     /// Preserve authentication, codec, bitrate and reverse-proxy parameters verbatim.
+    /// OpenSubsonic `getTranscodeStream` (Lossless tier). It takes a time
+    /// offset in seconds by specification, but it is not marked as a
+    /// transcode-offset source: that would hand it to the system player and
+    /// rule out a blend.
+    var isOpenSubsonicTranscodeStream: Bool {
+        guard case .stream(let url, _, nil, _, _) = self else { return false }
+        return url.path.lowercased().hasSuffix("/rest/gettranscodestream.view")
+            || url.path.lowercased().hasSuffix("/rest/gettranscodestream")
+    }
+
     func transcodeRequest(at position: TimeInterval) -> (url: URL, offset: TimeInterval)? {
-        guard supportsTranscodeOffset, position.isFinite,
+        // From the start, the plain URL is the same stream.
+        if !supportsTranscodeOffset, isOpenSubsonicTranscodeStream, position < 1 { return nil }
+        guard supportsTranscodeOffset || isOpenSubsonicTranscodeStream, position.isFinite,
               var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
-        let jellyfin = isJellyfinProgressiveTranscode || isJellyfinUniversal
-        let offset = max(0, jellyfin ? position : position.rounded(.down))
-        guard offset < Double(Int64.max) / 10_000_000 else { return nil }
-        let parameter = jellyfin ? "StartTimeTicks" : "timeOffset"
+        let offset = max(0, position.rounded(.down))
+        guard offset < Double(Int64.max) else { return nil }
+        let parameter = isOpenSubsonicTranscodeStream ? "offset" : "timeOffset"
         var query = components.queryItems ?? []
-        if isJellyfinUniversal {
-            // Universal can return a static file or preserve timestamps. Its offset fallback
-            // uses the explicit progressive endpoint so the response has a zero-based clock.
-            let codec = query.first { $0.name.lowercased() == "audiocodec" }?.value?.lowercased() ?? "aac"
-            let containers = ["aac": "aac", "mp3": "mp3", "opus": "ogg", "flac": "flac", "alac": "m4a"]
-            guard let container = containers[codec] else { return nil }
-            components.path = (components.path as NSString).deletingLastPathComponent + "/stream.\(container)"
-            let bitrate = query.first { $0.name.lowercased() == "audiobitrate" }?.value
-                ?? query.first { $0.name.lowercased() == "maxstreamingbitrate" }?.value
-            for (name, value) in [("Static", "false"), ("AudioCodec", codec),
-                                  ("CopyTimestamps", "false"), ("AllowAudioStreamCopy", "false"),
-                                  ("EnableAutoStreamCopy", "false")] {
-                query.removeAll { $0.name.lowercased() == name.lowercased() }
-                query.append(URLQueryItem(name: name, value: value))
-            }
-            if let bitrate {
-                query.removeAll { $0.name.lowercased() == "audiobitrate" }
-                query.append(URLQueryItem(name: "AudioBitRate", value: bitrate))
-            }
-        }
         query.removeAll { $0.name.lowercased() == parameter.lowercased() }
-        query.append(URLQueryItem(name: parameter, value: jellyfin
-            ? String(Int64((offset * 10_000_000).rounded(.down))) : String(Int64(offset))))
+        query.append(URLQueryItem(name: parameter, value: String(Int64(offset))))
         components.queryItems = query
         guard let requestURL = components.url else { return nil }
         return (requestURL, offset)

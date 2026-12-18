@@ -3,7 +3,6 @@
 // Licensed under the Mozilla Public License 2.0.
 // See LICENSE file in the project root for full license information.
 
-#if os(iOS)
 import SwiftUI
 import UIKit
 import OSLog
@@ -39,6 +38,8 @@ final class AlbumPresentationController: UIViewController {
     private var returnTask: Task<Void, Never>?
     private var appearanceRevision = 0
     private var isVisible = false
+    private var pageWasAttached = false
+    private var departureStarted = false
     private var departureCompletionPending = false
     /// Set when the edge-swipe coordinator is interactive. While true, a path
     /// reduction cannot be treated as a committed pop; the gesture may still cancel.
@@ -78,24 +79,31 @@ final class AlbumPresentationController: UIViewController {
     }
 
     override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        captureNavigationPage()
+        let coordinator = transitionCoordinator ?? navigation?.transitionCoordinator
+        // SwiftUI can detach this representable while its hosting page is still on top.
+        guard valuePathHasPopped || hostingPageIsLeaving(page, in: navigation, coordinator: coordinator) else { return }
+        beginDeparture(using: coordinator)
+    }
+
+    private func beginDeparture(using coordinator: (any UIViewControllerTransitionCoordinator)?) {
+        guard !departureStarted, !committedPop else { return }
+        departureStarted = true
         appearanceRevision &+= 1
         isVisible = false
         departureCompletionPending = false
         returnTask?.cancel()
         returnTask = nil
-        captureNavigationPage()
-        logPop("willDisappear")
-        onDeparture()
-        super.viewWillDisappear(animated)
-        let coordinator = transitionCoordinator ?? navigation?.transitionCoordinator
         isInteractiveDeparture = coordinator?.isInteractive == true
-        registerDepartureTransition()
+        logPop("willDepart")
+        onDeparture()
+        if let coordinator { registerDepartureTransition(using: coordinator) }
     }
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         captureNavigationPage()
-        logPop("willAppear")
         // A late appearance callback from a page that already left the stack is what
         // re-presents a completed swipe-back. committedPop is intentionally permanent
         // for this controller: a complete pop must never resume or re-enable the page.
@@ -110,7 +118,7 @@ final class AlbumPresentationController: UIViewController {
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         captureNavigationPage()
-        logPop("didAppear")
+        if page?.viewIfLoaded?.window != nil { pageWasAttached = true }
         guard !committedPop, !isDismissing, !pageHasLeftNavigationStack, !valuePathHasPopped else {
             disableInteractionIfPopped()
             return
@@ -126,6 +134,12 @@ final class AlbumPresentationController: UIViewController {
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
+        captureNavigationPage()
+        if !departureStarted {
+            let detached = pageWasAttached && page?.viewIfLoaded?.window == nil
+            guard !isCurrentPage || detached else { return }
+            beginDeparture(using: nil)
+        }
         let completionWasPending = departureCompletionPending
         isVisible = false
         departureCompletionPending = false
@@ -149,8 +163,7 @@ final class AlbumPresentationController: UIViewController {
     /// `isCancelled` at the completion is the authoritative difference between a
     /// cancelled edge-swipe (page stays) and a committed one (page is gone). Appearance
     /// callbacks alone cannot tell those apart while the transition is still settling.
-    private func registerDepartureTransition() {
-        guard let coordinator = transitionCoordinator ?? navigation?.transitionCoordinator else { return }
+    private func registerDepartureTransition(using coordinator: any UIViewControllerTransitionCoordinator) {
         let revision = appearanceRevision
         departureCompletionPending = true
         let registered = coordinator.animate(alongsideTransition: nil) { [weak self] context in
@@ -223,7 +236,7 @@ final class AlbumPresentationController: UIViewController {
     /// transition is still rendering produces black frames, a full-screen rebound, or
     /// an abrupt disappearance. The transition owns that surface.
     private func disableInteractionIfPopped() {
-        guard let page, let navigation else { return }
+        guard let page, let navigation, page.view.isUserInteractionEnabled else { return }
         guard isDismissing || valuePathHasPopped
                 || !navigation.viewControllers.contains(where: { $0 === page }) else { return }
         page.view.isUserInteractionEnabled = false
@@ -279,6 +292,7 @@ final class AlbumPresentationController: UIViewController {
     private func resumeIfCurrent(revision: Int) {
         guard !committedPop, !isDismissing, !pageHasLeftNavigationStack, isVisible, isCurrentPage,
               appearanceRevision == revision, returnTask == nil else { return }
+        departureStarted = false
         returnTask = Task { [weak self] in
             guard !Task.isCancelled, let self, !committedPop, !isDismissing, isVisible,
                   !pageHasLeftNavigationStack, isCurrentPage,
@@ -287,4 +301,17 @@ final class AlbumPresentationController: UIViewController {
         }
     }
 }
-#endif
+
+/// UIKit also forwards appearance events when SwiftUI is only reparenting a child.
+@MainActor
+func hostingPageIsLeaving(
+    _ page: UIViewController?, in navigation: UINavigationController?,
+    coordinator: (any UIViewControllerTransitionCoordinator)?
+) -> Bool {
+    guard let page, let navigation else { return true }
+    if navigation.topViewController !== page || page.isBeingDismissed || navigation.isBeingDismissed { return true }
+    if let outgoing = coordinator?.viewController(forKey: .from) {
+        return outgoing === page || outgoing === navigation
+    }
+    return coordinator?.initiallyInteractive == true
+}

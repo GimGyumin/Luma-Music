@@ -7,158 +7,125 @@ import Foundation
 
 // MARK: - WrappedPeriod
 
-nonisolated enum WrappedPeriod: Sendable, Hashable, Codable {
-    case month(year: Int, month: Int)
-    case year(Int)
+/// A calendar month or a calendar year that a Replay summary covers.
+nonisolated enum WrappedPeriod: Hashable, Codable, Sendable {
+    case month(year: Int, month: Int), year(Int)
 
-    func dateRange(in calendar: Calendar) -> (start: Date, end: Date) {
-        switch self {
-        case let .month(year, month):
-            var startComponents = DateComponents()
-            startComponents.year = year
-            startComponents.month = month
-            startComponents.day = 1
-            startComponents.hour = 0
-            startComponents.minute = 0
-            startComponents.second = 0
-            guard let start = calendar.date(from: startComponents),
-                  let end = calendar.date(byAdding: .month, value: 1, to: start) else {
-                return (Date(), Date())
-            }
-            return (start, end)
-        case let .year(year):
-            var startComponents = DateComponents()
-            startComponents.year = year
-            startComponents.month = 1
-            startComponents.day = 1
-            startComponents.hour = 0
-            startComponents.minute = 0
-            startComponents.second = 0
-            guard let start = calendar.date(from: startComponents),
-                  let end = calendar.date(byAdding: .year, value: 1, to: start) else {
-                return (Date(), Date())
-            }
-            return (start, end)
-        }
+    /// Midnight on the first day of the period, and the unit the period lasts for.
+    private var opening: (components: DateComponents, span: Calendar.Component) {
+        var start = DateComponents(year: calendarYear, month: 1, day: 1, hour: 0, minute: 0, second: 0)
+        guard case .month(_, let monthNumber) = self else { return (start, .year) }
+        start.month = monthNumber
+        return (start, .month)
     }
 
+    /// The half-open interval `[start, end)` the period occupies in `calendar`.
+    func dateRange(in calendar: Calendar) -> (start: Date, end: Date) {
+        let (components, span) = opening
+        if let first = calendar.date(from: components),
+           let next = calendar.date(byAdding: span, value: 1, to: first) {
+            return (first, next)
+        }
+        let now = Date()
+        return (now, now)
+    }
+
+    /// "March 2026" style for a month (current calendar), the bare number for a year.
     var displayName: String {
         switch self {
-        case let .month(year, month):
-            var components = DateComponents()
-            components.year = year
-            components.month = month
-            let date = Calendar.current.date(from: components) ?? Date()
-            let formatter = DateFormatter()
-            formatter.dateFormat = "MMMM yyyy"
-            return formatter.string(from: date)
-        case let .year(year):
-            return "\(year)"
+        case .year:
+            return String(calendarYear)
+        case .month(let year, let month):
+            let monthTitleFormatter = DateFormatter()
+            monthTitleFormatter.dateFormat = "MMMM yyyy"
+            let anchor = Calendar.current.date(from: DateComponents(year: year, month: month)) ?? Date()
+            return monthTitleFormatter.string(from: anchor)
         }
     }
 
+    /// Gregorian calendar pinned to UTC, the frame the server records plays in.
     static var serverCalendar: Calendar {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = .gmt
-        return calendar
+        var gregorianUTC = Calendar(identifier: .gregorian)
+        gregorianUTC.timeZone = .gmt
+        return gregorianUTC
     }
 
     static func currentMonth(calendar: Calendar = .current) -> WrappedPeriod {
-        let now = Date()
-        let year = calendar.component(.year, from: now)
-        let month = calendar.component(.month, from: now)
-        return .month(year: year, month: month)
-    }
-
-    static func previousMonth(calendar: Calendar = .current) -> WrappedPeriod {
-        let now = Date()
-        guard let startOfCurrentMonth = calendar.date(
-            from: DateComponents(
-                year: calendar.component(.year, from: now),
-                month: calendar.component(.month, from: now),
-                day: 1
-            )
-        ), let startOfPrevMonth = calendar.date(byAdding: .month, value: -1, to: startOfCurrentMonth) else {
-            return currentMonth(calendar: calendar)
-        }
-        let year = calendar.component(.year, from: startOfPrevMonth)
-        let month = calendar.component(.month, from: startOfPrevMonth)
-        return .month(year: year, month: month)
+        let today = Date()
+        return .month(year: calendar.component(.year, from: today), month: calendar.component(.month, from: today))
     }
 
     static func currentYear(calendar: Calendar = .current) -> WrappedPeriod {
-        let year = calendar.component(.year, from: Date())
-        return .year(year)
+        .year(calendar.component(.year, from: Date()))
     }
 
+    /// The year the period falls in.
     var calendarYear: Int {
         switch self {
-        case let .month(year, _): return year
-        case let .year(year): return year
+        case .month(let year, _), .year(let year):
+            return year
         }
     }
 }
 
 // MARK: - Entry types
 
-nonisolated struct TopTrackEntry: Sendable, Identifiable, Codable {
-    let rank: Int
-    let trackId: String
+/// One ranked track of a summary. `rank` is 1-based; the opening and closing tracks
+/// of a period carry rank 0.
+nonisolated struct TopTrackEntry: Codable, Identifiable, Sendable {
+    let rank: Int, trackId: String
     let title: String
     let artistName: String
     let albumTitle: String?
-    let totalSecondsListened: TimeInterval
-    let playCount: Int
+    /// Listening time in seconds, followed by the number of plays.
+    let totalSecondsListened: Double, playCount: Int
 
-    var id: String { trackId }
+    var id: String { self.trackId }
 }
 
-nonisolated struct TopAlbumEntry: Sendable, Identifiable, Codable {
-    let rank: Int
-    let albumId: String
+/// One ranked album of a summary.
+nonisolated struct TopAlbumEntry: Codable, Identifiable, Sendable {
+    let rank: Int, albumId: String
     let title: String
     let artistName: String
-    let totalSecondsListened: TimeInterval
-    let playCount: Int
-    let uniqueTracks: Int
+    /// Listening time in seconds, number of plays and distinct tracks heard.
+    let totalSecondsListened: Double, playCount: Int, uniqueTracks: Int
 
-    var id: String { albumId }
+    var id: String { self.albumId }
 }
 
-nonisolated struct TopArtistEntry: Sendable, Identifiable, Codable {
-    let rank: Int
-    let artistId: String
+/// One ranked artist of a summary.
+nonisolated struct TopArtistEntry: Codable, Identifiable, Sendable {
+    let rank: Int, artistId: String
     let name: String
-    let totalSecondsListened: TimeInterval
-    let playCount: Int
-    let uniqueTracks: Int
+    /// Listening time in seconds, number of plays and distinct tracks heard.
+    let totalSecondsListened: Double, playCount: Int, uniqueTracks: Int
 
-    var id: String { artistId }
+    var id: String { self.artistId }
 }
 
 // MARK: - WrappedData
 
-nonisolated struct WrappedData: Sendable, Codable {
-    let period: WrappedPeriod
-    let serverId: String
-    let generatedAt: Date
+/// Everything a Replay screen shows for one period. The optional trailing fields are only
+/// filled when the summary was built from the server's play history.
+nonisolated struct WrappedData: Codable, Sendable {
+    // Which period and server the summary belongs to, and when it was built.
+    let period: WrappedPeriod, serverId: String, generatedAt: Date
 
-    let totalSecondsListened: TimeInterval
-    let totalTracksPlayed: Int
-    let totalUniqueTracks: Int
-    let totalUniqueArtists: Int
-    let totalUniqueAlbums: Int
+    // Headline totals.
+    let totalSecondsListened: Double
+    let totalTracksPlayed: Int, totalUniqueTracks: Int
+    let totalUniqueArtists: Int, totalUniqueAlbums: Int
 
-    let topTracks: [TopTrackEntry]
-    let topAlbums: [TopAlbumEntry]
-    let topArtists: [TopArtistEntry]
+    // Rankings, best first.
+    let topTracks: [TopTrackEntry], topAlbums: [TopAlbumEntry], topArtists: [TopArtistEntry]
 
-    let dominantGenre: String?
-    let streakDays: Int
+    let dominantGenre: String?, streakDays: Int
 
-    let firstTrackOfPeriod: TopTrackEntry?
-    let lastTrackOfPeriod: TopTrackEntry?
+    let firstTrackOfPeriod: TopTrackEntry?, lastTrackOfPeriod: TopTrackEntry?
     var serverSyncedAt: Date? = nil
     var dailyPlays: [Date: Int]? = nil
     var unlinkedLocalListens: Int? = nil
+    /// Most-listened genres, best first (at most five).
+    var topGenres: [String]? = nil
 }

@@ -1,0 +1,114 @@
+// Luma — Music client for Subsonic/OpenSubsonic servers
+// Licensed under the Mozilla Public License 2.0.
+
+import SwiftUI
+import UIKit
+
+/// The title and explanation of an unavailable screen: no symbol, no button.
+/// Shared by the offline Home screen and every page that fails to load.
+struct LumaUnavailableText: View {
+    let title: String
+    let message: String
+
+    var body: some View {
+        VStack(spacing: 4) {
+            Text(title)
+                .font(.title3.weight(.semibold))
+                .accessibilityAddTraits(.isHeader)
+            Text(message)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: 325)
+        .padding(.horizontal, 24)
+    }
+}
+
+/// What to say when something could not load. A connection failure reads the
+/// same everywhere as it does on Home.
+nonisolated struct LoadFailureCopy: Equatable {
+    let title: String
+    let message: String
+
+    @MainActor
+    static func resolve(error: UserFacingError?, isOnline: Bool, isServerReachable: Bool,
+                        title: String, message: String?) -> LoadFailureCopy {
+        if !isOnline || error == .noNetwork { return .offline }
+        if !isServerReachable || error == .serverUnreachable { return .serverUnreachable }
+        return LoadFailureCopy(title: title, message: message ?? error?.displayMessage ?? "")
+    }
+
+    @MainActor
+    static var offline: LoadFailureCopy {
+        let title = String(localized: "No Internet Connection", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            return LoadFailureCopy(title: title, message: String(
+                localized: "Your iPhone is not connected to the internet. To connect, turn off Airplane Mode or join a Wi-Fi network.",
+                bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
+        }
+        return LoadFailureCopy(title: title, message: String(
+            localized: "This device is not connected to the internet. To connect, join a Wi-Fi network.",
+            bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
+    }
+
+    @MainActor
+    static var serverUnreachable: LoadFailureCopy {
+        LoadFailureCopy(
+            title: String(localized: "Cannot Reach Server", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
+            message: String(localized: "Luma can't reach your music server. Check your network connection and that the server is running.",
+                            bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
+    }
+}
+
+/// A page, or a section of one, that could not load.
+///
+/// There is no Retry button. Loading runs again when the connection returns, on
+/// pull to refresh, and from VoiceOver's actions.
+struct LoadFailureView: View {
+    let title: String
+    var message: String? = nil
+    var error: UserFacingError? = nil
+    /// A page fills the screen and can be pulled. A section sits inside a
+    /// scrolling page that already can.
+    var isPage = true
+    var retry: (@MainActor () async -> Void)? = nil
+
+    @Environment(\.appContainer) private var container
+
+    private var isOnline: Bool { container?.serverState.isOnline ?? true }
+    private var isServerReachable: Bool { container?.serverState.isServerReachable ?? true }
+
+    var body: some View {
+        let copy = LoadFailureCopy.resolve(error: error, isOnline: isOnline, isServerReachable: isServerReachable,
+                                           title: title, message: message)
+        let text = LumaUnavailableText(title: copy.title, message: copy.message)
+            .accessibilityElement(children: .combine)
+            .accessibilityActions {
+                if let retry {
+                    Button(String(localized: "Retry", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)) {
+                        Task { await retry() }
+                    }
+                }
+            }
+        Group {
+            if !isPage {
+                text.frame(maxWidth: .infinity).padding(.vertical, 64)
+            } else if let retry {
+                GeometryReader { proxy in
+                    ScrollView {
+                        text.frame(width: proxy.size.width)
+                            .frame(minHeight: proxy.size.height)
+                    }
+                    .refreshable { await retry() }
+                }
+            } else {
+                text.frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .onChange(of: isOnline && isServerReachable) { _, connected in
+            guard connected, let retry else { return }
+            Task { await retry() }
+        }
+    }
+}

@@ -6,7 +6,7 @@
 import AVFoundation
 import CoreAudio
 
-var maxFramesPerSlice: AVAudioFrameCount = 8192
+let maxFramesPerSlice: AVAudioFrameCount = 8192
 
 final class AudioRendererContext {
     let waiting = Atomic<Bool>(false)
@@ -14,6 +14,7 @@ final class AudioRendererContext {
     let lock = UnfairLock()
 
     let bufferContext: BufferContext
+    var overlap: PCMOverlap?
 
     let audioBuffer: AudioBuffer
     let inOutAudioBufferList: UnsafeMutablePointer<AudioBufferList>
@@ -26,11 +27,7 @@ final class AudioRendererContext {
 
     let waitingForDataAfterSeekFrameCount = Atomic<Int32>(0)
 
-    private let configuration: AudioPlayerConfiguration
-
     init(configuration: AudioPlayerConfiguration, outputAudioFormat: AVAudioFormat) {
-        self.configuration = configuration
-
         let canonicalStream = outputAudioFormat.basicStreamDescription
 
         framesRequiredToStartPlaying = Double(canonicalStream.mSampleRate) * Double(configuration.secondsRequiredToStartPlaying)
@@ -48,11 +45,6 @@ final class AudioRendererContext {
                                       totalFrameCount: bufferTotalFrameCount)
     }
 
-    func fillSilenceAudioBuffer() {
-        let count = Int(bufferContext.totalFrameCount * bufferContext.sizeInBytes)
-        memset(audioBuffer.mData, 0, count)
-    }
-
     // The render processor also owns this context. Free buffers only after the
     // final callback owner releases it, never merely when AudioPlayer goes away.
     deinit {
@@ -65,6 +57,7 @@ final class AudioRendererContext {
         lock.lock(); defer { lock.unlock() }
         bufferContext.frameStartIndex = 0
         bufferContext.frameUsedCount = 0
+        overlap = nil
     }
 }
 

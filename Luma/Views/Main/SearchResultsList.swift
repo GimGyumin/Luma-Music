@@ -1,8 +1,14 @@
+// Luma — Music client for Subsonic/OpenSubsonic servers
+// Copyright holders: see COPYRIGHT and NOTICE in the project root.
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 import SwiftUI
 import OSLog
 
 struct SearchResultsList: View {
-    @Namespace private var albumZoomNamespace
     let viewModel: SearchViewModel
     let category: SearchCategory
     let query: String
@@ -13,42 +19,27 @@ struct SearchResultsList: View {
 
     @Environment(\.appContainer) private var container
     @State private var songToAdd: DisplayableSong?
+    @State private var creditsSong: DisplayableSong?
     @State private var completedDownloads: Set<String> = []
     @State private var pendingDownloads: Set<String> = []
 
     private var resultRowInsets: EdgeInsets {
-        #if os(macOS)
-        EdgeInsets(top: 1, leading: 16, bottom: 1, trailing: 16)
-        #else
         EdgeInsets(top: 2, leading: 20, bottom: 2, trailing: 20)
-        #endif
     }
-    private var rowSeparatorLeading: CGFloat {
-        #if os(macOS)
-        56
-        #else
+    nonisolated private var rowSeparatorLeading: CGFloat {
         74
-        #endif
     }
     private var suggestionVerticalPadding: CGFloat {
-        #if os(macOS)
-        8
-        #else
         12
-        #endif
     }
     private var moreButtonSize: CGFloat {
-        #if os(macOS)
-        28
-        #else
         44
-        #endif
     }
 
     private var items: [SearchResultItem] {
         let filter: SearchCategory = showsSuggestions && !downloadsOnly ? .all : category
         guard filter != .all else { return viewModel.rankedItems }
-        return viewModel.rankedItems.filter {
+        return viewModel.filteredItems.filter {
             switch $0 {
             case .song: filter == .songs
             case .artist: filter == .artists
@@ -66,17 +57,9 @@ struct SearchResultsList: View {
                     Button { onSuggestion(suggestion) } label: {
                         HStack(spacing: 14) {
                             Image(systemName: "magnifyingglass")
-                                #if os(macOS)
-                                .font(.system(size: 14))
-                                #else
                                 .font(.title2)
-                                #endif
                             Text(suggestion)
-                                #if os(macOS)
-                                .font(.system(size: 13))
-                                #else
                                 .font(.title3)
-                                #endif
                                 .lineLimit(1)
                             Spacer(minLength: 0)
                         }
@@ -135,8 +118,9 @@ struct SearchResultsList: View {
         }
         .listStyle(.plain)
         .tint(.primary)
-        .scrollDismissesKeyboard(.interactively)
+        .scrollDismissesKeyboard(.immediately)
         .sheet(item: $songToAdd) { AddToPlaylistSheet(song: $0) }
+        .songCreditsSheet($creditsSong)
     }
 
     private var progressRow: some View {
@@ -156,7 +140,7 @@ struct SearchResultsList: View {
                     Button {
                         Task { await container?.playerService.playNext(song) }
                     } label: {
-                        DestinationMenuLabel.playNext(after: container?.playerState.currentTrack?.title)
+                        DestinationMenuLabel.playNext(after: container?.playerState.currentTrack?.shownTitle)
                     }
                     Button {
                         Task { await container?.playerService.addToQueue(song) }
@@ -168,6 +152,7 @@ struct SearchResultsList: View {
                     } label: {
                         DestinationMenuLabel.addToPlaylist()
                     }
+                    ViewCreditsButton { creditsSong = song }
                     Button(song.isDownloaded || completedDownloads.contains(song.id) ? "Downloaded" : "Download",
                            systemImage: "arrow.down.circle") {
                         guard let container, let serverID = container.serverState.activeServer?.id else { return }
@@ -190,7 +175,11 @@ struct SearchResultsList: View {
                     Button {
                         postNavigateToAlbum(track: song)
                     } label: {
-                        Label("Go to Album", systemImage: "square.stack")
+                        DestinationMenuLabel(
+                            title: String(localized: "Go to Album", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
+                            subtitle: song.shownAlbumName,
+                            systemImage: "square.stack"
+                        )
                     }
                     .disabled(song.albumId == nil)
                     .accessibilityIdentifier("search.song.goToAlbum.\(song.id)")
@@ -198,7 +187,11 @@ struct SearchResultsList: View {
                     Button {
                         postNavigateToArtist(track: song)
                     } label: {
-                        Label("Go to Artist", systemImage: "music.mic")
+                        DestinationMenuLabel(
+                            title: String(localized: "Go to Artist", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
+                            subtitle: song.shownArtist,
+                            systemImage: "music.mic"
+                        )
                     }
                     .disabled(song.artistId == nil)
                     .accessibilityIdentifier("search.song.goToArtist.\(song.id)")
@@ -220,26 +213,21 @@ struct SearchResultsList: View {
             NavigationLink(value: SearchHistoryNavTarget(itemId: artist.id, itemType: "artist", displayName: artist.name, coverArtId: artist.coverArtId)) {
                 SearchResultLabel(item: item)
             }
+            .accessibilityIdentifier("search.artist.open.\(artist.id)")
         case .album(let album):
-            NavigationLink(value: HomeDestination.albumById(id: album.id, name: album.name, subtitle: album.artist ?? "", coverArtId: album.coverArtId)
-                .albumZoom(sourceID: album.id, namespace: albumZoomNamespace)) {
-                SearchResultLabel(item: item, zoomSourceID: album.id, zoomNamespace: albumZoomNamespace)
-            }
-            .albumLongPressMenu(id: album.id, name: album.name, coverArtId: album.coverArtId)
-        case .playlist(let playlist):
-            #if os(macOS)
-            NavigationLink {
-                PlaylistDetailMacOS(playlistId: playlist.id, name: playlist.name, coverArtId: playlist.coverArtId)
-            } label: {
+            // The route artist rows use. It also records the search history, which
+            // took a tap gesture here before and kept the row from opening.
+            NavigationLink(value: SearchHistoryNavTarget(itemId: album.id, itemType: "album",
+                                                         displayName: album.name, coverArtId: album.coverArtId)) {
                 SearchResultLabel(item: item)
             }
-            .playlistLongPressMenu(id: playlist.id, name: playlist.name, coverArtId: playlist.coverArtId)
-            #else
+            .accessibilityIdentifier("search.album.open.\(album.id)")
+            .albumLongPressMenu(id: album.id, name: album.name, artist: album.artist, coverArtId: album.coverArtId)
+        case .playlist(let playlist):
             NavigationLink { PlaylistDetailView(playlistId: playlist.id, name: playlist.name) } label: {
                 SearchResultLabel(item: item)
             }
             .playlistLongPressMenu(id: playlist.id, name: playlist.name, coverArtId: playlist.coverArtId)
-            #endif
         }
     }
 
@@ -250,7 +238,7 @@ struct SearchResultsList: View {
             do {
                 try await container?.playerService.play(tracks: songs, startIndex: index)
             }
-            catch { Logger.player.error("[SEARCH] play failed: \(error, privacy: .public)") }
+            catch { Logger.player.error("[SEARCH] play failed: \(error.logSummary, privacy: .public)") }
         }
     }
 }

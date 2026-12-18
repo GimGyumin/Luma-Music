@@ -4,14 +4,10 @@
 // See LICENSE file in the project root for full license information.
 
 import Foundation
-#if os(iOS)
 import UIKit
 import CoreHaptics
 import AVFAudio
 import OSLog
-#elseif os(macOS)
-import AppKit
-#endif
 
 /// Centralized haptic feedback catalog.
 ///
@@ -38,13 +34,10 @@ enum HapticFeedback {
     case error
 
     static func prepareLyricTap() {
-        #if os(iOS)
         LyricTapHaptics.shared.prepare()
-        #endif
     }
 
     func trigger() {
-        #if os(iOS)
         switch self {
         case .transport, .lyricTap:
             LyricTapHaptics.shared.play()
@@ -63,13 +56,9 @@ enum HapticFeedback {
         case .error:
             UINotificationFeedbackGenerator().notificationOccurred(.error)
         }
-        #elseif os(macOS)
-        if self == .transport { NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now) }
-        #endif
     }
 }
 
-#if os(iOS)
 /// Retain the haptic player across seeks and lyric row replacements.
 @MainActor
 private final class LyricTapHaptics {
@@ -110,7 +99,7 @@ private final class LyricTapHaptics {
             player = try engine.makePlayer(with: pattern)
             self.engine = engine
         } catch {
-            Logger.lyrics.error("[LYRIC-HAPTIC] preparation failed: \(error.localizedDescription, privacy: .public)")
+            Logger.lyrics.error("[LYRIC-HAPTIC] preparation failed: \(error.logSummary, privacy: .public)")
         }
     }
 
@@ -128,9 +117,8 @@ private final class LyricTapHaptics {
         } catch {
             self.player = nil
             self.engine = nil
-            Logger.lyrics.error("[LYRIC-HAPTIC] playback failed: \(error.localizedDescription, privacy: .public)")
+            Logger.lyrics.error("[LYRIC-HAPTIC] playback failed: \(error.logSummary, privacy: .public)")
             fallback.impactOccurred(intensity: 1)
         }
     }
 }
-#endif

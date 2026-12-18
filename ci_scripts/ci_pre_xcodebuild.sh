@@ -11,6 +11,11 @@ set -e
 
 if [ -n "$CI_TAG" ]; then
   VERSION="${CI_TAG#v}"
+  VERSION="${VERSION%%[-+]*}"
+  if ! printf '%s\n' "$VERSION" | /usr/bin/grep -Eq '^[0-9]+\.[0-9]+(\.[0-9]+)?$'; then
+    echo "Invalid numeric marketing version in tag $CI_TAG" >&2
+    exit 1
+  fi
   echo "Setting marketing version to $VERSION from tag $CI_TAG"
   cd "$CI_PRIMARY_REPOSITORY_PATH"
   /usr/bin/sed -i '' -E "s/MARKETING_VERSION = [^;]+;/MARKETING_VERSION = ${VERSION};/g" Luma.xcodeproj/project.pbxproj

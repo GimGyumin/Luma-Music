@@ -84,8 +84,7 @@ enum DiscoverSectionsCache {
         let previousMutation = diskMutationTask
         diskMutationTask = Task.detached(priority: .utility) {
             if let previousMutation { await previousMutation.value }
-            guard let url = Self.fileURL() else { return }
-            try? FileManager.default.removeItem(at: url)
+            Self.deleteCacheFile()
         }
     }
 
@@ -111,32 +110,32 @@ enum DiscoverSectionsCache {
         diskServerId = payload.serverId
     }
 
+    /// Decodes the saved shelves; a missing or unreadable file simply yields `nil`.
     nonisolated private static func readPayload() -> DiskPayload? {
-        guard let url = fileURL(),
-              let data = try? Data(contentsOf: url),
-              let payload = try? JSONDecoder().decode(DiskPayload.self, from: data)
-        else { return nil }
-        return payload
+        guard let url = fileURL(), let raw = try? Data(contentsOf: url) else { return nil }
+        return try? JSONDecoder().decode(DiskPayload.self, from: raw)
     }
 
+    /// Best-effort atomic write; encoding or I/O failures leave the previous file untouched.
     nonisolated private static func writePayload(_ payload: DiskPayload) {
-        guard let url = fileURL(),
-              let data = try? JSONEncoder().encode(payload)
-        else { return }
-        try? data.write(to: url, options: .atomic)
+        guard let url = fileURL(), let encoded = try? JSONEncoder().encode(payload) else { return }
+        try? encoded.write(to: url, options: .atomic)
     }
 
+    nonisolated private static func deleteCacheFile() {
+        if let url = fileURL() { try? FileManager.default.removeItem(at: url) }
+    }
+
+    /// `Application Support/app.luma/discover-sections-cache.json`, creating the folder on demand.
     nonisolated private static func fileURL() -> URL? {
+        let fileManager = FileManager.default
         do {
-            let appSupport = try FileManager.default.url(
-                for: .applicationSupportDirectory,
-                in: .userDomainMask,
-                appropriateFor: nil,
-                create: true
+            let supportRoot = try fileManager.url(
+                for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true
             )
-            let dir = appSupport.appendingPathComponent("app.luma", isDirectory: true)
-            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-            return dir.appendingPathComponent("discover-sections-cache.json")
+            let folder = supportRoot.appendingPathComponent("app.luma", isDirectory: true)
+            try fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
+            return folder.appendingPathComponent("discover-sections-cache.json")
         } catch {
             return nil
         }
@@ -147,42 +146,48 @@ enum DiscoverSectionsCache {
 @MainActor
 final class DiscoverViewModel {
     private let libraryService: any LibraryServiceProtocol
-    private let recommendationService: RecommendationService
+    private let recommender: RecommendationService
     private let personalMixService: PersonalMixService?
 
     // MARK: - State
 
-    private(set) var recentlyPlayed: [AlbumID3] = []
-    private(set) var mostPlayed: [AlbumID3] = []
+    private(set) var recentlyPlayed = [AlbumID3]()
+    private(set) var mostPlayed = [AlbumID3]()
     private(set) var suggestedSelection: [AlbumID3] = []
     private(set) var personalMixes: [PersonalMix] = []
     private(set) var personalMixesLoaded = false
-    private(set) var isLoading: Bool = false
-    private(set) var loadError: Error?
-    private(set) var freshReleases: [AlbumRecommendation] = []
-    private(set) var isLoadingFreshReleases: Bool = false
+    private(set) var isLoading = false
+    private(set) var loadError: (any Error)?
+    private(set) var freshReleases = [AlbumRecommendation]()
+    private(set) var isLoadingFreshReleases = false
     private(set) var spatialAlbums: [AlbumID3] = []
     private(set) var isLoadingSpatialAlbums: Bool = false
+    private(set) var replaySummary: WrappedData?
+    private(set) var isLoadingReplaySummary = false
     private var deferredPersonalMixTask: Task<Void, Never>?
     private var deferredMixGeneration = 0
 
     init(
         libraryService: any LibraryServiceProtocol,
-        recommendationService: RecommendationService,
+        recommendationService recommender: RecommendationService,
         personalMixService: PersonalMixService? = nil,
         serverId: String? = nil
     ) {
         self.libraryService = libraryService
-        self.recommendationService = recommendationService
+        self.recommender = recommender
         self.personalMixService = personalMixService
         self.personalMixesLoaded = personalMixService == nil
-        // Disk hydrate is async — apply on the next turn so init stays synchronous.
-        Task { @MainActor in
-            await DiscoverSectionsCache.hydrateFromDiskIfNeeded(serverId: serverId)
-            if DiscoverSectionsCache.hasContent {
-                self.applyCache()
-            }
-        }
+        // Reading the disk cache is async, so it runs on the next turn and init stays synchronous.
+        Task { @MainActor in await self.restoreCachedShelves(serverId: serverId) }
+    }
+
+    nonisolated private static let log = Logger.discover
+
+    /// Shows the saved shelves (if any) once the disk cache has been read.
+    private func restoreCachedShelves(serverId: String?) async {
+        await DiscoverSectionsCache.hydrateFromDiskIfNeeded(serverId: serverId)
+        guard DiscoverSectionsCache.hasContent else { return }
+        applyCache()
     }
 
     isolated deinit {
@@ -241,7 +246,7 @@ final class DiscoverViewModel {
                     return try await libraryService.mostPlayedAlbums(size: 16)
                 } catch {
                     if UserFacingError.isCancellation(error) { return [] }
-                    Logger.discover.error("Failed to load Frequently Played: \(error, privacy: .public)")
+                    Logger.discover.error("Failed to load Frequently Played: \(error.logSummary, privacy: .public)")
                     return []
                 }
             }()
@@ -250,7 +255,7 @@ final class DiscoverViewModel {
                     return try await libraryService.randomAlbums(size: 16)
                 } catch {
                     if UserFacingError.isCancellation(error) { return [] }
-                    Logger.discover.error("Failed to load Suggested Selection: \(error, privacy: .public)")
+                    Logger.discover.error("Failed to load Suggested Selection: \(error.logSummary, privacy: .public)")
                     return []
                 }
             }()
@@ -281,60 +286,38 @@ final class DiscoverViewModel {
             }
             isLoading = false
             AppBootGate.markHomeReady()
-            Logger.discover.error("Failed to load Home dashboard: \(error, privacy: .public)")
+            Logger.discover.error("Failed to load Home dashboard: \(error.logSummary, privacy: .public)")
         }
     }
 
-    func load(forceRefresh: Bool = false, serverId: String? = nil) async {
-        await DiscoverSectionsCache.hydrateFromDiskIfNeeded(serverId: serverId)
-
-        if !forceRefresh, !recentlyPlayed.isEmpty, !mostPlayed.isEmpty {
-            fillMissingShelvesFromCache()
+    /// This month's listening, for the Replay card. Dropped when the account changes meanwhile.
+    func loadReplaySummary(from stats: StatsService, serverState: ServerState) async {
+        guard let server = serverState.activeServer else {
+            replaySummary = nil
             return
         }
-        if !forceRefresh, DiscoverSectionsCache.hasContent {
-            applyCache()
-            if DiscoverSectionsCache.isFresh, !recentlyPlayed.isEmpty, !mostPlayed.isEmpty { return }
-        }
-
-        isLoading = true
-        defer { isLoading = false }
-
-        do {
-            async let recent = libraryService.recentlyPlayedAlbums(size: 35)
-            async let frequent = libraryService.mostPlayedAlbums(size: 35)
-            async let suggested = libraryService.randomAlbums(size: 35)
-            let (recentResult, frequentResult, suggestedResult) = try await (recent, frequent, suggested)
-            // One observation turn — avoids NavigationRequestObserver multi-update spam when
-            // three shelves of NavigationLinks appear across consecutive frames.
-            recentlyPlayed = recentResult
-            mostPlayed = frequentResult
-            suggestedSelection = suggestedResult
-            DiscoverSectionsCache.store(
-                recent: recentResult,
-                frequent: frequentResult,
-                suggested: suggestedResult,
-                serverId: serverId
-            )
-            self.loadError = nil
-        } catch {
-            if UserFacingError.isCancellation(error) { return }
-            self.loadError = error
-            Logger.discover.error("Failed to load Discover sections: \(error, privacy: .public)")
-        }
+        isLoadingReplaySummary = true
+        defer { isLoadingReplaySummary = false }
+        let summary = await stats.wrappedData(for: .currentMonth(), serverId: server.id.uuidString, calendar: .current)
+        guard !Task.isCancelled, serverState.activeServer?.localReplayID == server.localReplayID else { return }
+        replaySummary = summary
     }
 
+    /// Newest first; releases without a date sink to the end.
     func loadFreshReleases() async {
         isLoadingFreshReleases = true
-        defer { isLoadingFreshReleases = false }
+        let releases: [AlbumRecommendation]
         do {
-            let fetched = try await recommendationService.freshReleases(limit: 10, daysWindow: 7)
-            freshReleases = fetched.sorted {
-                ($0.releaseDate ?? .distantPast) > ($1.releaseDate ?? .distantPast)
-            }
+            releases = try await recommender.freshReleases(limit: 10, daysWindow: 7)
         } catch {
-            Logger.discover.error("Failed to load fresh releases: \(error, privacy: .public)")
+            Self.log.error("Failed to load fresh releases: \(error.logSummary, privacy: .public)")
+            isLoadingFreshReleases = false
+            return
         }
+        freshReleases = releases.sorted { lhs, rhs in
+            (lhs.releaseDate ?? .distantPast) > (rhs.releaseDate ?? .distantPast)
+        }
+        isLoadingFreshReleases = false
     }
 
     /// Pages through metadata so rare multichannel albums are not lost in a random sample.
@@ -343,46 +326,52 @@ final class DiscoverViewModel {
         if !force, !spatialAlbums.isEmpty { return }
         isLoadingSpatialAlbums = true
         defer { isLoadingSpatialAlbums = false }
+        let wanted = 24
         do {
-            var seen = Set<String>()
-            var found: [AlbumID3] = []
-            var offset = 0
-            var pageStarts = Set<String>()
-            while found.count < 24 {
-                try Task.checkCancellation()
-                let page = try await libraryService.librarySongs(offset: offset, count: 500)
-                let legacyFallback = page.isEmpty && offset == 0
-                let songs = legacyFallback ? try await libraryService.randomSongs(size: 500) : page
-                guard let first = songs.first, pageStarts.insert(first.id).inserted else { break }
-                offset += songs.count
-                for song in songs {
-                    let display = DisplayableSong(from: song)
-                    guard AudioQualityClassifier.isSpatialOrMultichannel(display) else { continue }
-                    guard let albumId = song.albumId, !albumId.isEmpty, seen.insert(albumId).inserted else { continue }
-                    found.append(
-                        AlbumID3(
-                            id: albumId,
-                            name: song.album ?? song.title,
-                            songCount: 1,
-                            duration: song.duration ?? 0,
-                            artist: song.artist,
-                            artistId: song.artistId,
-                            coverArt: song.coverArt,
-                            year: song.year,
-                            genre: song.genre
-                        )
-                    )
-                    if found.count >= 24 { break }
+            var knownAlbumIDs = Set<String>()
+            var collected = [AlbumID3]()
+            var nextOffset = 0
+            var visitedPageHeads = Set<String>()
+            while collected.count < wanted {
+                if Task.isCancelled { throw CancellationError() }
+                let page = try await libraryService.librarySongs(offset: nextOffset, count: 500)
+                let usesRandomFallback = page.isEmpty && nextOffset == 0
+                let batch = usesRandomFallback ? try await libraryService.randomSongs(size: 500) : page
+                // An empty batch, or one that starts where an earlier one did, means the server stopped paging.
+                guard let head = batch.first, visitedPageHeads.insert(head.id).inserted else { break }
+                nextOffset += batch.count
+                for track in batch where AudioQualityClassifier.isSpatialOrMultichannel(DisplayableSong(from: track)) {
+                    guard let albumID = track.albumId, !albumID.isEmpty,
+                          knownAlbumIDs.insert(albumID).inserted else { continue }
+                    collected.append(Self.spatialAlbumStub(from: track, albumID: albumID))
+                    if collected.count >= wanted { break }
                 }
-                spatialAlbums = found
-                if legacyFallback { break }
+                spatialAlbums = collected
+                if usesRandomFallback { break }
             }
-            spatialAlbums = found
+            spatialAlbums = collected
         } catch {
             if UserFacingError.isCancellation(error) { return }
-            Logger.discover.error("Failed to load Spatial Audio albums: \(error, privacy: .public)")
+            Logger.discover.error("Failed to load Spatial Audio albums: \(error.logSummary, privacy: .public)")
         }
     }
+
+    /// A one-song album placeholder built from a track's album fields.
+    private static func spatialAlbumStub(from track: Song, albumID: String) -> AlbumID3 {
+        AlbumID3(
+            id: albumID,
+            name: track.album ?? track.title,
+            songCount: 1,
+            duration: track.duration ?? 0,
+            artist: track.artist,
+            artistId: track.artistId,
+            coverArt: track.coverArt,
+            year: track.year,
+            genre: track.genre
+        )
+    }
+
+    private static let deferredMixDelay = Duration.milliseconds(500)
 
     private func scheduleDeferredPersonalMixes(serverId: String?, forceRefresh: Bool = false) {
         if forceRefresh { deferredPersonalMixTask?.cancel(); deferredPersonalMixTask = nil }
@@ -396,7 +385,7 @@ final class DiscoverViewModel {
             // One short yield lets the Home shelves paint before the sequential mix
             // builders touch the network. The first completed mix is published
             // progressively, so this no longer waits for the full six-kind build.
-            try? await Task.sleep(for: .milliseconds(500))
+            try? await Task.sleep(for: Self.deferredMixDelay)
             guard !Task.isCancelled else { return }
             await self?.loadPersonalMixes(serverId: serverId, forceRefresh: forceRefresh, progressive: true)
         }
@@ -413,9 +402,8 @@ final class DiscoverViewModel {
                 forceRefresh: forceRefresh,
                 priorityKinds: [.heavyRotation, .essentials, .newMusic, .getUp, .chill, .focus]
             ) { [weak self] partial in
-                guard let self else { return }
                 // Paint each completed mix without waiting for the remaining builders.
-                self.personalMixes = partial
+                self?.personalMixes = partial
             }
             guard !Task.isCancelled else { return }
             personalMixes = mixes

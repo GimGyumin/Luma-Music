@@ -15,9 +15,13 @@ nonisolated enum LibraryChangeDetector {
 
     static let revalidationInterval: TimeInterval = 24 * 60 * 60
 
-    static func needsMetadataRefresh(lastIndexedAt: Date?, lastScan: Date?, now: Date = Date()) -> Bool {
+    /// Metadata-only changes do not move the server's file count, so the index is
+    /// revalidated once a day. A server scan timestamp is deliberately **not** used:
+    /// Navidrome advances it after every scan, including scans that found no changes,
+    /// which made the preparation screen appear on every launch even for an unchanged
+    /// library. The track-count comparison already covers added/removed files.
+    static func needsMetadataRefresh(lastIndexedAt: Date?, now: Date = Date()) -> Bool {
         guard let lastIndexedAt else { return true }
-        if let lastScan, lastScan > lastIndexedAt { return true }
         return now.timeIntervalSince(lastIndexedAt) >= revalidationInterval
     }
 

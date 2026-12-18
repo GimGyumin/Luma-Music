@@ -3,7 +3,6 @@
 // Licensed under the Mozilla Public License 2.0.
 // See LICENSE file in the project root for full license information.
 
-#if os(iOS)
 import AppIntents
 import Foundation
 
@@ -45,4 +44,3 @@ final class LumaNowPlayingEntityPublisher {
         try? await RelevantEntities.shared.removeAllEntities(for: .audio(.nowPlaying))
     }
 }
-#endif

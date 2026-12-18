@@ -5,12 +5,13 @@
 
 import Foundation
 
-/// Sendable value type used to transfer playback event data across actor boundaries.
+/// A plain, `Sendable` copy of one stored listen.
 ///
-/// PersistentModel instances (PlaybackEvent) must never cross actor boundaries —
-/// this DTO carries the same data as a safe Sendable struct.
+/// `PlaybackEvent` models must not leave the actor that fetched them, so listens are
+/// handed between actors as this value type, which carries the same fields.
 nonisolated struct PlaybackEventDTO: Sendable, Codable {
-    var id = UUID()
+    /// Matches `PlaybackEvent.id`; new listens get a fresh identifier.
+    var id: UUID = UUID()
     let trackId: String
     let trackTitle: String
     let albumId: String?

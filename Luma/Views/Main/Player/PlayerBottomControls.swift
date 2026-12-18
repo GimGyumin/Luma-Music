@@ -9,12 +9,43 @@ import SwiftData
 import SwiftSonic
 import OSLog
 
-#if canImport(UIKit)
 import AVKit
 import AVFoundation
-#endif
 
 // MARK: - Bottom toolbar
+
+struct PlayerPanelButton<Glyph: View>: View {
+    enum Panel {
+        case lyrics, queue
+
+        var title: String.LocalizationValue { self == .lyrics ? "Lyrics" : "Queue" }
+
+        func symbol(isSelected: Bool) -> String {
+            switch self {
+            case .lyrics: isSelected ? "quote.bubble.fill" : "quote.bubble"
+            case .queue: "list.bullet"
+            }
+        }
+    }
+
+    let panel: Panel
+    var isSelected = false
+    var isEnabled = true
+    let action: () -> Void
+    @ViewBuilder let glyph: (String) -> Glyph
+
+    var body: some View {
+        Button {
+            action()
+        } label: {
+            glyph(panel.symbol(isSelected: isSelected))
+        }
+        .buttonStyle(.borderless)
+        .disabled(!isEnabled)
+        .accessibilityLabel(String(localized: panel.title, bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
 
 struct BottomToolbar: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -28,34 +59,51 @@ struct BottomToolbar: View {
     let playerState: PlayerState
     var spreadToEdges: Bool = false
     var showsRouteName: Bool = true
+    var routeNameAlongsideIcon = false
     var phoneLandscape: Bool = false
+    var refinedLandscape: Bool = false
     var phonePortrait: Bool = false
-    /// Phone full player: share the artwork-aware colour system with the
-    /// progress and volume sliders.
-    var phonePortraitPalette: ImmersiveSliderPalette? = nil
+    /// Shared with the progress and volume sliders.
+    var controlPalette: ImmersiveSliderPalette? = nil
+    var animatesPortraitLayers = false
     /// Landscape matches Music's generic AirPlay glyph instead of the current
     /// route's device glyph. The button still opens the real route picker.
     var prefersAirPlayGlyph: Bool = false
 
     private var glyphColor: Color {
-        if phonePortrait, let palette = phonePortraitPalette {
-            return palette.icon.opacity(0.85)
+        if let palette = controlPalette {
+            return palette.icon
         }
         return secondaryContentColor
     }
 
+    /// Music keeps the selected route glyph a touch brighter than the other
+    /// footer glyphs.
+    private var routeGlyphColor: Color {
+        controlPalette?.routeIcon ?? secondaryContentColor
+    }
+
     private var activeGlyphColor: Color {
-        if phonePortrait, let palette = phonePortraitPalette {
-            return palette.activeControlIcon
-        }
-        return spreadToEdges ? Color.white.opacity(0.92) : Color.black.opacity(0.72)
+        if spreadToEdges, !routeNameAlongsideIcon { return .white.opacity(0.92) }
+        return .black.opacity(0.72)
+    }
+
+    /// With the shared palette an active glyph is cut out of its disc, so it
+    /// shows the background itself.
+    private var cutsOutActiveGlyph: Bool {
+        controlPalette != nil && !(spreadToEdges && !routeNameAlongsideIcon)
     }
 
     private var activeFillColor: Color {
-        if phonePortrait, let palette = phonePortraitPalette {
+        if let palette = controlPalette {
             return palette.activeControlFill
         }
-        return glyphColor
+        return .white.opacity(routeNameAlongsideIcon ? 0.58 : (phoneLandscape ? 0.92 : 0.68))
+    }
+
+    /// Live streams have no lyrics or queue, so their panel buttons stay hidden.
+    private var showsPanelButtons: Bool {
+        !isLiveStream
     }
 
     var body: some View {
@@ -64,15 +112,17 @@ struct BottomToolbar: View {
                 lyricsButton
                 Spacer(minLength: 0)
                 AudioOutputRouteButton(
-                    tintColor: glyphColor,
+                    glyphTint: routeGlyphColor,
                     showsRouteName: showsRouteName,
                     showsHeadphones: true,
-                    prefersAirPlayGlyph: prefersAirPlayGlyph
+                    prefersAirPlayGlyph: prefersAirPlayGlyph,
+                    landscapeStyle: refinedLandscape
                 )
                 Spacer(minLength: 0)
                 queueButton
             } else if spreadToEdges {
-                AudioOutputRouteButton(tintColor: glyphColor, showsRouteName: showsRouteName, portraitStyle: phonePortrait)
+                AudioOutputRouteButton(glyphTint: routeGlyphColor, showsRouteName: showsRouteName,
+                                       portraitStyle: phonePortrait, nameAlongsideIcon: routeNameAlongsideIcon)
                     .accessibilityLabel(String(localized: "Audio output", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
                 Spacer(minLength: 0)
                 lyricsButton
@@ -85,34 +135,25 @@ struct BottomToolbar: View {
                     translateButton
                         .frame(maxWidth: .infinity)
                 }
-                AudioOutputRouteButton(tintColor: glyphColor, showsRouteName: showsRouteName, portraitStyle: phonePortrait)
+                AudioOutputRouteButton(glyphTint: routeGlyphColor, showsRouteName: showsRouteName, portraitStyle: phonePortrait)
                     .accessibilityLabel(String(localized: "Audio output", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
                     .frame(maxWidth: .infinity)
                 queueButton
                     .frame(maxWidth: .infinity)
             }
         }
+        .blendMode(controlPalette?.blendMode ?? .normal)
     }
 
     @ViewBuilder
     private var lyricsButton: some View {
-        if !isLiveStream {
-            Button {
-                guard lyricsEnabled else { return }
-                withAnimation(reduceMotion ? nil : LumaAnimation.surface) {
-                    surface = (surface == .lyrics) ? .player : .lyrics
-                }
-            } label: {
-                toolbarGlyph(
-                    surface == .lyrics ? "quote.bubble.fill" : "quote.bubble",
-                    isActive: surface == .lyrics
-                )
-                .opacity(lyricsEnabled ? 1 : 0.35)
+        if showsPanelButtons {
+            PlayerPanelButton(panel: .lyrics, isSelected: surface == .lyrics, isEnabled: lyricsEnabled) {
+                select(.lyrics)
+            } glyph: { symbol in
+                toolbarGlyph(symbol, isActive: surface == .lyrics)
+                    .opacity(lyricsEnabled ? 1 : 0.35)
             }
-            .buttonStyle(.borderless)
-            .disabled(!lyricsEnabled)
-            .accessibilityLabel(String(localized: "Lyrics", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
-            .accessibilityAddTraits(surface == .lyrics ? .isSelected : [])
         }
     }
 
@@ -130,60 +171,64 @@ struct BottomToolbar: View {
 
     @ViewBuilder
     private var queueButton: some View {
-        if !isLiveStream {
-            Button {
-                withAnimation(reduceMotion ? nil : LumaAnimation.surface) {
-                    surface = (surface == .queue) ? .player : .queue
-                }
-            } label: {
-                toolbarGlyph(
-                    "list.bullet",
-                    isActive: surface == .queue
-                )
+        if showsPanelButtons {
+            PlayerPanelButton(panel: .queue, isSelected: surface == .queue) {
+                select(.queue)
+            } glyph: { symbol in
+                toolbarGlyph(symbol, isActive: surface == .queue)
                 .overlay(alignment: .topTrailing) {
-                    if let badge = playerState.queueModeBadge {
-                        Image(systemName: badge)
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(glyphColor)
-                            .padding(2)
-                            .background(contentColor.opacity(0.92), in: Circle())
-                            .overlay(Circle().stroke(glyphColor.opacity(0.25), lineWidth: 0.5))
-                            .offset(x: 6, y: -6)
-                            .transition(.scale.combined(with: .opacity))
-                    }
+                    queueModeBadgeMark
                 }
                 .animation(reduceMotion ? nil : LumaAnimation.interactive, value: playerState.queueModeBadge)
             }
-            .buttonStyle(.borderless)
-            .accessibilityLabel(String(localized: "Queue", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
-            .accessibilityAddTraits(surface == .queue ? .isSelected : [])
         }
     }
 
-    private func toolbarGlyph(_ systemName: String, isActive: Bool) -> some View {
-        Image(systemName: systemName)
+    /// Small shuffle/repeat mark pinned to the queue glyph's corner. With the
+    /// shared palette it is punched out of its disc like the active glyphs.
+    @ViewBuilder
+    private var queueModeBadgeMark: some View {
+        if let badgeSymbol = playerState.queueModeBadge {
+            let usesPalette = controlPalette != nil
+            Image(systemName: badgeSymbol)
+                .font(.system(size: 10, weight: .bold, design: .default))
+                .foregroundStyle(usesPalette ? .black : glyphColor)
+                .blendMode(usesPalette ? .destinationOut : .normal)
+                .padding(2)
+                .background(controlPalette?.activeControlFill ?? contentColor.opacity(0.92), in: Circle())
+                .compositingGroup()
+                .offset(CGSize(width: 6, height: -6))
+                .transition(AnyTransition.scale.combined(with: AnyTransition.opacity))
+        }
+    }
+
+    private func select(_ destination: PlayerSurface) {
+        withAnimation(animatesPortraitLayers || reduceMotion ? nil : LumaAnimation.surface) {
+            surface = surface == destination ? .player : destination
+        }
+    }
+
+    private func toolbarGlyph(_ symbolName: String, isActive: Bool) -> some View {
+        Image(systemName: symbolName)
             .font(phonePortrait ? .system(size: ImmersivePlayerMetrics.footerGlyph) : .title3)
-            .foregroundStyle(isActive
-                ? activeGlyphColor
-                : (spreadToEdges ? Color.white.opacity(0.78) : glyphColor))
+            .foregroundStyle(isActive ? (cutsOutActiveGlyph ? .black : activeGlyphColor) : glyphColor)
+            .blendMode(isActive && cutsOutActiveGlyph ? .destinationOut : .normal)
             .frame(width: phoneLandscape ? 44 : ImmersivePlayerMetrics.footerHeight,
                    height: phoneLandscape ? 44 : ImmersivePlayerMetrics.footerHeight)
             .background {
                 if isActive {
                     if phonePortrait {
-                        // Artwork-tinted selection keeps lyrics and queue in the
-                        // same palette as the progress and volume controls.
                         Circle()
                             .fill(activeFillColor)
                             .frame(width: ImmersivePlayerMetrics.footerSelectionDiameter,
                                    height: ImmersivePlayerMetrics.footerSelectionDiameter)
                     } else {
                         Circle()
-                            .fill(Color.white.opacity(spreadToEdges ? 0.16 : (phoneLandscape ? 0.92 : 0.68)))
-                            .frame(width: phonePortrait ? ImmersivePlayerMetrics.footerSelectionDiameter : (phoneLandscape ? 38 : 44),
-                                   height: phonePortrait ? ImmersivePlayerMetrics.footerSelectionDiameter : (phoneLandscape ? 38 : 44))
+                            .fill(activeFillColor.opacity(spreadToEdges && !routeNameAlongsideIcon ? 0.30 : 1))
+                            .frame(width: phoneLandscape || routeNameAlongsideIcon ? 38 : 44,
+                                   height: phoneLandscape || routeNameAlongsideIcon ? 38 : 44)
                     }
-                } else if spreadToEdges {
+                } else if spreadToEdges, !routeNameAlongsideIcon {
                     // Music.app keeps both lyric/queue controls in quiet glass
                     // circles instead of showing only the selected surface.
                     Circle()
@@ -191,18 +236,23 @@ struct BottomToolbar: View {
                         .frame(width: 44, height: 44)
                 }
             }
-            .contentShape(Circle())
-            .animation(reduceMotion ? nil : LumaAnimation.interactive, value: isActive)
+            // The compositing group confines the destination-out cut to this disc.
+            .compositingGroup()
+            .contentShape(.circle)
+            .animation(animatesPortraitLayers
+                ? (reduceMotion ? PortraitPlayerSurfaceMotion.reduced : PortraitPlayerSurfaceMotion.selection)
+                : (reduceMotion ? nil : LumaAnimation.interactive), value: isActive)
     }
 }
 
-#if canImport(UIKit)
 private struct AudioOutputRouteButton: View {
-    var tintColor: Color = Color.white.opacity(0.7)
+    var glyphTint: Color = .white.opacity(0.7)
     var showsRouteName: Bool = true
     var showsHeadphones: Bool = false
     var prefersAirPlayGlyph: Bool = false
     var portraitStyle = false
+    var landscapeStyle = false
+    var nameAlongsideIcon = false
     @State private var routeName = ""
     @State private var routeSymbol = "airplayaudio"
 
@@ -217,26 +267,22 @@ private struct AudioOutputRouteButton: View {
     }
 
     var body: some View {
-        NativeRoutePicker(tintColor: .clear)
-        .frame(width: 44, height: 44)
-        .overlay {
-            Image(systemName: deviceSymbol)
-                .font(.system(size: 20))
-                .foregroundStyle(tintColor)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-        }
-        .overlay(alignment: .bottom) {
-            if showsRouteName, !routeName.isEmpty {
-                Text(verbatim: visibleRouteName)
-                    .font(.system(size: portraitStyle ? 14 : 12, weight: portraitStyle ? .semibold : .regular))
-                    .foregroundStyle(tintColor)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.72)
-                    .frame(width: 116)
-                    .offset(y: portraitStyle ? 16 : 10)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
+        Group {
+            if nameAlongsideIcon {
+                HStack(spacing: LumaSpacing.xs) {
+                    picker
+                    if showsRouteName, !routeName.isEmpty {
+                        routeLabel.frame(maxWidth: 152, alignment: .leading)
+                    }
+                }
+            } else {
+                picker.overlay(alignment: .bottom) {
+                    if showsRouteName, !routeName.isEmpty {
+                        routeLabel
+                            .frame(width: 116)
+                            .offset(y: landscapeStyle ? 18 : (portraitStyle ? 20 : 10))
+                    }
+                }
             }
         }
         .onAppear { refreshRoutePresentation() }
@@ -257,6 +303,35 @@ private struct AudioOutputRouteButton: View {
         )
     }
 
+    @ViewBuilder
+    private var picker: some View {
+        if nameAlongsideIcon {
+            NativeRoutePicker(tint: glyphTint)
+                .frame(width: 44, height: 44)
+        } else {
+            NativeRoutePicker(tint: .clear)
+                .frame(width: 44, height: 44)
+                .overlay {
+                    Image(systemName: deviceSymbol)
+                        .font(.system(size: 20))
+                        .foregroundStyle(glyphTint)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+        }
+    }
+
+    private var routeLabel: some View {
+        Text(verbatim: visibleRouteName)
+            .font(.system(size: portraitStyle || landscapeStyle ? 14 : 12,
+                          weight: portraitStyle || landscapeStyle ? .semibold : .regular))
+            .foregroundStyle(glyphTint)
+            .lineLimit(1)
+            .minimumScaleFactor(0.72)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+
     private func refreshRoutePresentation() {
         let route = AVAudioSession.sharedInstance().currentRoute
         routeName = RouteSymbol.displayName(for: route)
@@ -264,29 +339,35 @@ private struct AudioOutputRouteButton: View {
     }
 }
 
+/// System AirPlay/route picker. Its delegate reports when the route sheet opens and
+/// closes so other views (lyrics, the route label) can react.
 private struct NativeRoutePicker: UIViewRepresentable {
-    let tintColor: Color
+    let tint: Color
+
     func makeUIView(context: Context) -> AVRoutePickerView {
-        let view = AVRoutePickerView()
-        view.backgroundColor = .clear
-        view.tintColor = UIColor(tintColor)
-        view.activeTintColor = UIColor(tintColor)
-        view.prioritizesVideoDevices = false
-        view.delegate = context.coordinator
-        return view
+        let routePicker = AVRoutePickerView()
+        routePicker.backgroundColor = .clear
+        paint(routePicker)
+        routePicker.prioritizesVideoDevices = false
+        routePicker.delegate = context.coordinator
+        return routePicker
     }
 
-    func updateUIView(_ uiView: AVRoutePickerView, context: Context) {
-        uiView.tintColor = UIColor(tintColor)
-        uiView.activeTintColor = UIColor(tintColor)
-        if uiView.delegate !== context.coordinator {
-            uiView.delegate = context.coordinator
+    func updateUIView(_ routePicker: AVRoutePickerView, context: Context) {
+        paint(routePicker)
+        if routePicker.delegate !== context.coordinator {
+            routePicker.delegate = context.coordinator
         }
     }
 
-    func makeCoordinator() -> Coordinator {
-        Coordinator()
+    /// Uses the same colour for the idle and the active glyph.
+    private func paint(_ routePicker: AVRoutePickerView) {
+        let resolvedTint = UIColor(tint)
+        routePicker.tintColor = resolvedTint
+        routePicker.activeTintColor = resolvedTint
     }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
 
     final class Coordinator: NSObject, AVRoutePickerViewDelegate {
         func routePickerViewWillBeginPresentingRoutes(_ routePickerView: AVRoutePickerView) {
@@ -364,37 +445,6 @@ private enum RouteSymbol {
         }) ?? route.outputs.first
     }
 }
-#elseif os(macOS)
-private struct AudioOutputRouteButton: View {
-    var tintColor: Color = Color.white.opacity(0.7)
-    var showsRouteName: Bool = true
-    var showsHeadphones: Bool = false
-    var prefersAirPlayGlyph: Bool = false
-    var portraitStyle = false
-
-    var body: some View {
-        AirPlayButton()
-            .frame(width: 44, height: 44)
-            .colorMultiply(tintColor)
-            .accessibilityLabel("Audio output")
-    }
-}
-#else
-private struct AudioOutputRouteButton: View {
-    var tintColor: Color = Color.white.opacity(0.7)
-    var showsRouteName: Bool = true
-    var showsHeadphones: Bool = false
-    var prefersAirPlayGlyph: Bool = false
-    var portraitStyle = false
-
-    var body: some View {
-        Image(systemName: "airplayaudio")
-            .font(.title3)
-            .foregroundStyle(tintColor)
-            .frame(width: 44, height: 44)
-    }
-}
-#endif
 
 // MARK: - Volume
 
@@ -402,15 +452,11 @@ struct VolumeSection: View {
     let contentColor: Color
     let secondaryContentColor: Color
     var phoneLandscape: Bool = false
-    /// Artwork-derived tint for the unfilled track. Nil keeps the neutral
-    /// white-opacity track used by the other players.
-    var backgroundTint: Color? = nil
-    /// Phone portrait: resolved artwork-aware slider colours.
+    var refinedLandscape: Bool = false
+    var sliderTrackHeight: CGFloat? = nil
+    var immersivePortrait: Bool = false
     var sliderPalette: ImmersiveSliderPalette? = nil
     @Environment(\.appContainer) private var container
-    #if os(macOS)
-    @AppStorage("luma.lastVolume") private var localVolume: Double = 0.7
-    #endif
 
     private var sliderIconColor: Color {
         sliderPalette?.icon ?? secondaryContentColor
@@ -420,45 +466,34 @@ struct VolumeSection: View {
         sliderPalette?.volumeFill ?? contentColor
     }
 
+    /// Decorative speaker mark at either end of the slider; VoiceOver reads the slider itself.
+    private func speakerMark(_ symbolName: String, pointSize: CGFloat, slotWidth: CGFloat) -> some View {
+        Image(systemName: symbolName)
+            .font(.system(size: pointSize, weight: .semibold))
+            .foregroundStyle(sliderIconColor)
+            .frame(width: slotWidth)
+    }
+
     var body: some View {
-        HStack(spacing: LumaSpacing.s) {
-            Image(systemName: "speaker.fill")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(sliderIconColor.opacity(0.85))
-                .frame(width: 18)
+        HStack(alignment: .center, spacing: LumaSpacing.s) {
+            speakerMark("speaker.fill", pointSize: 14, slotWidth: 18)
                 .accessibilityHidden(true)
 
-            #if os(iOS)
             SystemVolumeView(
                 contentColor: sliderFillColor,
-                trackTint: backgroundTint,
                 trackColor: sliderPalette?.volumeTrack,
                 fillColor: sliderPalette?.volumeFill,
                 pressedFillColor: sliderPalette?.pressedFill,
                 sliderHeight: phoneLandscape ? 28 : 36,
-                sliderTrackHeight: phoneLandscape ? 4 : 6,
-                sliderActiveTrackHeight: phoneLandscape ? 10 : 14
+                sliderTrackHeight: sliderTrackHeight ?? (phoneLandscape ? 4 : (immersivePortrait ? 7 : 6)),
+                sliderActiveTrackHeight: refinedLandscape ? 11 : (phoneLandscape ? 10 : 14),
+                flatFillEnd: refinedLandscape || immersivePortrait
             )
-            #elseif os(macOS)
-            Slider(
-                value: Binding(
-                    get: { localVolume },
-                    set: { newValue in
-                        localVolume = newValue
-                        Task { await container?.playerService.setVolume(Float(newValue)) }
-                    }
-                ),
-                in: 0...1
-            )
-            .tint(contentColor)
-            .accessibilityLabel(String(localized: "Volume", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
-            #endif
 
-            Image(systemName: "speaker.wave.3.fill")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(sliderIconColor.opacity(0.85))
-                .frame(width: 22)
+            speakerMark("speaker.wave.3.fill", pointSize: 13, slotWidth: 22)
+                .padding(.leading, refinedLandscape ? LumaSpacing.xs : 0)
                 .accessibilityHidden(true)
         }
+        .blendMode(sliderPalette?.blendMode ?? .normal)
     }
 }

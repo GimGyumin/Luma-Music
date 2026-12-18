@@ -6,27 +6,28 @@
 import Foundation
 import SwiftData
 
+/// A song file stored on the device for offline playback, with its metadata copied alongside.
 @Model
 final class DownloadedTrack {
     var id: UUID
-    /// Luma-owned identity. Existing rows lazily adopt `id.uuidString`; keeping this
-    /// optional makes the schema addition a non-destructive lightweight migration.
+    /// Identity owned by Luma rather than the server. Older rows take `id.uuidString` when first needed;
+    /// the property is optional so adding it stays a lightweight migration that loses no data.
     var localStableID: String?
     var songId: String
-    /// Current server representation, while `songId` remains the historical key used by the
-    /// on-disk filename and old queues. Never overwrite `songId` during ID reconciliation.
+    /// The id the server uses for this song today. `songId` stays the original key, because file names
+    /// on disk and saved queues refer to it; ID reconciliation must leave `songId` untouched.
     var currentRemoteID: String?
     var legacyRemoteIDs: [String]?
     var jellyfinID: String?
     var serverId: UUID
     var albumId: String?
-    var filePath: String        // relative to the shared Documents/app.luma/audio/ inventory
+    var filePath: String        // path inside the shared Documents/app.luma/audio/ folder
     var fileSize: Int64
     var mimeType: String
-    /// Optional for a lightweight migration. Unknown legacy files are not reused as Atmos originals.
+    /// Optional so older stores migrate lightly; files whose origin is unknown never count as Atmos originals.
     var isOriginalAudio: Bool?
     var downloadedAt: Date
-    // Denormalized metadata for offline display (no network required in offline mode)
+    // Copies of the song's metadata, so offline lists render without the server.
     var title: String
     var artist: String?
     var artistId: String?
@@ -40,15 +41,15 @@ final class DownloadedTrack {
     var coverArtId: String?
     var suffix: String?
     var genre: String?
-    /// Audio metadata for offline engine routing (Atmos / multichannel → AVPlayer).
+    /// Format details used offline to pick a playback engine (Atmos and multichannel go to AVPlayer).
     var bitRate: Int?
     var bitDepth: Int?
     var samplingRate: Int?
     var channelCount: Int?
     var comment: String?
-    /// Optional so existing stores migrate without rewriting downloaded rows.
+    /// Optional, so existing rows need no rewrite when the store migrates.
     var explicitStatus: String?
-    // ReplayGain metadata — captured at download time for offline normalization.
+    // ReplayGain values recorded at download time, so loudness normalization works offline.
     var replayGainTrackGain: Double?
     var replayGainTrackPeak: Double?
     var replayGainAlbumGain: Double?
@@ -69,7 +70,7 @@ final class DownloadedTrack {
         fileSize: Int64,
         mimeType: String,
         isOriginalAudio: Bool? = nil,
-        downloadedAt: Date = Date(),
+        downloadedAt: Date = .now,
         title: String,
         artist: String? = nil,
         artistId: String? = nil,
@@ -97,6 +98,7 @@ final class DownloadedTrack {
         replayGainFallbackGain: Double? = nil
     ) {
         self.id = id
+        // Without explicit values, the local identity mirrors `id` and the server id starts as `songId`.
         self.localStableID = localStableID ?? id.uuidString
         self.songId = songId
         self.currentRemoteID = currentRemoteID ?? songId

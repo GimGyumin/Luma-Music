@@ -11,7 +11,6 @@ import SwiftUI
 /// Indexing and artwork transfers continue after dismissal.
 struct LibraryPreparationView: View {
     @Environment(\.appContainer) private var container
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var preparation: LibraryPreparationService? {
         container?.libraryPreparationService
@@ -26,51 +25,19 @@ struct LibraryPreparationView: View {
             SetupBackground()
 
             ScrollView {
-                VStack(spacing: 30) {
+                VStack(spacing: 32) {
                     Spacer(minLength: 32)
-
-                    ZStack {
-                        Circle()
-                            .fill(Color.lumaAccent.opacity(0.14))
-                            .frame(width: 112, height: 112)
-                        Image(systemName: "arrow.triangle.2.circlepath")
-                            .font(.system(size: 44, weight: .semibold))
-                            .foregroundStyle(Color.lumaAccent)
-                    }
-
-                    VStack(spacing: 10) {
-                        Text(String(localized: "Updating your library", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
-                            .font(.largeTitle.bold())
-                            .multilineTextAlignment(.center)
-                        Text(bodyCopy)
-                            .font(.body)
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                            .frame(maxWidth: 440)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-
-                    VStack(alignment: .leading, spacing: 18) {
-                        preparationRow(
-                            title: String(localized: "Library indexing", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
-                            complete: phaseAtOrPast(.covers)
-                        )
-                        preparationRow(
-                            title: String(localized: "Album covers and background colors", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
-                            complete: phaseAtOrPast(.syncing),
-                            detail: coverProgress
-                        )
-                        preparationRow(
-                            title: String(localized: "Syncing your library", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
-                            complete: phase == .complete
-                        )
-                    }
-                    .frame(maxWidth: 440, alignment: .leading)
-
+                    PreparationHeader(
+                        systemImage: "arrow.triangle.2.circlepath",
+                        title: String(localized: "Updating your library", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
+                        message: bodyCopy
+                    )
+                    PreparationStepsCard(steps: steps, progress: PreparationStep.overall(steps, activeFraction: activeFraction))
                     Spacer(minLength: 32)
                 }
                 .padding(.horizontal, 24)
                 .padding(.vertical, 20)
+                .frame(maxWidth: .infinity)
             }
         }
         .safeAreaInset(edge: .bottom) {
@@ -102,27 +69,41 @@ struct LibraryPreparationView: View {
         return "\(state.availableCompleted) / \(state.libraryTotal)"
     }
 
+    private var titleProgress: String? {
+        guard phase == .titles, let progress = LocalizedTitles.shared.progress else { return nil }
+        return "\(progress.completed) / \(progress.total)"
+    }
+
+    private var steps: [PreparationStep] {
+        var steps: [(String, Bool, String?)] = [
+            (String(localized: "Library indexing", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
+             phaseAtOrPast(.covers), nil),
+            (String(localized: "Album covers and background colors", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
+             phaseAtOrPast(.syncing), coverProgress),
+            (String(localized: "Syncing your library", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
+             phaseAtOrPast(.titles), nil),
+        ]
+        if LocalizedTitles.isEnabled {
+            steps.append((String(localized: "Finding titles in your language", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
+                          phase == .complete, titleProgress))
+        }
+        return PreparationStep.sequence(steps)
+    }
+
+    private var activeFraction: Double? {
+        switch phase {
+        case .indexing: return container?.libraryIndexService.progress
+        case .covers: return container?.albumCoverPreloadService.state.fraction
+        case .titles:
+            return LocalizedTitles.shared.progress.map { Double($0.completed) / Double(max(1, $0.total)) }
+        default: return nil
+        }
+    }
+
     private func phaseAtOrPast(_ target: LibraryPreparationPhase) -> Bool {
-        let order: [LibraryPreparationPhase] = [.checking, .indexing, .covers, .syncing, .complete]
+        let order: [LibraryPreparationPhase] = [.checking, .indexing, .covers, .syncing, .titles, .complete]
         guard let current = order.firstIndex(of: phase),
               let targetIndex = order.firstIndex(of: target) else { return false }
         return current >= targetIndex
-    }
-
-    private func preparationRow(title: String, complete: Bool, detail: String? = nil) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: complete ? "checkmark.circle.fill" : "circle.dotted")
-                .foregroundStyle(complete ? Color.green : Color.secondary)
-                .contentTransition(.symbolEffect(.replace))
-            Text(title)
-                .font(.body.weight(.medium))
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-            if let detail {
-                Text(detail)
-                    .font(.footnote.monospacedDigit())
-                    .foregroundStyle(.secondary)
-            }
-        }
     }
 }

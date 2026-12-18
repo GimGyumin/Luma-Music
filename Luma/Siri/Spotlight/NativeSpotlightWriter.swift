@@ -1,3 +1,10 @@
+// Luma — Music client for Subsonic/OpenSubsonic servers
+// Copyright holders: see COPYRIGHT and NOTICE in the project root.
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 import AppIntents
 import CoreSpotlight
 import Foundation
@@ -52,7 +59,7 @@ final class NativeSpotlightWriter: SpotlightIndexWriting {
             )
         } catch {
             Logger.siri.error(
-                "[SPOTLIGHT] batch failed total=\(upserts.count, privacy: .public) delete=\(deletions.count, privacy: .public) error=\(error.localizedDescription, privacy: .public)"
+                "[SPOTLIGHT] batch failed total=\(upserts.count, privacy: .public) delete=\(deletions.count, privacy: .public) error=\(error.logSummary, privacy: .public)"
             )
             throw error
         }
@@ -97,7 +104,8 @@ final class NativeSpotlightWriter: SpotlightIndexWriting {
         let searchableArtists = ([record.albumArtist, record.artist] + record.relatedArtistNames)
             .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
-        attributes.keywords = Array(Set(searchableArtists + [
+        attributes.alternateNames = record.alternateNames
+        attributes.keywords = Array(Set(searchableArtists + (record.alternateNames ?? []) + [
             record.genre, record.year.map(String.init), record.kind.rawValue,
             record.isFavorite == true ? "Favorite" : nil,
             record.isDownloaded == true ? "Downloaded Offline" : nil

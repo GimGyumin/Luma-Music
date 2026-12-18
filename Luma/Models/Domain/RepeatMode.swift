@@ -12,19 +12,17 @@ nonisolated enum RepeatMode: String, Sendable, Codable, CaseIterable {
 }
 
 extension RepeatMode {
+    /// The mode one tap on the repeat control moves to, cycling off → all → one → off.
     var next: RepeatMode {
         switch self {
-        case .off: return .all
-        case .all: return .one
-        case .one: return .off
+        case .off: .all
+        case .all: .one
+        case .one: .off
         }
     }
 
+    /// Off and repeat-all share the plain loop glyph; only single-track repeat gets the "1" badge.
     var systemImage: String {
-        switch self {
-        case .off:  return "repeat"
-        case .all:  return "repeat"
-        case .one:  return "repeat.1"
-        }
+        self == .one ? "repeat.1" : "repeat"
     }
 }

@@ -20,6 +20,9 @@ final class Atomic<Value> {
     }
 }
 
+// All access to the wrapped value is synchronized. The value itself still has to be Sendable.
+extension Atomic: @unchecked Sendable where Value: Sendable {}
+
 extension Atomic: Equatable where Value: Equatable {
     static func == (lhs: Atomic, rhs: Atomic) -> Bool {
         lhs.value == rhs.value

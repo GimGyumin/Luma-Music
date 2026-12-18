@@ -10,7 +10,10 @@ import Foundation
 /// Other cases force a specific transcode via Subsonic `format` + `maxBitRate` params.
 nonisolated enum CacheFormat: String, CaseIterable, Identifiable, Sendable, Codable {
     case matchStream
+    /// "Hi-Res Lossless": the original file, at its own resolution.
     case flacOriginal
+    /// "Lossless": up to 24-bit/48 kHz, as Apple Music's Lossless setting. Streaming only (see `CDLosslessPolicy`).
+    case losslessCD
     case aac256
     case aac128
     case opus_128
@@ -27,11 +30,20 @@ nonisolated enum CacheFormat: String, CaseIterable, Identifiable, Sendable, Coda
         [.matchStream, .flacOriginal, .aac256, .aac128, .opus_128]
     }
 
+    /// Streaming adds the Lossless tier below Hi-Res Lossless, as in Music.
+    static var streamingCases: [CacheFormat] {
+        [.matchStream, .flacOriginal, .losslessCD, .aac256, .aac128, .opus_128]
+    }
+
+    /// The Lossless tiers.
+    var isLossless: Bool { self == .flacOriginal || self == .losslessCD }
+
     /// Row title used throughout Settings.
     var title: String {
         switch self {
         case .matchStream:  return String(localized: "Automatic", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
-        case .flacOriginal: return String(localized: "Lossless", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
+        case .flacOriginal: return String(localized: "Hi-Res Lossless", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
+        case .losslessCD:   return String(localized: "Lossless", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
         case .aac256:       return String(localized: "High Quality", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
         case .aac128:       return String(localized: "High Efficiency", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
         case .opus_128:     return String(localized: "Data Saver", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
@@ -45,6 +57,7 @@ nonisolated enum CacheFormat: String, CaseIterable, Identifiable, Sendable, Coda
         switch self {
         case .matchStream:  return String(localized: "Uses your server's default setting", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
         case .flacOriginal: return String(localized: "Original file without conversion", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
+        case .losslessCD:   return String(localized: "Up to 24-bit/48 kHz", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
         case .aac256:       return "AAC (256 kbps)"
         case .aac128:       return "AAC (128 kbps)"
         case .opus_128:     return "Opus 128 kbps"
@@ -52,14 +65,11 @@ nonisolated enum CacheFormat: String, CaseIterable, Identifiable, Sendable, Coda
         }
     }
 
-    /// Legacy alias used by pickers that still show a single-line label.
-    var displayName: String { title }
-
     /// Subsonic `format` query param. `nil` = no format override (server default).
     var subsonicFormat: String? {
         switch self {
         case .matchStream:  return nil
-        case .flacOriginal: return "raw"  // Subsonic "raw" = no transcoding, serve original file
+        case .flacOriginal, .losslessCD: return "raw"  // Subsonic "raw" = no transcoding, serve original file
         case .aac256, .aac128: return "aac"
         case .mp3_320, .mp3_192: return "mp3"
         case .opus_128:     return "opus"
@@ -69,7 +79,7 @@ nonisolated enum CacheFormat: String, CaseIterable, Identifiable, Sendable, Coda
     /// Subsonic `maxBitRate` query param (kbps). `nil` = no bitrate constraint.
     var subsonicMaxBitRate: Int? {
         switch self {
-        case .matchStream, .flacOriginal: return nil
+        case .matchStream, .flacOriginal, .losslessCD: return nil
         case .aac256:                     return 256
         case .aac128:                     return 128
         case .mp3_320:                    return 320
@@ -135,4 +145,3 @@ extension CacheFormat {
         }
     }
 }
-

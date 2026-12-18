@@ -20,10 +20,6 @@ final class HomeViewModel {
     var isLoading = false
     var error: UserFacingError?
 
-    var hasStarredContent: Bool {
-        !starredAlbums.isEmpty || !starredArtists.isEmpty || !starredSongs.isEmpty
-    }
-
     private let libraryService: any LibraryServiceProtocol
     /// Skip catalog refetch when returning to the Library tab (`.task` restarts on tab reappear).
     private var didLoadCatalog = false
@@ -58,7 +54,7 @@ final class HomeViewModel {
                 )
             } catch {
                 if Self.isCancellation(error) { return nil }
-                Logger.library.error("Failed to load starred shelf: \(error, privacy: .public)")
+                Logger.library.error("Failed to load starred shelf: \(error.logSummary, privacy: .public)")
                 // Mark loaded so we don't hammer a broken endpoint every tab switch.
                 return ([], [], [], true)
             }
@@ -119,7 +115,7 @@ final class HomeViewModel {
         } catch {
             // Don't mark loaded on cancel — tab switches cancel in-flight work (-999).
             if !Self.isCancellation(error) {
-                Logger.library.error("Failed to load starred shelf: \(error, privacy: .public)")
+                Logger.library.error("Failed to load starred shelf: \(error.logSummary, privacy: .public)")
                 didLoadStarred = true
             }
         }

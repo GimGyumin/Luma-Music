@@ -7,75 +7,77 @@ import Foundation
 import Observation
 import SwiftSonic
 
-/// Observable UI state for playback. Updated by PlayerService via MainActor.run.
-/// Single source of truth consumed by MiniPlayer, FullPlayer, NowPlayingService,
-/// and (v1.2) CarPlay scene — no duplicated playback state anywhere else.
+/// What the playback UI shows, written only by PlayerService (through `MainActor.run`).
+/// The mini player, full player, Now Playing integration and CarPlay all read this one object;
+/// no other copy of playback state exists.
 @Observable
 @MainActor
 final class PlayerState {
     var currentTrack: DisplayableSong?
-    /// Audio metadata of a selected alternate file; currentTrack remains the visible identity.
+    /// The file actually playing when an alternate version was chosen; `currentTrack` keeps the
+    /// identity the user sees.
     var currentPlaybackTrack: DisplayableSong?
     var queue: [DisplayableSong] = [] { didSet { queueRevision &+= 1 } }
     private(set) var queueRevision: UInt64 = 0
     var currentIndex: Int = 0
-    var playbackState: PlaybackState = .idle
+    var playbackState: PlaybackState = .idle {
+        // A sample taken before a pause would count the paused time as played.
+        didSet { if playbackState == .playing, oldValue != .playing { positionSample = nil } }
+    }
     var position: TimeInterval = 0
-    /// Advances when playback loops back to the beginning without changing the track.
+    /// Host time (`CACurrentMediaTime`) at which the engine reported `position`.
+    /// Only readers that extrapolate, such as lyrics, need it.
+    struct PositionSample: Equatable, Sendable { let position: TimeInterval; let hostTime: Double }
+    @ObservationIgnored var positionSample: PositionSample?
+    /// Bumped when the same track starts over from the top (looping) rather than changing.
     var trackRestartRevision: UInt64 = 0
-    /// UI clock stays at this absolute target until the active engine confirms the seek.
-    /// Applies equally to downloaded/cached files and remote streams.
+    /// While set, the displayed time holds at this target until the engine confirms the seek,
+    /// for local files and remote streams alike.
     var pendingSeekPosition: TimeInterval?
     var duration: TimeInterval = 0
-    /// Reflects the active engine/format, not merely the presence of track metadata.
-    /// Some streaming formats expose a duration but cannot actually seek.
+    /// Whether the current engine and format can seek. Having a duration is not enough: some
+    /// streamed formats report one and still cannot seek.
     var isSeekable: Bool = false
     var repeatMode: RepeatMode = .off
     var isShuffled: Bool = false
-    /// False when a restored track cannot be resolved (offline + streamed only).
-    /// Resets to true when normal playback starts.
+    /// False when a restored track cannot be played (offline and only available by streaming).
+    /// Normal playback sets it back to true.
     var isPlaybackAvailable: Bool = true
-    /// Non-nil when the player is in live stream mode (radio playback).
-    /// Mutually exclusive with active queue playback: starting play(tracks:) clears this to nil.
+    /// The station being played in live-stream mode, or nil during queue playback.
+    /// Starting `play(tracks:)` clears it, so radio and queue playback never overlap.
     var currentRadio: InternetRadioStation?
-    /// True when a radio is the current playback source. Equivalent to currentRadio != nil.
+    /// Whether a radio station is the current source; shorthand for `currentRadio != nil`.
     var isLiveStream: Bool { currentRadio != nil }
-    /// True when the active stream uses a lossy Subsonic transcode (mp3/opus/aac).
-    /// Local downloads/caches and `format=raw` / match-stream originals are false.
+    /// True while the stream is a lossy Subsonic transcode (mp3/opus/aac). Downloads, cached files,
+    /// `format=raw` and matched originals report false.
     var isDeliveringTranscodedAudio: Bool = false
-    /// True when the current playback session was started via Smart Shuffle.
-    /// Survives skips and pauses; resets on new explicit play, radio, stop, or cold start.
+    /// The quality of the audio now playing, once it has been determined. See `PlaybackQualityPresentation`.
+    var decidedQuality: DecidedPlaybackQuality?
+    /// True during an audible blend of two songs (Crossfade or AutoMix).
+    var isMixingTracks: Bool = false
+    /// True for a session started from Smart Shuffle. Skips and pauses keep it; a new explicit
+    /// play, radio, stop or cold launch clears it.
     var isSmartShuffleActive: Bool = false
-    /// User preference: when enabled, the player automatically appends a fresh smart shuffle batch
-    /// when ≤15 tracks remain. Suppressed by loop mode and live stream mode. Persisted in UserDefaults.
+    /// Stored preference: append a new Smart Shuffle batch automatically once 15 or fewer tracks
+    /// remain. Loop mode and live streams suppress it.
     var isAutoExtendEnabled: Bool = UserDefaults.standard.bool(forKey: "luma.player.autoExtendEnabled")
-    /// Boundary between user-intentional queue tracks and auto-extended tracks.
-    /// `nil` when no auto-extend has occurred in the current session.
-    /// When set, indices `[0..<originalQueueEndIndex]` are user-intentional (album, playlist, or initial
-    /// smart shuffle batch), and indices `[originalQueueEndIndex...]` are added by auto-extend.
-    /// Reset to `nil` on play(tracks:), playRadio(), stop().
+    /// Index where auto-extended tracks begin, or nil if nothing was auto-extended this session.
+    /// Tracks before it are the user's own choice (album, playlist, or the first Smart Shuffle
+    /// batch); tracks from it onward came from auto-extend. Cleared by play(tracks:), playRadio()
+    /// and stop().
     var originalQueueEndIndex: Int?
 
     // MARK: - Derived UI state
 
-    /// SF Symbol name and active-mode flag for the queue button, in priority order:
-    /// Loop One > Loop All > Shuffle > Smart Shuffle > default queue list.
-    /// Used by macOS "Up Next" header icon swap.
-    var queueIcon: (symbolName: String, isActiveMode: Bool) {
-        if repeatMode == .one    { return ("repeat.1", true) }
-        if repeatMode == .all    { return ("repeat",   true) }
-        if isShuffled            { return ("shuffle",  true) }
-        if isSmartShuffleActive  { return ("sparkles", true) }
-        return ("list.bullet", false)
-    }
-
-    /// Badge symbol to overlay on the iOS queue icon, or nil when no mode is active.
-    /// Priority: Loop One > Loop All > Shuffle > Smart Shuffle.
+    /// Symbol shown on the queue button for the strongest active mode, or nil when none is on.
+    /// Order: repeat one, repeat all, shuffle, Smart Shuffle.
     var queueModeBadge: String? {
-        if repeatMode == .one   { return "repeat.1" }
-        if repeatMode == .all   { return "repeat" }
-        if isShuffled           { return "shuffle" }
-        if isSmartShuffleActive { return "sparkles" }
-        return nil
+        switch repeatMode {
+        case .one: return "repeat.1"
+        case .all: return "repeat"
+        case .off: break
+        }
+        if isShuffled { return "shuffle" }
+        return isSmartShuffleActive ? "sparkles" : nil
     }
 }

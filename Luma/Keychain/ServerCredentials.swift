@@ -5,35 +5,36 @@
 
 import Foundation
 
-// IMPORTANT: Never persist outside of Keychain.
+/// Secret part of a server connection. Instances are only ever written to the Keychain.
 nonisolated struct ServerCredentials: Codable, Sendable {
     let password: String
-    /// Jellyfin-scoped token obtained through Quick Connect. Used only with Jellyfin when no
-    /// password was supplied and remains in Keychain alongside the Jellyfin token copy.
+    /// Token issued by Jellyfin Quick Connect. Only consulted for Jellyfin servers when the user
+    /// signed in without a password; it is kept here next to the Jellyfin token copy.
     let jellyfinAccessToken: String?
-    /// Custom HTTP headers injected on all requests (e.g. Cloudflare Access tokens).
-    /// Treated as secrets — never logged, never stored outside Keychain.
+    /// Extra HTTP headers sent with every request, such as Cloudflare Access tokens. They are
+    /// secrets: nothing logs them and nothing stores them anywhere but the Keychain.
     let customHeaders: [String: String]
 
     init(
-        password: String,
-        customHeaders: [String: String],
-        jellyfinAccessToken: String? = nil
+        password secret: String,
+        customHeaders headers: [String: String],
+        jellyfinAccessToken quickConnectToken: String? = nil
     ) {
-        self.password = password
-        self.jellyfinAccessToken = jellyfinAccessToken
-        self.customHeaders = customHeaders
+        password = secret
+        customHeaders = headers
+        jellyfinAccessToken = quickConnectToken
     }
 
+    /// Keychain account under which a server's credentials are stored.
     static func keychainKey(for serverId: UUID) -> String {
-        "luma.server.\(serverId.uuidString)"
+        "luma.server." + serverId.uuidString
     }
+
+    fileprivate static let redactedSummary =
+        "ServerCredentials(password: [REDACTED], jellyfinAccessToken: [REDACTED], customHeaders: [REDACTED])"
 }
 
-extension ServerCredentials: CustomStringConvertible {
-    var description: String { "ServerCredentials(password: [REDACTED], jellyfinAccessToken: [REDACTED], customHeaders: [REDACTED])" }
-}
-
-extension ServerCredentials: CustomDebugStringConvertible {
-    var debugDescription: String { "ServerCredentials(password: [REDACTED], jellyfinAccessToken: [REDACTED], customHeaders: [REDACTED])" }
+extension ServerCredentials: CustomStringConvertible, CustomDebugStringConvertible {
+    var description: String { Self.redactedSummary }
+    var debugDescription: String { Self.redactedSummary }
 }

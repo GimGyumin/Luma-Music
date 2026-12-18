@@ -5,90 +5,97 @@
 
 import Foundation
 
-/// Track metadata extracted from a DisplayableSong for a ListenBrainz submission.
+/// The parts of a song that ListenBrainz needs for a scrobble.
+///
+/// The memberwise initializer is kept (the custom one lives in the extension below); the
+/// offline queue uses it to rebuild tracks from stored listens.
 nonisolated struct LBTrackMetadata: Sendable {
     let trackName: String
     let artistName: String
     let releaseName: String?
-    /// Duration in milliseconds derived from DisplayableSong.duration (seconds × 1000).
+    /// Track length in whole milliseconds, or `nil` when the song reports no positive duration.
     let durationMs: Int?
+}
 
-    init(from song: DisplayableSong) {
-        trackName = song.title
-        artistName = song.artist ?? ""
-        releaseName = song.albumName
-        durationMs = song.duration > 0 ? Int(song.duration * 1000) : nil
-    }
-
-    init(trackName: String, artistName: String, releaseName: String?, durationMs: Int?) {
-        self.trackName = trackName
-        self.artistName = artistName
-        self.releaseName = releaseName
-        self.durationMs = durationMs
+extension LBTrackMetadata {
+    /// Takes title, artist (empty when unknown) and album from `song`, and converts its
+    /// duration from seconds to milliseconds.
+    nonisolated init(from song: DisplayableSong) {
+        let seconds = song.duration
+        self.init(
+            trackName: song.title,
+            artistName: song.artist ?? "",
+            releaseName: song.albumName,
+            durationMs: seconds > 0 ? Int(seconds * 1000) : nil
+        )
     }
 }
 
-// MARK: - Internal Encodable request bodies (module-internal; used by ListenBrainzClient)
+// MARK: - Wire format for POST /1/submit-listens
+//
+// These types only exist to be encoded by `ListenBrainzClient`. Optional values are left out
+// of the JSON when they are `nil` (synthesized `Encodable` uses `encodeIfPresent`), and keys
+// are written in declaration order.
 
-nonisolated struct LBSubmitListensBody: Encodable {
-    enum CodingKeys: String, CodingKey {
-        case listenType = "listen_type"
-        case payload
-    }
-    let listenType: String
-    let payload: [LBListenPayload]
-}
+/// Top-level request body: the listen type plus one or more listens.
+nonisolated struct LBListenSubmission: Encodable {
+    let kind: String
+    let entries: [LBListenSubmissionEntry]
 
-nonisolated struct LBListenPayload: Encodable {
-    enum CodingKeys: String, CodingKey {
-        case listenedAt = "listened_at"
-        case trackMetadata = "track_metadata"
-    }
-    let listenedAt: Int?
-    let trackMetadata: LBEncodableTrackMetadata
-
-    func encode(to encoder: any Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        if let ts = listenedAt { try container.encode(ts, forKey: .listenedAt) }
-        try container.encode(trackMetadata, forKey: .trackMetadata)
+    private enum CodingKeys: String, CodingKey {
+        case kind = "listen_type"
+        case entries = "payload"
     }
 }
 
-/// Constant additional_info fields sent with every submission.
-/// duration_ms is included when known; submission_client and media_player are always "Luma".
-nonisolated struct LBAdditionalInfo: Encodable {
-    enum CodingKeys: String, CodingKey {
-        case durationMs = "duration_ms"
-        case submissionClient = "submission_client"
-        case mediaPlayer = "media_player"
-    }
-    let durationMs: Int?
+/// One listen. `listened_at` is absent for "playing_now" notifications.
+nonisolated struct LBListenSubmissionEntry: Encodable {
+    let timestamp: Int?
+    let metadata: LBSubmittedTrack
 
-    func encode(to encoder: any Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        if let d = durationMs { try container.encode(d, forKey: .durationMs) }
-        try container.encode("Luma", forKey: .submissionClient)
-        try container.encode("Luma", forKey: .mediaPlayer)
+    private enum CodingKeys: String, CodingKey {
+        case timestamp = "listened_at"
+        case metadata = "track_metadata"
+    }
+
+    init(listenedAt: Int?, track: LBTrackMetadata) {
+        timestamp = listenedAt
+        metadata = LBSubmittedTrack(track)
     }
 }
 
-nonisolated struct LBEncodableTrackMetadata: Encodable {
-    enum CodingKeys: String, CodingKey {
-        case trackName = "track_name"
-        case artistName = "artist_name"
-        case releaseName = "release_name"
-        case additionalInfo = "additional_info"
-    }
-    let trackName: String
-    let artistName: String
-    let releaseName: String?
-    let additionalInfo: LBAdditionalInfo
+/// The `track_metadata` object of a listen.
+nonisolated struct LBSubmittedTrack: Encodable {
+    let title: String
+    let artist: String
+    let album: String?
+    let extras: LBSubmissionExtras
 
-    func encode(to encoder: any Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(trackName, forKey: .trackName)
-        try container.encode(artistName, forKey: .artistName)
-        if let rn = releaseName { try container.encode(rn, forKey: .releaseName) }
-        try container.encode(additionalInfo, forKey: .additionalInfo)
+    private enum CodingKeys: String, CodingKey {
+        case title = "track_name"
+        case artist = "artist_name"
+        case album = "release_name"
+        case extras = "additional_info"
+    }
+
+    init(_ track: LBTrackMetadata) {
+        title = track.trackName
+        artist = track.artistName
+        album = track.releaseName
+        extras = LBSubmissionExtras(durationMillis: track.durationMs)
+    }
+}
+
+/// The `additional_info` object. The client and player names are fixed to "Luma";
+/// `duration_ms` is only sent when the length is known.
+nonisolated struct LBSubmissionExtras: Encodable {
+    let durationMillis: Int?
+    let client = "Luma"
+    let player = "Luma"
+
+    private enum CodingKeys: String, CodingKey {
+        case durationMillis = "duration_ms"
+        case client = "submission_client"
+        case player = "media_player"
     }
 }

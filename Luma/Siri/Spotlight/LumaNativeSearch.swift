@@ -1,3 +1,10 @@
+// Luma — Music client for Subsonic/OpenSubsonic servers
+// Copyright holders: see COPYRIGHT and NOTICE in the project root.
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 import AppIntents
 import CoreSpotlight
 import Foundation
@@ -11,7 +18,10 @@ final class LumaNativeSearch: NSObject, CSSearchableIndexDelegate {
     var isEnabled: Bool { UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? true }
     private let writer: NativeSpotlightWriter
     let coordinator: SpotlightIndexCoordinator
-    private var snapshot: LibraryIndexService.Snapshot?
+    private var snapshot: LibraryIndexService.Snapshot? {
+        didSet { searchOffsets?.cancel(); searchOffsets = nil }
+    }
+    private var searchOffsets: Task<[String: Int], Never>?
     private var serverID: UUID?
     private(set) var scope: String?
     private var schedule: Task<Void, Never>?
@@ -66,7 +76,11 @@ final class LumaNativeSearch: NSObject, CSSearchableIndexDelegate {
         revision &+= 1
         retryCount = 0
         needsReconciliation = true
-        scheduleReconciliation(delay: .seconds(2))
+        // Each reconciliation rebuilds and fingerprints records for the whole
+        // library. During a preparation pass covers install one after another, and
+        // a 2 s debounce restarted that rebuild many times. Wait for a quiet period.
+        let preparing = PerformanceGovernor.shared.isLibraryPreparing
+        scheduleReconciliation(delay: preparing ? .seconds(20) : .seconds(2))
     }
 
     private func scheduleReconciliation(delay: Duration = .milliseconds(400)) {
@@ -245,20 +259,40 @@ final class LumaNativeSearch: NSObject, CSSearchableIndexDelegate {
             guard token == revision, accountScope?()?.1 == scope, !Task.isCancelled else { return nil }
             // Spotlight is a candidate source, never authoritative metadata. Resolve
             // only IDs in the current account's synchronized catalog (offline too).
-            let mapping = Task.detached(priority: .utility) {
-                func contains(_ kind: String, _ id: String) -> Bool {
-                    !Task.isCancelled && keys.contains(kind + ":" + LumaEntityID(serverId: serverID, localId: id).rawValue)
+            if searchOffsets == nil {
+                searchOffsets = Task.detached(priority: .utility) {
+                    var offsets: [String: Int] = [:]
+                    func index<T>(_ values: [T], _ kind: String, _ id: KeyPath<T, String>) {
+                        for (offset, row) in values.enumerated() {
+                            if Task.isCancelled { return }
+                            offsets[kind + ":" + row[keyPath: id]] = offset
+                        }
+                    }
+                    index(snapshot.artists, "artist", \.id)
+                    index(snapshot.albums, "album", \.id)
+                    index(snapshot.playlists, "playlist", \.id)
+                    index(snapshot.songs, "song", \.id)
+                    return offsets
                 }
-                var hits = LibraryIndexService.LocalHits(
-                    artists: snapshot.artists.filter { contains("artist", $0.id) },
-                    albums: snapshot.albums.filter { contains("album", $0.id) },
-                    playlists: snapshot.playlists.filter { contains("playlist", $0.id) },
-                    songs: snapshot.songs.filter { contains("song", $0.id) })
-                hits.rankedIDs = result.keys.compactMap { key in
-                    guard let colon = key.firstIndex(of: ":"),
+            }
+            guard let offsets = await searchOffsets?.value, token == revision, !Task.isCancelled else { return nil }
+            let mapping = Task.detached(priority: .utility) {
+                var hits = LibraryIndexService.LocalHits(artists: [], albums: [], playlists: [])
+                for key in result.keys {
+                    guard !Task.isCancelled, let colon = key.firstIndex(of: ":"),
                           let id = LumaEntityID(rawValue: String(key[key.index(after: colon)...])),
-                          id.serverId == serverID else { return nil }
-                    return String(key[...colon]) + id.localId
+                          id.serverId == serverID else { continue }
+                    let kind = key[..<colon]
+                    let localKey = kind + ":" + id.localId
+                    guard let offset = offsets[String(localKey)] else { continue }
+                    switch kind {
+                    case "artist": hits.artists.append(snapshot.artists[offset])
+                    case "album": hits.albums.append(snapshot.albums[offset])
+                    case "song": hits.songs.append(snapshot.songs[offset])
+                    case "playlist": hits.playlists.append(snapshot.playlists[offset])
+                    default: continue
+                    }
+                    hits.rankedIDs.append(String(localKey))
                 }
                 hits.suggestions = result.suggestions
                 return hits
@@ -272,7 +306,8 @@ final class LumaNativeSearch: NSObject, CSSearchableIndexDelegate {
             return hits
         } catch {
             traceResult = DiagnosticsResult.classify(error)
-            Logger.siri.error("[SPOTLIGHT] query failed error=\(error.localizedDescription, privacy: .public)")
+            guard !Task.isCancelled, !UserFacingError.isCancellation(error) else { return nil }
+            Logger.siri.error("[SPOTLIGHT] query failed error=\(error.logSummary, privacy: .public)")
             return nil
         }
     }

@@ -6,84 +6,85 @@
 import Foundation
 
 extension Notification.Name {
-    static let lumaFullPlayerPresentationChanged = Notification.Name("lumaFullPlayerPresentationChanged")
+    static let lumaFullPlayerPresentationChanged = Notification.Name(rawValue: "lumaFullPlayerPresentationChanged")
 }
 
 // MARK: - Player navigation helpers
 
+/// Opens the album of `track` in the current tab. Does nothing for a track without an album id.
 func postNavigateToAlbum(track: DisplayableSong) {
-    guard let albumId = track.albumId else { return }
-    NotificationCenter.default.post(
-        name: .lumaNavigateToAlbum,
-        object: nil,
-        userInfo: [
-            "albumId":   albumId,
-            "albumName": track.albumName ?? "",
-            "coverArtId": track.coverArtId as Any
-        ]
-    )
+    guard let album = track.albumId else { return }
+    postLumaRoute(.lumaNavigateToAlbum, details: [
+        "albumId": album,
+        "albumName": track.albumName ?? "",
+        "coverArtId": track.coverArtId as Any,
+        "fromCurrentTab": true,
+    ])
 }
 
+/// Opens the artist of `track`. Does nothing for a track without an artist id.
 func postNavigateToArtist(track: DisplayableSong) {
-    guard let artistId = track.artistId else { return }
-    postNavigateToArtist(artistId: artistId, artistName: track.artist ?? "", coverArtId: track.coverArtId)
+    guard let artist = track.artistId else { return }
+    postNavigateToArtist(artistId: artist, artistName: track.artist ?? "", coverArtId: track.coverArtId)
 }
 
 func postNavigateToArtist(artistId: String, artistName: String, coverArtId: String?) {
-    NotificationCenter.default.post(
-        name: .lumaNavigateToArtist,
-        object: nil,
-        userInfo: [
-            "artistId":   artistId,
-            "artistName": artistName,
-            "coverArtId": coverArtId as Any
-        ]
-    )
+    postLumaRoute(.lumaNavigateToArtist, details: [
+        "artistId": artistId,
+        "artistName": artistName,
+        "coverArtId": coverArtId as Any,
+    ])
 }
 
 func postNavigateToPlaylist(playlistId: String, name: String, coverArtId: String?) {
-    NotificationCenter.default.post(
-        name: .lumaNavigateToPlaylist,
-        object: nil,
-        userInfo: [
-            "playlistId": playlistId,
-            "name":       name,
-            "coverArtId": coverArtId as Any
-        ]
-    )
+    postLumaRoute(.lumaNavigateToPlaylist, details: [
+        "playlistId": playlistId,
+        "name": name,
+        "coverArtId": coverArtId as Any,
+    ])
 }
 
-/// A playlist was deleted (server-confirmed) from a detail surface. The playlist list observes this to reload,
-/// so the deleted playlist disappears on return without a manual refresh — and without an `.onAppear` reload.
+/// Announces that the server confirmed a playlist deletion made from a detail screen. The playlist
+/// list reloads on this, so the playlist is already gone when the user returns, with no manual
+/// refresh and no reload in `.onAppear`.
 func postPlaylistDeleted() {
-    NotificationCenter.default.post(name: .lumaPlaylistDeleted, object: nil)
+    postLumaRoute(.lumaPlaylistDeleted, details: nil)
+}
+
+/// Posts `name` on the default center with no sender object.
+private func postLumaRoute(_ name: Notification.Name, details: [AnyHashable: Any]?) {
+    NotificationCenter.default.post(name: name, object: nil, userInfo: details)
 }
 
 extension Notification.Name {
-    nonisolated static let lumaDownloadCompleted = Notification.Name("luma.downloadCompleted")
-    nonisolated static let lumaTogglePlayPause = Notification.Name("luma.togglePlayPause")
-    nonisolated static let lumaSkipNext = Notification.Name("luma.skipNext")
-    nonisolated static let lumaSkipPrevious = Notification.Name("luma.skipPrevious")
-    nonisolated static let lumaFocusSearch = Notification.Name("luma.focusSearch")
-    nonisolated static let lumaSearchInApp = Notification.Name("luma.searchInApp")
-    nonisolated static let lumaToggleShuffle = Notification.Name("luma.toggleShuffle")
-    nonisolated static let lumaToggleRepeat = Notification.Name("luma.toggleRepeat")
-    nonisolated static let lumaToggleQueue = Notification.Name("luma.toggleQueue")
-    nonisolated static let lumaOpenFullPlayer = Notification.Name("luma.openFullPlayer")
-    nonisolated static let lumaOpenFullPlayerLyrics = Notification.Name("luma.openFullPlayerLyrics")
-    /// Opens Luma's in-app Audio Quality settings from the player quality card.
-    nonisolated static let lumaOpenAudioQualitySettings = Notification.Name("luma.openAudioQualitySettings")
-    nonisolated static let lumaSelectAlbums = Notification.Name("luma.selectAlbums")
-    nonisolated static let lumaNavigateToAlbum    = Notification.Name("lumaNavigateToAlbum")
-    nonisolated static let lumaNavigateToArtist   = Notification.Name("lumaNavigateToArtist")
-    nonisolated static let lumaNavigateToPlaylist = Notification.Name("lumaNavigateToPlaylist")
-    nonisolated static let lumaPlaylistDeleted    = Notification.Name("luma.playlistDeleted")
-    /// Posted after server credentials are saved or the active server changes — clients should drop cached API sessions and Home should reload.
-    nonisolated static let lumaServerCredentialsChanged = Notification.Name("luma.serverCredentialsChanged")
-    /// Posted after a star/unstar or favorites sync so Library can refresh the top Favorites shelf.
-    nonisolated static let lumaFavoritesChanged = Notification.Name("luma.favoritesChanged")
-    /// AirPlay / route picker sheet is about to appear — pause Apple Translation so it can’t fight the picker or underrun audio.
-    nonisolated static let lumaRoutePickerWillPresent = Notification.Name("luma.routePickerWillPresent")
-    /// Route picker sheet dismissed — safe to resume a deferred translation.
-    nonisolated static let lumaRoutePickerDidDismiss = Notification.Name("luma.routePickerDidDismiss")
+    // MARK: Library and downloads
+    nonisolated static let lumaDownloadCompleted = Notification.Name(rawValue: "luma.downloadCompleted")
+
+    // MARK: Search
+    nonisolated static let lumaFocusSearch = Notification.Name(rawValue: "luma.focusSearch")
+    nonisolated static let lumaSearchInApp = Notification.Name(rawValue: "luma.searchInApp")
+
+    // MARK: Player surfaces
+    nonisolated static let lumaOpenFullPlayer = Notification.Name(rawValue: "luma.openFullPlayer")
+    nonisolated static let lumaOpenFullPlayerLyrics = Notification.Name(rawValue: "luma.openFullPlayerLyrics")
+
+    // MARK: Navigation
+    nonisolated static let lumaNavigateToAlbum = Notification.Name(rawValue: "lumaNavigateToAlbum")
+    nonisolated static let lumaNavigateToArtist = Notification.Name(rawValue: "lumaNavigateToArtist")
+    nonisolated static let lumaNavigateToPlaylist = Notification.Name(rawValue: "lumaNavigateToPlaylist")
+    nonisolated static let lumaPlaylistDeleted = Notification.Name(rawValue: "luma.playlistDeleted")
+
+    // MARK: Account and library state
+    /// Sent when server credentials are saved or the active server changes. Cached API sessions
+    /// must be dropped, and Home reloads.
+    nonisolated static let lumaServerCredentialsChanged = Notification.Name(rawValue: "luma.serverCredentialsChanged")
+    /// Sent after a star or unstar, or a favourites sync, so Library can refresh its Favorites shelf.
+    nonisolated static let lumaFavoritesChanged = Notification.Name(rawValue: "luma.favoritesChanged")
+
+    // MARK: Route picker
+    /// The AirPlay route picker is about to appear. Apple Translation pauses so it cannot compete
+    /// with the picker or starve audio.
+    nonisolated static let lumaRoutePickerWillPresent = Notification.Name(rawValue: "luma.routePickerWillPresent")
+    /// The route picker was dismissed; a deferred translation may resume.
+    nonisolated static let lumaRoutePickerDidDismiss = Notification.Name(rawValue: "luma.routePickerDidDismiss")
 }

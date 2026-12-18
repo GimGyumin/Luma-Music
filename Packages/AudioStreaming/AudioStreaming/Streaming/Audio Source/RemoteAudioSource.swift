@@ -32,6 +32,9 @@ public class RemoteAudioSource: AudioStreamSource {
     private var probeRequest: NetworkDataStream?
     private var requestGeneration: UInt64 = 0
     private var reconnectAttempts = 0
+    private var bytesSinceReconnect = 0
+    /// This much new audio proves a continuation works, so a later drop gets its own attempts.
+    static let reconnectResetBytes = 256 * 1024
     private var requestedHTTPByteOffset = 0
 
     private var additionalRequestHeaders: [String: String]
@@ -58,6 +61,7 @@ public class RemoteAudioSource: AudioStreamSource {
     public let underlyingQueue: DispatchQueue
     let streamOperationQueue: OperationQueue
     let netStatusService: NetStatusProvider
+    private var networkServiceStarted = false
     var waitingForNetwork = false
     let retrierTimeout: Retrier
 
@@ -91,7 +95,6 @@ public class RemoteAudioSource: AudioStreamSource {
         streamOperationQueue.name = "remote.audio.source.data.stream.queue"
         retrierTimeout = retrier
         mp4Restructure = RemoteMp4Restructure(url: url, networking: networkingClient)
-        startNetworkService()
     }
     
     convenience init(networking: NetworkingClient,
@@ -144,8 +147,12 @@ public class RemoteAudioSource: AudioStreamSource {
     public func close() {
         requestGeneration &+= 1
         waitingForNetwork = false
-        probeRequest?.cancel()
+        if let probe = probeRequest {
+            probe.cancel()
+            networkingClient.remove(task: probe)
+        }
         probeRequest = nil
+        mp4Restructure.cancelPendingRequest()
         retrierTimeout.cancel()
         streamOperationQueue.isSuspended = false
         streamOperationQueue.cancelAllOperations()
@@ -198,6 +205,13 @@ public class RemoteAudioSource: AudioStreamSource {
     }
 
     private func performOpen(seek seekOffset: Int) {
+        // Started on first open rather than in init: queued gapless entries that are never
+        // opened no longer each register a path monitor and wake on every network change.
+        // NWPathMonitor cannot restart after cancel, so it runs until the source is released.
+        if !networkServiceStarted {
+            networkServiceStarted = true
+            startNetworkService()
+        }
         if seekOffset == 0 {
             initialRequest { [weak self] in
                 guard let self else { return }
@@ -247,6 +261,9 @@ public class RemoteAudioSource: AudioStreamSource {
             case let .response(urlResponse):
                 self.parseResponseHeader(response: urlResponse)
                 task.cancel()
+                // Unregister it too: the client keeps every stream it creates until removed,
+                // so each open or reconnect from byte zero otherwise left one behind.
+                self.networkingClient.remove(task: task)
                 self.probeRequest = nil
                 guard generation == self.requestGeneration else { return }
                 completion()
@@ -324,6 +341,8 @@ public class RemoteAudioSource: AudioStreamSource {
             delegate?.errorOccurred(source: self, error: NetworkError.missingData)
             return
         }
+        bytesSinceReconnect += audioData.count
+        if bytesSinceReconnect >= Self.reconnectResetBytes { reconnectAttempts = 0 }
         addStreamOperation { [weak self] in
             guard let self = self else { return }
             if self.shouldTryParsingIcycastHeaders {
@@ -459,6 +478,7 @@ public class RemoteAudioSource: AudioStreamSource {
             return
         }
         reconnectAttempts += 1
+        bytesSinceReconnect = 0
         seek(at: position)
     }
 

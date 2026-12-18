@@ -1,3 +1,10 @@
+// Luma — Music client for Subsonic/OpenSubsonic servers
+// Copyright holders: see COPYRIGHT and NOTICE in the project root.
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 import SwiftUI
 
 /// Generate the public link only when a receiving app requests the dragged URL.
@@ -13,8 +20,7 @@ private struct MusicShareDragModifier: ViewModifier {
                 let server = container.serverService
                 let options = ShareSettings.shared.makeOptions(trackTitle: title)
                 return MusicShareDragProvider.make(title: title) {
-                    let client = try await server.makeSwiftSonicClient()
-                    return try await client.createShareURL(id: itemID, options: options)
+                    try await ShareService.createShare(id: itemID, options: options, serverService: server)
                 }
             }
         } else {

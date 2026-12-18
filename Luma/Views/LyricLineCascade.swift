@@ -76,8 +76,12 @@ struct LyricLineCascadeModifier: ViewModifier {
     let enabled: Bool
 
     func body(content: Content) -> some View {
-        let participates = enabled && motion.travel > 0 && row > motion.target - 6 && row <= motion.target + 6
-        return content.keyframeAnimator(initialValue: 0.0, trigger: motion.revision) { view, elapsed in
+        // A row only moves when it sits below some impulse's target, so rows at or above the
+        // lowest target never need a 1.4 s per-frame keyframe evaluation on each line change.
+        let lowestTarget = motion.history.reduce(motion.target) { min($0, $1.target) }
+        let participates = enabled && motion.travel > 0 && row > max(motion.target - 6, lowestTarget)
+            && row <= motion.target + 6
+        return content.keyframeAnimator(initialValue: 0.0, trigger: participates ? motion.revision : 0) { view, elapsed in
             view.offset(y: participates ? motion.offset(row: row, elapsed: elapsed) : 0)
         } keyframes: { _ in
             MoveKeyframe(0.0)
@@ -94,7 +98,7 @@ nonisolated enum LyricScrollConfiguration {
     static let maximumVelocity = 2200.0 // points / second for a settled critical response
 
     static func spring(intervalMs: Double?, distance: CGFloat?) -> Spring {
-        let base = AMLLSpringPolicy.position(seeking: false, intervalMs: intervalMs)
+        let base = LyricScrollSpring.parameters(seeking: false, lineIntervalMs: intervalMs)
         let omega = sqrt(base.stiffness)
         // Long translated/wrapped blocks must not shoot through a short viewport.
         let limited = distance.map { min(omega, maximumVelocity * exp(1) / max(1, Double(abs($0)))) } ?? omega

@@ -56,16 +56,20 @@ actor DescriptionCache {
 
     // MARK: - Public
 
-    /// Returns cached text when fresh; `nil` when missing or past TTL.
-    func text(
-        kind: Kind,
-        name: String,
-        artist: String? = nil,
-        musicBrainzId: String? = nil
-    ) -> String? {
-        guard let hit = lookup(kind: kind, name: name, artist: artist, musicBrainzId: musicBrainzId),
-              !hit.needsRefresh else { return nil }
-        return hit.text
+    func appleEditorial(albumIdentity: String, language: AppLanguage) -> Lookup? {
+        let key = appleEditorialKey(albumIdentity: albumIdentity, language: language)
+        guard let entry = memory[key] ?? readDisk(key: key) else { return nil }
+        memory[key] = entry
+        return makeLookup(entry)
+    }
+
+    func storeAppleEditorial(_ text: String, albumIdentity: String, language: AppLanguage) {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        let entry = Entry(text: text, source: .appleMusic, savedAt: Date())
+        let key = appleEditorialKey(albumIdentity: albumIdentity, language: language)
+        memory[key] = entry
+        writeDisk(key: key, entry: entry)
     }
 
     /// Returns a cache hit even when stale (for immediate display). Check `needsRefresh`.
@@ -133,7 +137,23 @@ actor DescriptionCache {
         }
     }
 
+    func clearAppleEditorial() {
+        memory = memory.filter { $0.value.source != .appleMusic }
+        let files = (try? FileManager.default.contentsOfDirectory(at: cacheDirectory,
+            includingPropertiesForKeys: nil, options: .skipsHiddenFiles)) ?? []
+        for file in files {
+            guard let data = try? Data(contentsOf: file),
+                  let entry = try? JSONDecoder().decode(Entry.self, from: data),
+                  entry.source == .appleMusic else { continue }
+            try? FileManager.default.removeItem(at: file)
+        }
+    }
+
     // MARK: - Private
+
+    private func appleEditorialKey(albumIdentity: String, language: AppLanguage) -> String {
+        "apple-editorial|\(language.code)|\(albumIdentity)"
+    }
 
     private func makeLookup(_ entry: Entry) -> Lookup {
         let age = Date().timeIntervalSince(entry.savedAt)

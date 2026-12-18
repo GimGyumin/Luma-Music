@@ -3,7 +3,6 @@
 // Licensed under the Mozilla Public License 2.0.
 // See LICENSE file in the project root for full license information.
 
-#if os(iOS)
 import Foundation
 import Combine
 import MediaAccessibility
@@ -54,7 +53,7 @@ final class MusicHapticsController: ObservableObject {
         // returns false early / hits sandbox 159 while haptics still attach later.
         statusObserverToken = MAMusicHapticsManager.shared.addStatusObserver { [weak self] isrc, active in
             Logger.player.info(
-                "Music Haptics status isrc=\(isrc, privacy: .public) active=\(active, privacy: .public)"
+                "Music Haptics status isrc=\(isrc, privacy: .private) active=\(active, privacy: .public)"
             )
             Task { @MainActor [weak self] in
                 self?.isSystemActive = active
@@ -72,10 +71,6 @@ final class MusicHapticsController: ObservableObject {
         if let statusObserverToken {
             MAMusicHapticsManager.shared.removeStatusObserver(statusObserverToken)
         }
-    }
-
-    var isSupportedByHardware: Bool {
-        true
     }
 
     /// User preference (Settings) AND system Accessibility toggle.
@@ -122,4 +117,3 @@ final class MusicHapticsController: ObservableObject {
     }
 
 }
-#endif

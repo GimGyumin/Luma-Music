@@ -1,62 +1,79 @@
-// Luma
-// Copyright (C) 2026 Mathieu Dubart
-//
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
+// Luma — Music client for Subsonic/OpenSubsonic servers
+// Copyright (C) 2026 Kyumin
+// Licensed under the Mozilla Public License 2.0.
+// See LICENSE file in the project root for full license information.
 
 import SwiftUI
 
-/// Displays a short code string that the user can tap to copy to the clipboard.
-/// Shows a 1.5 s checkmark-and-accent feedback after a successful copy.
-/// Uses SensoryFeedback for haptics — no platform conditionals needed in this file.
+/// A small monospaced diagnostic code that copies itself to the clipboard when tapped,
+/// briefly turning accent coloured with a checkmark to confirm.
 struct CopyableCodeLabel: View {
     let code: String
 
+    /// How long the copied confirmation stays up after the last tap.
+    private static let confirmationDuration: Duration = .seconds(1.5)
+
     @State private var isCopied = false
-    @State private var feedbackTask: Task<Void, Never>?
+    @State private var resetTask: Task<Void, Never>?
 
     var body: some View {
         HStack(spacing: LumaSpacing.xs) {
-            Text(code)
-                .font(.system(.caption, design: .monospaced))
+            Text(verbatim: code)
+                .font(.caption.monospaced())
                 .foregroundStyle(isCopied ? LumaColors.accent : LumaColors.SemanticLabel.tertiary)
-
             if isCopied {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.caption)
                     .foregroundStyle(LumaColors.accent)
-                    .transition(.scale(scale: 0.6).combined(with: .opacity))
+                    .transition(.scale.combined(with: .opacity))
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
         .onTapGesture { copyCode() }
-        .animation(.easeInOut(duration: 0.15), value: isCopied)
-        .sensoryFeedback(.impact(intensity: 0.5), trigger: isCopied) { _, newValue in newValue }
-        .accessibilityLabel("Error code \(code)")
-        .accessibilityHint("Double tap to copy")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilityLabelText)
+        .accessibilityHint(String(localized: "Double tap to copy", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
         .accessibilityAddTraits(.isButton)
+        .accessibilityAction { copyCode() }
         .onDisappear {
-            feedbackTask?.cancel()
+            resetTask?.cancel()
+            resetTask = nil
+            isCopied = false
         }
     }
 
+    private var accessibilityLabelText: String {
+        String(localized: "Error code \(code)", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
+    }
+
+    // MARK: Actions
+
+    /// Copies the code and (re)starts the confirmation period.
     private func copyCode() {
         PlatformPasteboard.copy(code)
-        feedbackTask?.cancel()
-        isCopied = true
-        feedbackTask = Task {
-            try? await Task.sleep(for: .seconds(1.5))
-            guard !Task.isCancelled else { return }
-            isCopied = false
+        if !isCopied {
+            HapticFeedback.light.trigger()
+        }
+        withAnimation(.easeInOut(duration: 0.15)) {
+            isCopied = true
+        }
+        resetTask?.cancel()
+        resetTask = Task {
+            try? await Task.sleep(for: Self.confirmationDuration)
+            if Task.isCancelled { return }
+            withAnimation(.easeInOut(duration: 0.15)) {
+                isCopied = false
+            }
         }
     }
 }
 
-// MARK: - Preview
-
-#Preview("CopyableCodeLabel") {
-    CopyableCodeLabel(code: "E-DNS")
-        .padding()
+#Preview {
+    VStack(alignment: .leading, spacing: LumaSpacing.m) {
+        CopyableCodeLabel(code: "dns-failure")
+        CopyableCodeLabel(code: "subsonic-70: Not found")
+        CopyableCodeLabel(code: "NSURLErrorDomain -1200")
+    }
+    .padding()
 }

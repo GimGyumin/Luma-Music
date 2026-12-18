@@ -13,11 +13,17 @@ protocol MediaResolverProtocol: AnyObject, Sendable {
     func resolve(songId: String, serverId: UUID, song: DisplayableSong?) async throws -> MediaSource
     func resolveOriginal(songId: String, serverId: UUID, song: DisplayableSong?) async throws -> MediaSource
     func resolveLosslessUpgrade(song: DisplayableSong, serverId: UUID) async throws -> MediaSource?
+    func recoveryStream(song: DisplayableSong, serverID: UUID, format: CacheFormat) async throws -> MediaSource?
+    /// The same song from a request that can start at any position, or nil when
+    /// `source` already can.
+    func positionableSource(replacing source: MediaSource, songID: String, serverID: UUID) async throws -> MediaSource?
     func preferredAtmosDownloadSong(for song: DisplayableSong, serverId: UUID) async -> DisplayableSong?
     func resolveRadio(_ station: InternetRadioStation) async throws -> MediaSource
 }
 
 extension MediaResolverProtocol {
+    func recoveryStream(song: DisplayableSong, serverID: UUID, format: CacheFormat) async throws -> MediaSource? { nil }
+    func positionableSource(replacing source: MediaSource, songID: String, serverID: UUID) async throws -> MediaSource? { nil }
     func preferredAtmosDownloadSong(for song: DisplayableSong, serverId: UUID) async -> DisplayableSong? { nil }
     func resolveLosslessUpgrade(song: DisplayableSong, serverId: UUID) async throws -> MediaSource? { nil }
     func resolveOriginal(songId: String, serverId: UUID, song: DisplayableSong?) async throws -> MediaSource {

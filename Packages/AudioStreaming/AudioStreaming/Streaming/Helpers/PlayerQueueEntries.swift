@@ -34,6 +34,10 @@ final class PlayerQueueEntries {
         upcoming = Queue<AudioEntry>()
     }
 
+    func firstBuffered() -> AudioEntry? {
+        lock.withLock { bufferring.peek() }
+    }
+
     /// Returns an array containing all items in the queue for the specified `type`.
     ///
     /// - Note: This method returns the items in the queue without removing them.

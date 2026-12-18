@@ -7,25 +7,18 @@ import SwiftUI
 import SwiftSonic
 import OSLog
 
+/// The account's starred songs, albums and artists, each in its own list section.
 struct FavoritesView: View {
     @Environment(\.appContainer) private var container
-    @State private var viewModel: FavoritesViewModel?
+    @State private var favoritesModel: LibraryPageModel<FavoritesContent>?
     @State private var songToAddToPlaylist: DisplayableSong?
-    @Namespace private var albumZoomNamespace
+    @Namespace private var zoomNamespace
 
     var body: some View {
         VStack(spacing: 0) {
-            #if os(macOS)
-            MacLibraryHeader(
-                title: String(localized: "Favorites", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
-                searchText: .constant(""),
-                searchPrompt: "",
-                showsSearch: false
-            ) { EmptyView() }
-            #endif
 
             Group {
-                if let vm = viewModel {
+                if let vm = favoritesModel {
                     content(vm)
                         .transition(.opacity)
                 } else {
@@ -33,46 +26,37 @@ struct FavoritesView: View {
                 }
             }
         }
-        .lumaContentReveal(isReady: viewModel.map {
-            !($0.isLoading && $0.songs.isEmpty && $0.albums.isEmpty && $0.artists.isEmpty)
-        } ?? false)
+        .lumaContentReveal(isReady: favoritesModel.map { !($0.isLoading && $0.content.isEmpty) } ?? false)
         .lumaContentWidth()
         .navigationTitle(String(localized: "Favorites", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
         .navigationBarTitleDisplayModeInline()
         .onAppear {
-            guard let svc = container?.libraryService else { return }
-            if viewModel == nil { viewModel = FavoritesViewModel(libraryService: svc) }
+            if favoritesModel == nil, let library = container?.libraryService {
+                favoritesModel = LibraryPageModel.favorites(from: library)
+            }
         }
-        .task { await viewModel?.load() }
+        .task { await favoritesModel?.load() }
     }
 
     @ViewBuilder
-    private func content(_ vm: FavoritesViewModel) -> some View {
-        let isEmpty = vm.songs.isEmpty && vm.albums.isEmpty && vm.artists.isEmpty
-        if vm.isLoading && isEmpty {
+    private func content(_ model: LibraryPageModel<FavoritesContent>) -> some View {
+        let nothingYet = model.content.isEmpty
+        if nothingYet, model.isLoading {
             LoadingStateView()
-        } else if let error = vm.error, isEmpty {
-            EmptyStateView(
-                systemImage: "exclamationmark.triangle",
-                title: "Unable to Load Favorites",
-                subtitle: error.displayMessage,
-                action: .init(label: "Retry") { Task { await vm.load() } }
-            )
-        } else if isEmpty {
-            EmptyStateView(
-                systemImage: "star",
-                title: "No favorites yet",
-                subtitle: "Songs, albums, and artists you favorite will appear here."
-            )
+        } else if nothingYet, let loadError = model.error {
+            LoadFailureView(
+                title: String(localized: "Unable to Load Favorites", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
+                error: loadError) { await model.load() }
+        } else if nothingYet {
+            EmptyStateView(systemImage: "star", title: "No favorites yet", subtitle: "Songs, albums, and artists you favorite will appear here.")
         } else {
-            let displayableSongs = vm.songs.map { DisplayableSong(from: $0) }
             List {
-                songsSection(displayableSongs)
-                albumsSection(vm.albums)
-                artistsSection(vm.artists)
+                songsSection(model.content.songs.map { DisplayableSong(from: $0) })
+                albumsSection(model.content.albums)
+                artistsSection(model.content.artists)
             }
             .listStyle(.plain)
-            .refreshable { await vm.load() }
+            .refreshable { await model.load() }
             .miniPlayerBottomMargin()
             .sheet(item: $songToAddToPlaylist) { song in
                 AddToPlaylistSheet(song: song)
@@ -81,43 +65,13 @@ struct FavoritesView: View {
         }
     }
 
+    // MARK: - Songs
+
     @ViewBuilder
     private func songsSection(_ songs: [DisplayableSong]) -> some View {
         if !songs.isEmpty {
-            Section("Songs") {
-                HStack(spacing: 12) {
-                    Button {
-                        Task {
-                            try? await container?.playerService.play(tracks: songs, startIndex: 0)
-                        }
-                    } label: {
-                        Label("Play", systemImage: "play.fill")
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 10)
-                    }
-                    .buttonStyle(.bordered)
-                    .tint(.white)
-                    .foregroundStyle(.white)
-
-                    Button {
-                        Task {
-                            let idx = Int.random(in: 0..<songs.count)
-                            try? await container?.playerService.play(tracks: songs, startIndex: idx)
-                            if container?.playerState.isShuffled != true {
-                                await container?.playerService.toggleShuffle()
-                            }
-                        }
-                    } label: {
-                        Label("Shuffle", systemImage: "shuffle")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.bordered)
-                    .tint(.white)
-                    .foregroundStyle(.white)
-                }
-                .listRowSeparator(.hidden)
-                .listRowBackground(Color.clear)
-                .padding(.vertical, 4)
+            Section {
+                quickPlayRow(for: songs)
 
                 ForEach(Array(songs.enumerated()), id: \.element.id) { index, song in
                     Button {
@@ -125,7 +79,7 @@ struct FavoritesView: View {
                             do {
                                 try await container?.playerService.play(tracks: songs, startIndex: index)
                             } catch {
-                                Logger.player.error("[PLAYBACK] play failed: \(error, privacy: .public)")
+                                Logger.player.error("[PLAYBACK] play failed: \(error.logSummary, privacy: .public)")
                             }
                         }
                     } label: {
@@ -135,43 +89,88 @@ struct FavoritesView: View {
                     .buttonStyle(.plain)
                     .accessibilityHint(String(localized: "Play", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
                 }
+            } header: {
+                Text("Songs")
+            }
+        }
+    }
+
+    /// The Play and Shuffle buttons shown above the favourite songs.
+    private func quickPlayRow(for songs: [DisplayableSong]) -> some View {
+        HStack(spacing: 12) {
+            Button {
+                Task { await startPlayback(of: songs, shuffled: false) }
+            } label: {
+                Label("Play", systemImage: "play.fill")
+                    .frame(maxWidth: .infinity)
+                    .padding(EdgeInsets(top: 10, leading: 0, bottom: 10, trailing: 0))
+            }
+            .favoritesQuickPlayStyle()
+
+            Button {
+                Task { await startPlayback(of: songs, shuffled: true) }
+            } label: {
+                Label("Shuffle", systemImage: "shuffle")
+                    .frame(maxWidth: .infinity)
+            }
+            .favoritesQuickPlayStyle()
+        }
+        .listRowSeparator(.hidden)
+        .listRowBackground(Color.clear)
+        .padding(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+    }
+
+    /// Plays `songs` from the top, or from a random song with shuffle switched on.
+    private func startPlayback(of songs: [DisplayableSong], shuffled: Bool) async {
+        guard let container else { return }
+        let firstIndex = shuffled ? (songs.indices.randomElement() ?? 0) : 0
+        try? await container.playerService.play(tracks: songs, startIndex: firstIndex)
+        if shuffled, !container.playerState.isShuffled {
+            await container.playerService.toggleShuffle()
+        }
+    }
+
+    // MARK: - Albums and artists
+
+    @ViewBuilder
+    private func albumsSection(_ favouriteAlbums: [AlbumID3]) -> some View {
+        if !favouriteAlbums.isEmpty {
+            Section {
+                ForEach(favouriteAlbums) { entry in
+                    AlbumNavigationLink(album: entry, namespace: zoomNamespace) { sourceID, namespace in
+                        AlbumRow(albumId: entry.id, name: entry.shownName, artist: entry.shownArtist,
+                                 year: entry.year, coverArtId: entry.coverArt,
+                                 zoomSourceId: sourceID, zoomNamespace: namespace)
+                    }
+                }
+            } header: {
+                Text("Albums")
             }
         }
     }
 
     @ViewBuilder
-    private func albumsSection(_ albums: [AlbumID3]) -> some View {
-        if !albums.isEmpty {
-            Section("Albums") {
-                ForEach(albums) { album in
-                    AlbumNavigationLink(album: album, namespace: albumZoomNamespace) { sourceID, namespace in
-                        AlbumRow(
-                            albumId: album.id,
-                            name: album.name,
-                            artist: album.artist,
-                            year: album.year,
-                            coverArtId: album.coverArt,
-                            zoomSourceId: sourceID,
-                            zoomNamespace: namespace
-                        )
+    private func artistsSection(_ favouriteArtists: [ArtistID3]) -> some View {
+        if !favouriteArtists.isEmpty {
+            Section {
+                ForEach(favouriteArtists) { entry in
+                    NavigationLink(value: HomeDestination.artistById(id: entry.id, name: entry.name, coverArtId: entry.coverArt)) {
+                        ArtistRow(artist: entry)
                     }
+                    .artistLongPressMenu(entry)
                 }
+            } header: {
+                Text("Artists")
             }
         }
     }
+}
 
-    @ViewBuilder
-    private func artistsSection(_ artists: [ArtistID3]) -> some View {
-        if !artists.isEmpty {
-            Section("Artists") {
-                ForEach(artists) { artist in
-                    NavigationLink(value: HomeDestination.artistById(id: artist.id, name: artist.name,
-                                                                      coverArtId: artist.coverArt)) {
-                        ArtistRow(artist: artist)
-                    }
-                    .artistLongPressMenu(artist)
-                }
-            }
-        }
+private extension View {
+    /// White bordered look shared by the Play and Shuffle buttons.
+    func favoritesQuickPlayStyle() -> some View {
+        buttonStyle(.bordered)
+            .tint(.white)
+            .foregroundStyle(.white)
     }
 }

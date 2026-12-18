@@ -3,7 +3,6 @@
 // Licensed under the Mozilla Public License 2.0.
 // See LICENSE file in the project root for full license information.
 
-#if os(iOS)
 import UIKit
 
 /// iPhone rotates only while Now Playing is presented; iPad supports both directions.
@@ -11,15 +10,26 @@ import UIKit
 final class LumaAppDelegate: NSObject, UIApplicationDelegate {
     private(set) var isFullPlayerPresented = false
     private var portraitReturnTask: Task<Void, Never>?
+    /// Owned here so a watch message is heard even when the app is launched with no scene.
+    let watchConnection = PhoneWatchConnection()
 
     func application(
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
         DiagnosticsBootstrap.start()
+        // Test hosts must not take over the device's watch link.
+        if NSClassFromString("XCTestCase") == nil,
+           !ProcessInfo.processInfo.arguments.contains("--luma-ui-testing") {
+            watchConnection.activate()
+        }
         NotificationCenter.default.addObserver(self, selector: #selector(playerPresentationChanged(_:)),
             name: .lumaFullPlayerPresentationChanged, object: nil)
         return true
+    }
+
+    func applicationWillTerminate(_ application: UIApplication) {
+        WidgetSyncService.publishStoppedAtTermination()
     }
 
     func application(
@@ -97,4 +107,3 @@ final class LumaAppDelegate: NSObject, UIApplicationDelegate {
         }
     }
 }
-#endif

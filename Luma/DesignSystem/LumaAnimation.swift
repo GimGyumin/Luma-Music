@@ -10,6 +10,9 @@ enum LumaAnimation {
     /// Theme / dominant-color settles (album, artist, player).
     static let theme = Animation.spring(response: 0.45, dampingFraction: 0.86)
 
+    /// Player colours following a new song. Matches the background crossfade.
+    static let trackChange = Animation.easeInOut(duration: 0.3)
+
     /// Sheets, overlays, centered cards (alert-like).
     static let present = Animation.spring(response: 0.42, dampingFraction: 0.72)
 
@@ -28,6 +31,10 @@ enum LumaAnimation {
     /// Auto-scroll to the playing lyric. A non-overshooting curve keeps the viewport
     /// synchronized with the line-emphasis handoff when consecutive cues are close.
     static let lyricScroll = Animation.smooth(duration: 0.38)
+
+    /// Lyrics dimming on pause and brightening on play (observed in Apple Music at
+    /// about 200 ms; see `APPLE_RESEARCH_APPLICATION_AUDIT.md`).
+    static let lyricPlaybackDim = Animation.easeOut(duration: 0.2)
 
     /// Reduce-motion fallbacks.
     static func present(reduceMotion: Bool) -> Animation {

@@ -1,3 +1,10 @@
+// Luma — Music client for Subsonic/OpenSubsonic servers
+// Copyright holders: see COPYRIGHT and NOTICE in the project root.
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 import SwiftUI
 import SwiftSonic
 
@@ -21,8 +28,8 @@ struct CurrentPlaybackSettingsView: View {
             if let state = container?.playerState, state.currentTrack != nil || state.currentRadio != nil {
                 Section {
                     if let song = state.currentTrack {
-                        Text(song.title).font(.headline)
-                        if let artist = song.artist { Text(artist).foregroundStyle(.secondary) }
+                        Text(song.shownTitle).font(.headline)
+                        if let artist = song.shownArtist { Text(artist).foregroundStyle(.secondary) }
                     } else if let radio = state.currentRadio {
                         Text(radio.name).font(.headline)
                     }
@@ -33,6 +40,25 @@ struct CurrentPlaybackSettingsView: View {
                         LabeledContent("Playback method", value: details.method.usesOriginalName
                             ? details.method.rawValue : localized(details.method.rawValue))
                         LabeledContent("Playback engine", value: details.engine)
+                        if details.isMixingTracks {
+                            LabeledContent("Song Transitions", value: localized("Mixing two tracks"))
+                        } else if details.usesTransitionFallback {
+                            LabeledContent("Song Transitions", value: localized("Overlap unavailable for this playback path"))
+                        }
+                        if let mix = details.lastAutoMix {
+                            LabeledContent("Last AutoMix transition", value: localized(mix.style.displayKey))
+                            if mix.duration > 0 {
+                                LabeledContent("Transition length",
+                                    value: String(format: localized("%.1f s"), locale: AppUILanguage.locale, mix.duration))
+                            }
+                            if mix.incomingRate != 1 {
+                                LabeledContent("Tempo match", value: String(format: "%+.1f %%", (mix.incomingRate - 1) * 100))
+                            }
+                        }
+                        if details.incomingOverlapSeconds > 0 {
+                            LabeledContent("Overlap with previous song",
+                                value: String(format: localized("%.1f s"), locale: AppUILanguage.locale, details.incomingOverlapSeconds))
+                        }
                         if let sampleRate = details.audioSessionSampleRate {
                             LabeledContent("Audio session sample rate", value: "\(Int(sampleRate)) Hz")
                         }
@@ -40,9 +66,27 @@ struct CurrentPlaybackSettingsView: View {
                         if details.replayGainStatus == .applied {
                             LabeledContent("Applied gain", value: String(format: "%+.1f dB", details.appliedGainDB))
                         }
+                        if details.gainSource != .none {
+                            LabeledContent("Loudness source", value: details.gainSource.rawValue)
+                        }
+                        if details.clippingPrevented {
+                            LabeledContent("Peak limiting", value: "Gain reduced below full scale")
+                        }
                         if let codec = details.actualCodec {
                             LabeledContent("Actual codec", value: codec)
                         }
+                        if let delivery = details.delivery, !delivery.summary.isEmpty {
+                            LabeledContent("Delivered format", value: delivery.summary)
+                        }
+                        if let observation = details.streamObservation {
+                            if let throughput = observation.throughputKbps {
+                                LabeledContent("Measured throughput", value: "\(throughput) kbps")
+                            }
+                            if observation.numberOfStalls > 0 {
+                                LabeledContent("Stream stalls", value: "\(observation.numberOfStalls)")
+                            }
+                        }
+                        LabeledContent("Spatial audio", value: details.spatialOutput.label)
                         if let codec = details.requestedCodec {
                             LabeledContent("Requested codec", value: codec)
                         }
@@ -93,7 +137,7 @@ struct CurrentPlaybackSettingsView: View {
             while !Task.isCancelled {
                 let snapshot = await player.playbackDetails()
                 guard !Task.isCancelled else { return }
-                details = snapshot
+                if details != snapshot { details = snapshot }
                 do { try await Task.sleep(for: .seconds(1)) } catch { return }
             }
         }

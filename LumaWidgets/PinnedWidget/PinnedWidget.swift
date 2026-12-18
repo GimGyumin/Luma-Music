@@ -6,34 +6,29 @@
 import WidgetKit
 import SwiftUI
 
+/// Home Screen widget that opens the albums, playlists and artists pinned in the app.
 struct PinnedWidget: Widget {
     let kind = WidgetKind.pinned
 
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: kind, provider: PinnedProvider()) { entry in
-            PinnedWidgetView(entry: entry)
+        StaticConfiguration(kind: kind, provider: PinnedProvider()) {
+            PinnedWidgetView(entry: $0)
         }
-        .configurationDisplayName(Text(WidgetChrome.text(korean: "고정", english: "Pinned")))
-        .description(Text(WidgetChrome.text(
-            korean: "고정한 항목에 빠르게 접근합니다.",
-            english: "Quick access to the albums, playlists and artists you've pinned."
-        )))
+        .configurationDisplayName(galleryName)
+        .description(galleryDescription)
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
     }
-}
 
-struct PinnedWidgetView: View {
-    let entry: PinnedEntry
-    @Environment(\.widgetFamily) private var family
+    /// Name shown in the widget gallery.
+    private var galleryName: Text {
+        Text(WidgetChrome.text(korean: "고정", english: "Pinned"))
+    }
 
-    var body: some View {
-        switch family {
-        case .systemLarge:
-            PinnedLargeView(entry: entry)
-        case .systemSmall:
-            PinnedSmallView(entry: entry)
-        default:
-            PinnedMediumView(entry: entry)
-        }
+    /// One-line summary shown under the name in the widget gallery.
+    private var galleryDescription: Text {
+        Text(WidgetChrome.text(
+            korean: "고정한 항목에 빠르게 접근합니다.",
+            english: "Quick access to the albums, playlists and artists you've pinned."
+        ))
     }
 }

@@ -8,12 +8,20 @@ import SwiftUI
 enum SettingsOnOffChoice: CaseIterable, SettingsChoiceItem {
     case on, off
 
-    init(_ enabled: Bool) { self = enabled ? .on : .off }
-
     var choiceTitle: String {
         self == .on
             ? String(localized: "On", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
             : String(localized: "Off", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
+    }
+}
+
+extension DolbyAtmosMode: SettingsChoiceItem {
+    var choiceTitle: String {
+        switch self {
+        case .automatic: String(localized: "Automatic", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
+        case .on: SettingsOnOffChoice.on.choiceTitle
+        case .off: SettingsOnOffChoice.off.choiceTitle
+        }
     }
 }
 
@@ -24,28 +32,19 @@ struct DolbyAtmosSettingsView: View {
     var body: some View {
         Form {
             Section {
-                ForEach(SettingsOnOffChoice.allCases, id: \.self) { choice in
-                    Button {
-                        settings.preferDolbyAtmos = choice == .on
-                        Task { await container?.playerService.playbackVariantSettingsDidChange() }
-                    } label: {
-                        HStack {
-                            Text(choice.choiceTitle).foregroundStyle(.primary)
-                            Spacer()
-                            Image(systemName: "checkmark")
-                                .font(.body.weight(.semibold))
-                                .foregroundStyle(LumaColors.controlAccent)
-                                .opacity(SettingsOnOffChoice(settings.preferDolbyAtmos) == choice ? 1 : 0)
-                                .accessibilityHidden(true)
+                SettingsChoiceRows(
+                    items: DolbyAtmosMode.allCases,
+                    selection: Binding(
+                        get: { settings.dolbyAtmosMode },
+                        set: { choice in
+                            guard settings.dolbyAtmosMode != choice else { return }
+                            settings.dolbyAtmosMode = choice
+                            Task { await container?.playerService.playbackVariantSettingsDidChange() }
                         }
-                        .frame(minHeight: 36)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(SettingsOnOffChoice(settings.preferDolbyAtmos) == choice ? [.isSelected] : [])
-                }
+                    )
+                )
             } footer: {
-                SettingsSectionFooter("When enabled, plays a matching Dolby Atmos version from your server while keeping the original song title, artwork, and album information. If no reliable match is available, plays the original song. Changes apply to the next song.\n\nSpatial playback depends on the source file and connected audio device.")
+                SettingsSectionFooter("Automatic uses spatial audio for Dolby Atmos and multichannel songs on supported devices. Stereo songs play in stereo. On prefers a matching Dolby Atmos version from your server on any output. Changes apply to the next song.")
             }
             Section {
                 Toggle("Allow Dolby Atmos over Cellular", isOn: $settings.allowDolbyAtmosOverCellular)
@@ -58,9 +57,7 @@ struct DolbyAtmosSettingsView: View {
         }
         .modifier(SettingsSubpageStyle())
         .navigationTitle("Dolby Atmos")
-        #if os(iOS)
         .listStyle(.insetGrouped)
         .navigationBarTitleDisplayMode(.inline)
-        #endif
     }
 }

@@ -1,3 +1,10 @@
+// Luma — Music client for Subsonic/OpenSubsonic servers
+// Copyright holders: see COPYRIGHT and NOTICE in the project root.
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 import SwiftUI
 
 /// One account entry, backed by the same services that feed the Live Activity.
@@ -7,7 +14,7 @@ struct LibraryPreparationAccountSection: View {
     var body: some View {
         if let container, container.serverState.activeServer != nil,
            (container.albumCoverPreloadService.state.isDownloading && !container.albumCoverPreloadService.state.isComplete)
-            || container.albumCoverPreloadService.state.isAnalyzingColors
+            || container.albumCoverPreloadService.state.colorPreparationTitle != nil
             || container.libraryIndexService.isPreparing
             || container.libraryIndexService.lastError != nil
             || container.libraryPreparationService.phase.isPreparing
@@ -31,7 +38,6 @@ struct LibraryPreparationAccountSection: View {
 
 struct LibraryPreparationStatusView: View {
     @Environment(\.appContainer) private var container
-    @State private var showsDetails = false
 
     private func text(_ key: String.LocalizationValue) -> String {
         String(localized: key, bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
@@ -53,8 +59,8 @@ struct LibraryPreparationStatusView: View {
 
                         if let container {
                             let covers = container.albumCoverPreloadService.state
-                            if covers.isAnalyzingColors {
-                                Text(text("Analyzing cover colors…"))
+                            if let title = covers.colorPreparationTitle {
+                                Text(title)
                                     .font(.subheadline.weight(.medium))
                                 ProgressView(value: Double(covers.colorsCompleted), total: Double(max(1, covers.colorsTotal)))
                             } else if covers.isDownloading && !covers.isComplete {
@@ -78,6 +84,13 @@ struct LibraryPreparationStatusView: View {
                                 Text(text("Preparation will continue automatically when a connection is available."))
                                     .font(.subheadline).foregroundStyle(.secondary)
                             }
+                            if let titles = LocalizedTitles.shared.progress {
+                                Text(text("Finding titles in your language"))
+                                    .font(.subheadline.weight(.medium))
+                                ProgressView(value: Double(titles.completed), total: Double(max(1, titles.total)))
+                                Text("\(titles.completed) / \(titles.total)")
+                                    .font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
+                            }
                             if container.libraryIndexService.isIndexing {
                                 Text(text("Library indexing"))
                                     .font(.subheadline.weight(.medium))
@@ -99,14 +112,9 @@ struct LibraryPreparationStatusView: View {
                         }
 
                         Divider()
-                        DisclosureGroup(text("Learn More"), isExpanded: $showsDetails) {
-                            Text(BulkArtworkPreference.isEnabled
-                                ? text("Downloads continue when you leave this screen. iOS controls background execution and may pause work to save power. Luma automatically resumes unfinished work when allowed or when you reopen the app. Playback and device temperature take priority.")
-                                : text("Local search preparation can continue while you use Luma. Full-library artwork downloads can be enabled in Settings → Storage."))
-                                .font(.subheadline).foregroundStyle(.secondary)
-                                .padding(.top, 8)
-                        }
-                        .tint(LumaColors.controlAccent)
+                        GuideLinkButton(guide: .libraryPreparation)
+                            .font(.subheadline.weight(.medium))
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
                 .padding(22)

@@ -7,9 +7,7 @@ import SwiftUI
 import SwiftSonic
 import SwiftData
 import OSLog
-#if os(iOS)
 import UniformTypeIdentifiers
-#endif
 
 extension PlaylistDetailView {
     // MARK: - Color loading
@@ -22,20 +20,9 @@ extension PlaylistDetailView {
             DominantColorExtractor.packedAverageColor(from: image)
         }.value
         guard !presentationSuspended, !Task.isCancelled else { return }
-        let color = colorExtractor.storeColor(packed: packed, for: coverArtId)
+        let color = colorExtractor.storeColor(packed: packed, for: coverArtId, scope: container?.serverState.activeServer?.id.uuidString)
         withAnimation(LumaAnimation.theme) {
             dominantColor = color
         }
-    }
-
-    // MARK: - Download state helpers
-
-    func downloadState(for vm: PlaylistDetailViewModel) -> PlaylistDownloadState {
-        let total = vm.songs.count
-        guard total > 0 else { return .notDownloaded }
-        let downloaded = vm.songs.filter { $0.isDownloaded }.count
-        if downloaded == 0 { return .notDownloaded }
-        if downloaded == total { return .fullyDownloaded }
-        return .partiallyDownloaded(downloaded: downloaded, total: total)
     }
 }

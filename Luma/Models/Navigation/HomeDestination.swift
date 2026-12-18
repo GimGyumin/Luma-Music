@@ -6,11 +6,11 @@
 import Foundation
 import SwiftSonic
 
-/// All value-based navigation destinations reachable from the Home tab NavigationStack.
-/// Registered via .navigationDestination(for: HomeDestination.self) on HomeView.
+/// Every value that can be pushed onto the Home tab's navigation path.
+/// HomeView resolves them in its `.navigationDestination(for: HomeDestination.self)` handler.
 nonisolated enum HomeDestination: Hashable {
 
-    // MARK: - Library sections (iOS only — macOS uses NavigationSplitView sidebar)
+    // MARK: - Library sections (pushed on iOS; the macOS sidebar shows these directly)
     case libraryAlbums
     case libraryArtists
     case librarySongs
@@ -18,58 +18,58 @@ nonisolated enum HomeDestination: Hashable {
     case libraryFavorites
     case libraryDownloads
 
-    /// Shelf grids must live in the same value path as their album pages.
+    /// A "see all" shelf grid; it shares the path with the album pages it opens.
     case albumCollection(AlbumShelfCollection)
 
-    // MARK: - Content destinations (iOS + macOS)
-    /// Full AlbumID3 object — used from Recently Added, Recently Played carousels
+    // MARK: - Content destinations (both platforms)
+    /// An album with its full metadata, e.g. from the Recently Added / Recently Played rows.
     case album(AlbumID3)
     case zoomAlbum(AlbumZoomDestination)
-    /// Full ArtistID3 object
+    /// An artist with its full metadata.
     case artist(ArtistID3)
-    /// Full Playlist object
+    /// A playlist with its full metadata.
     case playlist(Playlist)
-    /// Full DownloadedAlbumDisplay object — used from downloaded content carousels
+    /// An offline album row, opened from the downloaded-content rows.
     case downloadedAlbum(DownloadedAlbumDisplay)
 
-    // MARK: - ID-only destinations (for PinnedItem @Model and DownloadedItem)
-    /// Used when only IDs are available (PinnedItem @Model, HomeDownloadedItemCard)
+    // MARK: - Lightweight destinations (identifiers plus display snapshot)
+    /// For callers that only hold ids and cached labels, such as pinned items and HomeDownloadedItemCard.
     case albumById(id: String, name: String, subtitle: String, coverArtId: String?)
     case playlistById(id: String, name: String, coverArtId: String?)
     case artistById(id: String, name: String, coverArtId: String?)
 
     // MARK: - Unique in-page pushes
-    /// Detail-to-detail navigation has no matched zoom source. Keep the path value small
-    /// and stable while the artist's album metadata refreshes during an interactive pop.
+    /// An album opened from another detail page, where no zoom transition source exists. The value stays
+    /// small and fixed so it does not change while the artist's albums reload during an interactive pop.
     case albumPush(id: String, name: String, coverArtId: String?, token: UUID)
-    /// An artist pushed from inside another page (album header, playlist header, Now Playing).
+    /// An artist opened from within another page (album or playlist header, Now Playing).
     ///
-    /// `artistById` is Hashable by content, and `NavigationStack` maps an equal path value onto the entry
-    /// that already holds it: pushing the same artist again at a deeper level pops the stack instead of
-    /// stacking, which leaves the back button pointing at a removed entry (blank page / a back button that
-    /// no longer responds). `token` is a per-push identity — `@State` on the pushing page, or one `UUID()`
-    /// per notification payload — so the value stays stable for the life of the entry and unique along the
-    /// path, which makes every push a new stack entry.
+    /// Equal path values are treated by `NavigationStack` as the same entry. Because `artistById` compares
+    /// by content, pushing an artist that is already further down the path would pop back to it rather than
+    /// add an entry, and the back button would then target an entry that no longer exists (an empty page,
+    /// or a back button that does nothing). `token` gives each push its own identity: the pushing page keeps
+    /// it in `@State`, and each notification payload creates one `UUID()`. It is fixed for as long as the
+    /// entry lives and distinct along the path, so every push really adds an entry.
     case artistPush(id: String, name: String, coverArtId: String?, token: UUID)
 
     // MARK: - Replay (Wrapped)
-    /// Listening Replay root — must live on NavigationPath so artist/album pushes stack correctly.
+    /// Replay's main page. It is a path value so artists and albums opened from it push on top of it.
     case replay
-    /// Replay opened to a specific month/year period.
+    /// Replay showing one particular month or year.
     case replayPeriod(WrappedPeriod)
 
     // MARK: - Offline-derived destinations
-    /// Offline artist summary — used from OfflineBrowseContent
+    /// An artist built from downloaded music, opened from OfflineBrowseContent.
     case offlineArtist(OfflineArtistSummary)
-    /// Offline album summary — used from OfflineArtistAlbumsView
+    /// An album built from downloaded music, opened from OfflineArtistAlbumsView.
     case offlineAlbum(OfflineAlbumSummary)
 
     // MARK: - Personal mixes (Home “Made for You”)
-    /// Client-built updating mix — not a server playlist id.
+    /// A mix that Luma assembles and refreshes itself; it has no server playlist behind it.
     case personalMix(PersonalMixKind)
 }
 
-/// Immutable shelf snapshot: refreshing Home cannot replace an already-pushed grid.
+/// A frozen copy of a shelf's albums, so a Home refresh never swaps out a grid that is already on screen.
 nonisolated struct AlbumShelfCollection: Hashable {
     struct Item: Hashable, Identifiable {
         let album: AlbumID3

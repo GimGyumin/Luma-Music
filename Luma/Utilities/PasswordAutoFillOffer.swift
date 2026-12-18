@@ -1,33 +1,26 @@
 // Luma — Music client for Subsonic/OpenSubsonic servers
-// Copyright (C) 2026 Mathieu Dubart
-// Licensed under the Mozilla Public License 2.0.
-// See LICENSE file in the project root for full license information.
+// Copyright holders: see COPYRIGHT and NOTICE in the project root.
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-import Foundation
-#if canImport(UIKit)
+import AuthenticationServices
 import UIKit
-#endif
 
-/// Best-effort handoff into Apple Passwords after a successful first sign-in.
-///
-/// Luma always stores credentials in the app Keychain. For arbitrary Subsonic hosts we cannot
-/// claim Associated Domains, so the system “Save Password?” sheet (driven by `.username` /
-/// `.password` / `.URL` text content types on the sign-in form) is the supported path into the
-/// Passwords app. Call this while the login fields are still on screen.
+@MainActor
 enum PasswordAutoFillOffer {
-    /// Resign the keyboard so Password AutoFill can present Save Password before navigation.
-    @MainActor
-    static func offerSaveAfterSuccessfulLogin() async {
-        #if os(iOS)
-        UIApplication.shared.sendAction(
-            #selector(UIResponder.resignFirstResponder),
-            to: nil,
-            from: nil,
-            for: nil
-        )
-        // Keep the sign-in form mounted briefly so iOS can associate the URL / username / password
-        // fields and present Save Password.
-        try? await Task.sleep(for: .milliseconds(800))
-        #endif
+    static func saveAfterSuccessfulLogin(serverURL: URL, username: String, password: String) async {
+        guard #available(iOS 26.2, *), !username.isEmpty, !password.isEmpty,
+              let scope = ASAutoFillURLScope(url: serverURL),
+              let window = UIApplication.shared.connectedScenes
+                .compactMap({ $0 as? UIWindowScene })
+                .filter({ $0.activationState == .foregroundActive })
+                .compactMap(\.keyWindow).first else { return }
+
+        let credential = ASPasswordCredential(user: username, password: password)
+        // iOS checks the webcredentials association. If it declines the request, keep the
+        // native AutoFill fields intact through dismissal and let the sign-in complete.
+        try? await ASCredentialDataManager().save(password: credential, for: scope, anchor: window)
     }
 }

@@ -1,15 +1,20 @@
-import Foundation
-#if canImport(UIKit)
-import UIKit
-#endif
+// Luma — Music client for Subsonic/OpenSubsonic servers
+// Copyright holders: see COPYRIGHT and NOTICE in the project root.
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-#if os(iOS) && !targetEnvironment(macCatalyst) && canImport(FirebaseCore)
+import Foundation
+import UIKit
+
+#if os(iOS) && canImport(FirebaseCore)
 import FirebaseCore
 #endif
-#if os(iOS) && !targetEnvironment(macCatalyst) && canImport(FirebaseCrashlytics)
+#if os(iOS) && canImport(FirebaseCrashlytics)
 import FirebaseCrashlytics
 #endif
-#if os(iOS) && !targetEnvironment(macCatalyst) && canImport(FirebasePerformance)
+#if os(iOS) && canImport(FirebasePerformance)
 import FirebasePerformance
 #endif
 
@@ -23,7 +28,7 @@ nonisolated final class FirebaseDiagnosticsAdapter: DiagnosticsService, @uncheck
     var backendKind: DiagnosticsBackendKind { .firebase }
 
     func collectionState() -> DiagnosticsCollectionState {
-        #if os(iOS) && !targetEnvironment(macCatalyst) && canImport(FirebaseCore)
+        #if os(iOS) && canImport(FirebaseCore)
         guard FirebaseApp.app() != nil else { return .unavailable }
         var state = DiagnosticsCollectionState(firebaseConfigured: true)
         #if canImport(FirebasePerformance)
@@ -42,7 +47,7 @@ nonisolated final class FirebaseDiagnosticsAdapter: DiagnosticsService, @uncheck
 
     func start(_ name: DiagnosticsTraceName, attributes: [String: String]) -> (any DiagnosticsBackendSpan)? {
         let localSpan = local.start(name, attributes: attributes)
-        #if os(iOS) && !targetEnvironment(macCatalyst) && canImport(FirebasePerformance) && canImport(FirebaseCore)
+        #if os(iOS) && canImport(FirebasePerformance) && canImport(FirebaseCore)
         guard isEnabled, FirebaseApp.app() != nil else { return localSpan }
         let remote: FirebasePerformance.Trace? = Performance.startTrace(name: name.rawValue)
         for (key, value) in attributes { remote?.setValue(value, forAttribute: key) }
@@ -55,7 +60,7 @@ nonisolated final class FirebaseDiagnosticsAdapter: DiagnosticsService, @uncheck
     func report(_ issue: DiagnosticsIssue) {
         guard isEnabled else { return }
         local.report(issue)
-        #if os(iOS) && !targetEnvironment(macCatalyst) && canImport(FirebaseCrashlytics) && canImport(FirebaseCore)
+        #if os(iOS) && canImport(FirebaseCrashlytics) && canImport(FirebaseCore)
         guard FirebaseApp.app() != nil else { return }
         // Domain + numeric code only. No localized text, URL, song, account or token.
         Crashlytics.crashlytics().record(error: NSError(domain: "LumaDiagnostics", code: issue.rawValue))
@@ -65,7 +70,7 @@ nonisolated final class FirebaseDiagnosticsAdapter: DiagnosticsService, @uncheck
     /// A non-sensitive playback fact for crash reports. Closed values only.
     func setContext(_ attribute: DiagnosticsAttribute, value: DiagnosticsValue) {
         guard value.isValid(for: attribute) else { return }
-        #if os(iOS) && !targetEnvironment(macCatalyst) && canImport(FirebaseCrashlytics) && canImport(FirebaseCore)
+        #if os(iOS) && canImport(FirebaseCrashlytics) && canImport(FirebaseCore)
         guard isEnabled, FirebaseApp.app() != nil else { return }
         Crashlytics.crashlytics().setCustomValue(value.rawValue, forKey: attribute.rawValue)
         #endif
@@ -79,17 +84,17 @@ nonisolated final class FirebaseDiagnosticsAdapter: DiagnosticsService, @uncheck
         }
         guard wasEnabled else { return }
         local.disable()
-        #if os(iOS) && !targetEnvironment(macCatalyst) && canImport(FirebasePerformance)
+        #if os(iOS) && canImport(FirebasePerformance)
         // Persisted by the SDK. It may take a subsequent launch to fully stop uploads;
         // the settings UI says so instead of promising an instant stop.
         Performance.sharedInstance().isDataCollectionEnabled = false
         #endif
-        #if os(iOS) && !targetEnvironment(macCatalyst) && canImport(FirebaseCrashlytics)
+        #if os(iOS) && canImport(FirebaseCrashlytics)
         Crashlytics.crashlytics().setCrashlyticsCollectionEnabled(false)
         Crashlytics.crashlytics().deleteUnsentReports()
         #endif
     }
-    #if os(iOS) && !targetEnvironment(macCatalyst) && canImport(FirebasePerformance)
+    #if os(iOS) && canImport(FirebasePerformance)
     private struct Span: DiagnosticsBackendSpan, @unchecked Sendable {
         let owner: FirebaseDiagnosticsAdapter
         let local: (any DiagnosticsBackendSpan)?
@@ -117,13 +122,7 @@ enum DiagnosticsBootstrap {
     }
     static func apply(settings: DiagnosticsSettings) {
         let configuration = DiagnosticsConfiguration(consent: settings.sharingEnabled)
-        #if os(macOS)
-        let deviceClass = "mac"
-        #elseif os(iOS)
         let deviceClass = UIDevice.current.userInterfaceIdiom == .pad ? "tablet" : "phone"
-        #else
-        let deviceClass = "other"
-        #endif
         guard configuration.hasConsent else {
             DiagnosticsCenter.shared.install(NoopDiagnosticsService())
             settings.setStatus(.disabled)
@@ -137,11 +136,7 @@ enum DiagnosticsBootstrap {
         // Native macOS and Mac Catalyst have no supported Firebase Performance product.
         // They keep the same trace API, implemented with os_signpost and an in-process
         // bounded history, so no performance data leaves the device.
-        #if os(macOS) || targetEnvironment(macCatalyst)
-        DiagnosticsCenter.shared.install(LocalDiagnosticsAdapter(), sampleEvery: 1,
-            deviceClass: deviceClass, buildChannel: configuration.buildChannel)
-        settings.setStatus(.local)
-        #elseif os(iOS) && canImport(FirebaseCore)
+        #if os(iOS) && canImport(FirebaseCore)
         guard let path = configuration.configurationPath,
               let options = FirebaseOptions(contentsOfFile: path) else {
             // Consent is on but Firebase has no usable app configuration. Keep the

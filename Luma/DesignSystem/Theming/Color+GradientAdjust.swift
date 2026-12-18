@@ -5,65 +5,47 @@
 
 import SwiftUI
 
-/// Cross-platform Color helpers for the playlist gradient system: resolve sRGB components (to freeze a
-/// derived base color) and produce HSB-adjusted variants (to build gradient stops from one base color).
-/// The `#if` is only the UIKit/AppKit bridge — no feature gate.
+/// Colour helpers behind the playlist gradient covers: reading a colour back as sRGB so a derived base can
+/// be stored, and making hue/saturation/brightness variants so a whole gradient can grow from one colour.
+/// Both go through UIKit, which resolves asset and wide-gamut colours reliably.
 extension Color {
     /// sRGB components in `0...1`, or `nil` if the color can't be resolved to RGB.
     var rgbComponents: (red: Double, green: Double, blue: Double)? {
-        #if canImport(UIKit)
-        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-        guard UIColor(self).getRed(&r, green: &g, blue: &b, alpha: &a) else { return nil }
-        return (Double(r), Double(g), Double(b))
-        #elseif canImport(AppKit)
-        guard let ns = NSColor(self).usingColorSpace(.deviceRGB) else { return nil }
-        return (Double(ns.redComponent), Double(ns.greenComponent), Double(ns.blueComponent))
-        #else
-        return nil
-        #endif
+        var redChannel: CGFloat = 0
+        var greenChannel: CGFloat = 0
+        var blueChannel: CGFloat = 0
+        var alphaChannel: CGFloat = 0
+        let platformColor = UIColor(self)
+        let resolved = platformColor.getRed(&redChannel, green: &greenChannel, blue: &blueChannel, alpha: &alphaChannel)
+        return resolved ? (Double(redChannel), Double(greenChannel), Double(blueChannel)) : nil
     }
 
-    /// An HSB-adjusted variant — hue wraps, saturation/brightness clamp to `0...1`. Used to derive gradient
-    /// stops (lighter/darker/hue-shifted) from a single base color. Returns `self` if the color can't resolve.
+    /// Shifts the colour in HSB space: the hue wraps around the wheel while saturation and brightness are
+    /// held inside `0...1`. Gradient stops (lighter, darker, hue-rotated) are built this way. A colour that
+    /// can't be read as HSB comes back unchanged.
     func adjusted(hue dh: Double = 0, saturation ds: Double = 0, brightness db: Double = 0) -> Color {
-        var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-        #if canImport(UIKit)
-        guard UIColor(self).getHue(&h, saturation: &s, brightness: &b, alpha: &a) else { return self }
-        #elseif canImport(AppKit)
-        guard let ns = NSColor(self).usingColorSpace(.deviceRGB) else { return self }
-        ns.getHue(&h, saturation: &s, brightness: &b, alpha: &a)
-        #else
-        return self
-        #endif
-        var hue = (Double(h) + dh).truncatingRemainder(dividingBy: 1)
-        if hue < 0 { hue += 1 }
+        guard let hsb = hsbComponents else { return self }
+        let turned = (hsb.hue + dh).truncatingRemainder(dividingBy: 1)
         return Color(
-            hue: hue,
-            saturation: min(max(Double(s) + ds, 0), 1),
-            brightness: min(max(Double(b) + db, 0), 1)
+            hue: turned < 0 ? turned + 1 : turned,
+            saturation: Self.unitClamped(hsb.saturation + ds),
+            brightness: Self.unitClamped(hsb.brightness + db)
         )
     }
 
-    /// Vibrance-boosted variant for a DERIVED (averaged, often muddy) gradient base color so the gradient
-    /// pops. Raises saturation MORE for low-saturation colors and less for already-saturated ones
-    /// (`s' = s + (1 - s)·k`, asymptotic to 1 — never blows out), with a gentle brightness floor so very dark
-    /// averages don't read as mud. Already-vibrant colors barely move; the brand default is never routed here
-    /// (it's the neutral path). Returns `self` if the color can't resolve to HSB.
+    /// Livens up a derived base colour (an average of artwork pixels is often dull). Saturation moves part of
+    /// the way towards full, `s + (1 - s) * k`, so grey colours gain a lot and vivid ones barely change, and it
+    /// can never overshoot. Brightness gets a floor of 0.30 so dark averages don't turn to mud. The brand
+    /// default never goes through here. A colour that can't be read as HSB comes back unchanged.
     func vibranceBoosted(_ k: Double = 0.5) -> Color {
-        var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-        #if canImport(UIKit)
-        guard UIColor(self).getHue(&h, saturation: &s, brightness: &b, alpha: &a) else { return self }
-        #elseif canImport(AppKit)
-        guard let ns = NSColor(self).usingColorSpace(.deviceRGB) else { return self }
-        ns.getHue(&h, saturation: &s, brightness: &b, alpha: &a)
-        #else
-        return self
-        #endif
-        let boosted = Double(s) + (1 - Double(s)) * max(0, k)
-        return Color(
-            hue: Double(h),
-            saturation: min(boosted, 1),
-            brightness: min(max(Double(b), 0.30), 1)
-        )
+        guard let hsb = hsbComponents else { return self }
+        let strength = max(0, k)
+        let saturation = hsb.saturation + (1 - hsb.saturation) * strength
+        let brightness = max(hsb.brightness, 0.30)
+        return Color(hue: hsb.hue, saturation: min(saturation, 1), brightness: min(brightness, 1))
+    }
+
+    private static func unitClamped(_ value: Double) -> Double {
+        min(max(value, 0), 1)
     }
 }

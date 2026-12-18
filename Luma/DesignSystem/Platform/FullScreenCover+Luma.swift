@@ -36,15 +36,9 @@ private struct LumaFullScreenCoverModifier<Presented: View>: ViewModifier {
     @Environment(\.appContainer) private var container
 
     func body(content base: Content) -> some View {
-        #if os(iOS)
         base.fullScreenCover(isPresented: $isPresented, onDismiss: onDismiss) {
             presentedContent
         }
-        #else
-        base.sheet(isPresented: $isPresented, onDismiss: onDismiss) {
-            presentedContent
-        }
-        #endif
     }
 
     @ViewBuilder

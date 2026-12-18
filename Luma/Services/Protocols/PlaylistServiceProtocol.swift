@@ -24,10 +24,13 @@ protocol PlaylistServiceProtocol: AnyObject, Sendable {
 
     /// Drops the cached SwiftSonic client so the next call picks up new credentials.
     func invalidateClientCache() async
+    /// Drops regenerable detail responses on a memory warning.
+    func trimCaches() async
 }
 
 extension PlaylistServiceProtocol {
     func invalidateClientCache() async {}
+    func trimCaches() async {}
     func updateVisibility(id: String, isPublic: Bool) async throws {
         throw LumaError.notImplemented
     }

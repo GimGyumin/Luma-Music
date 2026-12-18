@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg version="1.1" xmlns="http://www.w3.org/2000/svg" width="3300" height="2200">
+ <g id="Notes">
+  <text id="template-version" x="3036" y="1933">Template v.3.0</text>
+ </g>
+ <g id="Guides">
+  <line id="Baseline-S" x1="263" x2="3036" y1="696" y2="696" stroke="#27AAE1" stroke-width="0.5"/>
+  <line id="Capline-S" x1="263" x2="3036" y1="625.541" y2="625.541" stroke="#27AAE1" stroke-width="0.5"/>
+  <line id="Baseline-M" x1="263" x2="3036" y1="1126" y2="1126" stroke="#27AAE1" stroke-width="0.5"/>
+  <line id="Capline-M" x1="263" x2="3036" y1="1055.541" y2="1055.541" stroke="#27AAE1" stroke-width="0.5"/>
+  <line id="Baseline-L" x1="263" x2="3036" y1="1556" y2="1556" stroke="#27AAE1" stroke-width="0.5"/>
+  <line id="Capline-L" x1="263" x2="3036" y1="1485.541" y2="1485.541" stroke="#27AAE1" stroke-width="0.5"/>
+  <line id="left-margin-Regular-M" x1="1381" x2="1381" y1="1030" y2="1150" stroke="#00AEEF" stroke-width="0.5"/>
+  <line id="right-margin-Regular-M" x1="1519" x2="1519" y1="1030" y2="1150" stroke="#00AEEF" stroke-width="0.5"/>
+ </g>
+ <g id="Symbols">
+  <g id="Regular-M" transform="matrix(1.22 0 0 1.22 1389 1028.12)">
+   <path d="M 45.5 1.8 Q 50 -1.9 54.5 1.8 L 96.2 36.3 Q 100 39.5 100 44.5 L 100 93.2 Q 100 102.7 90.5 102.7 L 66.2 102.7 Q 64 102.7 64 100.5 L 64 68.5 Q 64 65.5 61 65.5 L 38.8 65.5 Q 35.8 65.5 35.8 68.5 L 35.8 100.5 Q 35.8 102.7 33.6 102.7 L 9.5 102.7 Q 0 102.7 0 93.2 L 0 44.5 Q 0 39.5 3.8 36.3 Z"/>
+  </g>
+ </g>
+</svg>

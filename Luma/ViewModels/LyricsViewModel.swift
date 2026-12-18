@@ -13,7 +13,9 @@ import QuartzCore
 @MainActor
 final class LyricsViewModel {
 
-    var pronunciationRows: [[LyricDisplayWord]] = []
+    var pronunciationRows: [[LyricDisplayWord]] = [] {
+        didSet { updatePronunciationAvailability() }
+    }
     @ObservationIgnored var documentBuildGeneration = 0
     @ObservationIgnored private var loadGeneration = 0
     @ObservationIgnored var languageGeneration = 0
@@ -23,7 +25,7 @@ final class LyricsViewModel {
     let playerService: any PlayerServiceProtocol
     let playerState: PlayerState
     let songId: String
-    private let serverId: UUID
+    let serverId: UUID
     let match: LyricsMatchInfo?
 
     var state: State = .loading {
@@ -43,18 +45,34 @@ final class LyricsViewModel {
     var hasKaraokePlayback = false
     /// Primary lyric row for auto-scroll (first line in a simultaneous cluster).
     var currentLineIndex: Int?
-    /// Presentation focus published with the line highlight at a phrase boundary.
+    /// Scroll target. Line-synced lyrics can move toward a row before its highlight starts.
     var scrollLineIndex: Int?
     /// All lyric rows with an active vocal stream at the current timestamp
     /// (lead + choir + ad-lib may be concurrent — Apple Music multi-track karaoke).
     var activeLineIndices: Set<Int> = []
+    /// TTML rows whose authored vocal interval is still running, including overlapping tails.
+    var soundingWordRows: Set<Int> = []
     /// Visual lead emphasis survives short vocal gaps until the next phrase starts.
     var emphasizedLineIndices: Set<Int> = []
     /// Per-line inclusive UTF-8 karaoke byte ends for rows in `activeLineIndices`.
     var karaokeByteEnds: [Int: Int] = [:]
     /// Clock used for word-level karaoke progress (ms, lyrics-offset adjusted).
-    var karaokePlaybackMs: Int = 0
+    /// Views must not read this in `body`: it changes on every tracking tick (10-30 Hz).
+    var karaokePlaybackMs: Int = 0 {
+        didSet {
+            if oldValue != karaokePlaybackMs { refreshVisibleChorusRows() }
+        }
+    }
+    /// Rows whose embedded backing vocal is sounding now. Changes only at chorus boundaries,
+    /// so a backing-vocal block re-renders twice per chorus instead of on every tick.
+    var visibleChorusRows: Set<Int> = []
+    /// Chorus window per row with backing-vocal words; rebuilt when rows or translations change.
+    @ObservationIgnored var chorusWindows: [Int: Range<Int>] = [:]
     @ObservationIgnored var karaokeFrameTimeMs: Int = 0
+    @ObservationIgnored var positionSyncTask: Task<Void, Never>?
+    /// After a lock-screen return the published UI clock can lag the engine for one
+    /// progress interval. Keep advancing from the authoritative rebase until it catches up.
+    @ObservationIgnored var ignoreStalePositionUntil: CFTimeInterval = 0
     @ObservationIgnored var lastPresentedLyricFrameMs: Int?
     @ObservationIgnored var karaokeSampleHostTime: CFTimeInterval = CACurrentMediaTime()
     /// 0...1 while waiting through a long instrumental / inter-line gap; `nil` when a lyric line is active.
@@ -72,12 +90,19 @@ final class LyricsViewModel {
     var availableLanguages: [String] = []
     /// Server-provided translation tracks (`kind=translation`) keyed by language code.
     var availableServerTranslations: [(lang: String, title: String)] = []
+    /// Reading languages the server supplied for this song.
+    var availablePronunciations: [(lang: String, title: String)] = []
+    /// The listener's chosen reading language; `nil` picks automatically.
+    var selectedPronunciationLang: String? = UserDefaults.standard.string(forKey: LyricsViewModel.pronunciationLanguageKey)
+    nonisolated static let pronunciationLanguageKey = "luma.lyrics.pronunciationLanguage"
     /// Selected server translation language (`nil` = use client Apple/OpenAI translation).
     var selectedServerTranslationLang: String?
+    @ObservationIgnored var hasExplicitServerTranslationSelection = false
     var selectedLanguage: String?
     var autoScrollEnabled = true
     @ObservationIgnored var unsyncedScrollIndex: Int?
     var followState: LyricsFollowState = .followingPlayback
+    @ObservationIgnored var wasBrowsingBeforeHiding = false
     var isUserScrolling: Bool {
         get { followState.isBrowsing }
         set { followState = newValue ? .userDragging : .followingPlayback }
@@ -106,7 +131,8 @@ final class LyricsViewModel {
     var displayRows: [LyricDisplayRow] = [] {
         didSet {
             playbackTimeline = LyricPlaybackTimeline(rows: displayRows)
-            rebuildAMLLTimeline()
+            rebuildLineTimeline()
+            rebuildChorusWindows()
             guard let first = displayRows.first else {
                 usesSpeakerLayout = false
                 return
@@ -115,15 +141,15 @@ final class LyricsViewModel {
         }
     }
     var playbackTimeline = LyricPlaybackTimeline(rows: [])
-    @ObservationIgnored var emphasisTimeline = AMLLTimeline(bounds: [])
+    @ObservationIgnored var emphasisTimeline = LyricLineTimeline(spans: [])
     @ObservationIgnored var emphasisDisplayIndices: [Int] = []
-    @ObservationIgnored var amllTimeline = AMLLTimeline(bounds: [])
-    @ObservationIgnored var amllDisplayIndices: [Int] = []
-    @ObservationIgnored var amllSeekDetector = AMLLSeekDetector()
-    @ObservationIgnored var amllForceSeek = true
+    @ObservationIgnored var lineTimeline = LyricLineTimeline(spans: [])
+    @ObservationIgnored var lineTimelineDisplayIndices: [Int] = []
+    @ObservationIgnored var jumpDetector = PlaybackJumpDetector()
+    @ObservationIgnored var forceTimelineJump = true
     /// Set only on a discontinuity, so row animations do not observe the media clock.
-    var amllSeekRevision = 0
-    var amllTransitionIsSeek = false
+    var timelineJumpRevision = 0
+    var timelineTransitionIsJump = false
     /// Canonical Apple Music–style lyric document (TTML / karaoke / LRC / plain).
     var lyricDocument: LyricDocument?
     /// Lead timed rows `(displayIndex, startMs)` for instrumental-gap detection — built once per load.
@@ -137,14 +163,28 @@ final class LyricsViewModel {
         return doc.songwriters.joined(separator: ", ")
     }
 
+    /// True when translated rows are actually on screen. A restored "show
+    /// translation" preference for a track with no translated text must not make
+    /// the player claim translation is visible.
+    var isShowingTranslation: Bool {
+        guard case .loaded = state else { return false }
+        return areTranslationsVisible && hasStoredTranslation
+    }
+
+    var isShowingPronunciation: Bool {
+        guard case .loaded = state else { return false }
+        return arePronunciationsVisible && hasPronunciation
+    }
+
     /// Attribution shown below translated lyrics, matching the system lyrics presentation.
     var showsAutomaticallyGeneratedTranslationAttribution: Bool {
-        guard areTranslationsVisible else { return false }
+        guard isShowingTranslation else { return false }
         if lyricDocument?.translations.values.contains(where: \.automaticallyCreated) == true {
             return true
         }
         return translatedLyrics.contains {
-            $0.translationSource == .appleAPI || $0.translationSource == .openAI
+            $0.hasTranslation
+                && ($0.translationSource == .appleAPI || $0.translationSource == .openAI)
         }
     }
 
@@ -156,8 +196,34 @@ final class LyricsViewModel {
 
     // MARK: Translation
 
-    var translatedLyrics: [TranslatedLyric] = []
-    /// When false, translated lines stay in memory but are hidden (smooth toggle animation).
+    var translatedLyrics: [TranslatedLyric] = [] {
+        didSet {
+            let hasTranslation = translatedLyrics.contains(where: \.hasTranslation)
+            if hasStoredTranslation != hasTranslation { hasStoredTranslation = hasTranslation }
+            updatePronunciationAvailability()
+            rebuildChorusWindows()
+        }
+    }
+    private(set) var hasStoredTranslation = false
+    private(set) var hasPronunciation = false
+
+    private func updatePronunciationAvailability() {
+        let hasReading = translatedLyrics.contains {
+            let reading = $0.pronunciationText.trimmingCharacters(in: .whitespacesAndNewlines)
+            return !reading.isEmpty && reading != $0.originalText.trimmingCharacters(in: .whitespacesAndNewlines)
+        } || pronunciationRows.enumerated().contains { index, words in
+            guard displayRows.indices.contains(index), !displayRows[index].isSecondaryAgent else { return false }
+            let original = LyricKaraokeText.chorusText(from: displayRows[index].backgroundWords)
+            let reading = LyricKaraokeText.chorusText(from: words.filter(\.isBackground))
+            return !original.isEmpty && !reading.isEmpty && original != reading
+        }
+        if hasPronunciation != hasReading { hasPronunciation = hasReading }
+    }
+
+    var canGenerateTranslation = false
+    @ObservationIgnored var translationVisibilityPreference: Bool?
+    @ObservationIgnored var pronunciationVisibilityPreference: Bool?
+    /// When false, translated lines stay in memory for instant re-show.
     var areTranslationsVisible = false
     /// Pronunciation / romanization is controlled independently from translations.
     var arePronunciationsVisible = false
@@ -200,6 +266,7 @@ final class LyricsViewModel {
     /// App is foreground & active. Backgrounding must stop the 30/60Hz tracking loop —
     /// the screen is off, so advancing lyrics/karaoke is pure wasted CPU.
     var isActive = true
+    @ObservationIgnored var isAwaitingFreshPosition = false
     /// Last discrete transport sample from the player state.
     var lastPositionSampleMs: Int = 0
     /// Wall-clock moment when `lastPositionSampleMs` was seen.
@@ -207,6 +274,8 @@ final class LyricsViewModel {
     /// Last transport value actually fed into lyric timing; keep monotonic except on real seeks.
     var lastDisplayedPositionMs: Int = 0
     @ObservationIgnored var observedTrackRestartRevision: UInt64 = 0
+    @ObservationIgnored var wasPositionPinnedForSeek = false
+    @ObservationIgnored var lastReconciledPlaybackState: PlaybackState?
     /// True after `userTapped` pins the display position — supress `startTimer` overwrite.
     var justSeeked = false
     @ObservationIgnored var lyricSeekTask: Task<Void, Never>?

@@ -21,6 +21,16 @@ nonisolated enum LRCParser {
     private static let wordStampRegex = try! NSRegularExpression(
         pattern: #"<(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?>"#
     )
+    /// The LRC metadata tag `[offset:+250]`: a shift in milliseconds applied to every timestamp.
+    /// The LRC convention makes a positive value move the lyrics earlier, so it is subtracted.
+    private static let offsetRegex = try! NSRegularExpression(
+        pattern: #"\[offset:\s*([+-]?\d+)\s*\]"#,
+        options: [.caseInsensitive]
+    )
+    /// A whole line that is only a metadata tag (`[ti:…]`). Section labels have no colon.
+    private static let metadataLineRegex = try! NSRegularExpression(
+        pattern: #"^\s*\[[A-Za-z#]+:[^\]]*\]\s*$"#
+    )
 
     /// Parsed ELRC result: line-level entries plus optional word-level karaoke cues.
     struct EnhancedResult {
@@ -36,9 +46,11 @@ nonisolated enum LRCParser {
     /// (NO interpolation — each line stays a single token). Lines with word stamps
     /// produce both `Line` and word-level `CueLine` karaoke cues.
     static func parseEnhanced(_ lrc: String) -> EnhancedResult {
-        var lines: [Line] = []
-        var cueLines: [CueLine] = []
-        var lineOrder = 0
+        // Each timed line with its optional word cues. `StructuredLyricsAdapter` matches a
+        // `CueLine` to `line[cueLine.index]`, so cue indices are assigned only after sorting,
+        // from each entry's final position. Counting only word-stamped source lines gave plain
+        // lines no index and sorted lines the wrong one, so word timing landed on other rows.
+        var entries: [(line: Line, cues: [LyricCue]?)] = []
 
         for raw in lrc.components(separatedBy: .newlines) {
             let line = raw.trimmingCharacters(in: .whitespaces)
@@ -64,7 +76,7 @@ nonisolated enum LRCParser {
                 guard !text.isEmpty else { continue }
                 for match in matches {
                     guard let start = milliseconds(from: match, in: ns) else { continue }
-                    lines.append(Line(value: text, start: start))
+                    entries.append((Line(value: text, start: start), nil))
                 }
                 continue
             }
@@ -109,33 +121,99 @@ nonisolated enum LRCParser {
 
             guard !cues.isEmpty else { continue }
 
+            // Word stamps are absolute times for the first line timestamp. A repeated line
+            // (`[00:10][01:20]<…>chorus`) moves its words by the distance between stamps.
+            let firstStamp = matches.lazy.compactMap { milliseconds(from: $0, in: ns) }.first
             for match in matches {
                 guard let start = milliseconds(from: match, in: ns) else { continue }
-                lines.append(Line(value: strippedText, start: start))
-                cueLines.append(
-                    CueLine(
-                        index: lineOrder,
-                        start: start,
-                        end: cues.last?.end ?? start,
-                        value: strippedText,
-                        agentId: nil,
-                        cue: cues
+                let delta = start - (firstStamp ?? start)
+                let lineCues = delta == 0 ? cues : cues.map { cue in
+                    LyricCue(
+                        start: cue.start + delta,
+                        end: cue.end.map { $0 + delta },
+                        value: cue.value,
+                        byteStart: cue.byteStart,
+                        byteEnd: cue.byteEnd
                     )
-                )
+                }
+                entries.append((Line(value: strippedText, start: start), lineCues))
             }
-            lineOrder += 1
         }
 
-        let sortedLines = lines.sorted { ($0.start ?? 0) < ($1.start ?? 0) }
-        return EnhancedResult(lines: sortedLines, cueLines: cueLines)
+        // Stable by source order for equal start times.
+        let sortedEntries = entries.enumerated()
+            .sorted { lhs, rhs in
+                let l = lhs.element.line.start ?? 0
+                let r = rhs.element.line.start ?? 0
+                return l != r ? l < r : lhs.offset < rhs.offset
+            }
+            .map(\.element)
+        let sortedLines = sortedEntries.map(\.line)
+        let cueLines: [CueLine] = sortedEntries.enumerated().compactMap { index, entry in
+            guard let cues = entry.cues, let start = entry.line.start else { return nil }
+            return CueLine(
+                index: index,
+                start: start,
+                end: cues.last?.end ?? start,
+                value: entry.line.value,
+                agentId: nil,
+                cue: cues
+            )
+        }
+        let offset = offsetMilliseconds(in: lrc)
+        guard offset != 0 else { return EnhancedResult(lines: sortedLines, cueLines: cueLines) }
+        return EnhancedResult(
+            lines: sortedLines.map { Line(value: $0.value, start: $0.start.map { shifted($0, by: offset) }) },
+            cueLines: cueLines.map { line in
+                CueLine(
+                    index: line.index,
+                    start: line.start.map { shifted($0, by: offset) },
+                    end: line.end.map { shifted($0, by: offset) },
+                    value: line.value,
+                    agentId: line.agentId,
+                    cue: line.cue.map { cue in
+                        LyricCue(
+                            start: shifted(cue.start, by: offset),
+                            end: cue.end.map { shifted($0, by: offset) },
+                            value: cue.value,
+                            byteStart: cue.byteStart,
+                            byteEnd: cue.byteEnd
+                        )
+                    }
+                )
+            }
+        )
     }
 
+    /// The file's `[offset:]` tag, in milliseconds (0 when absent or unreadable).
+    static func offsetMilliseconds(in lrc: String) -> Int {
+        let ns = lrc as NSString
+        guard let match = offsetRegex.firstMatch(in: lrc, range: NSRange(location: 0, length: ns.length)),
+              match.numberOfRanges > 1 else { return 0 }
+        return Int(ns.substring(with: match.range(at: 1))) ?? 0
+    }
+
+    /// Timestamps never go below zero; a large positive offset clamps the first lines to 0.
+    private static func shifted(_ milliseconds: Int, by offset: Int) -> Int {
+        max(0, milliseconds - offset)
+    }
+
+    /// Plain text with the file's `[ti:]`/`[ar:]`/`[offset:]`-style metadata lines removed: none
+    /// of them is a lyric, and an unsynced file that carries them would otherwise show the tags.
     static func parsePlain(_ text: String) -> [Line] {
         text
             .components(separatedBy: .newlines)
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
+            .filter { !isMetadataLine($0) }
             .map { Line(value: $0) }
+    }
+
+    /// `[ti:…]`, `[ar:…]`, `[offset:…]` and friends: a tag, not a lyric. A section label such as
+    /// `[Chorus]` has no colon and is kept.
+    private static func isMetadataLine(_ line: String) -> Bool {
+        let ns = line as NSString
+        return metadataLineRegex.firstMatch(in: line, range: NSRange(location: 0, length: ns.length)) != nil
     }
 
     private static func milliseconds(from match: NSTextCheckingResult, in ns: NSString) -> Int? {

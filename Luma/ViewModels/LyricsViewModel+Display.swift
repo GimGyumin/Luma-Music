@@ -159,7 +159,7 @@ extension LyricsViewModel {
         }
 
         let offsetMs = lyricDocument.map { LyricTime.milliseconds(fromSeconds: $0.lyricOffset) } ?? 0
-        let targetMs = max(0, start + structured.offset - offsetMs)
+        let targetMs = max(0, start - structured.offset - offsetMs)
         let seconds = TimeInterval(targetMs) / 1000
         lyricSeekGeneration &+= 1
         let generation = lyricSeekGeneration
@@ -173,7 +173,7 @@ extension LyricsViewModel {
         prefersHiddenChrome = false
         pendingSeekScrollIndex = lineIndex
         justSeeked = true
-        amllForceSeek = true
+        forceTimelineJump = true
         // Scroll/highlight immediately, independently of local decode or network latency.
         synchronizeSeekClock(to: seconds)
         scrollRestoreToken += 1
@@ -210,7 +210,7 @@ extension LyricsViewModel {
         scheduleScrollIdleResume()
     }
 
-    private func scheduleScrollIdleResume() {
+    func scheduleScrollIdleResume() {
         resumeTask?.cancel()
         resumeTask = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(Self.scrollIdleSeconds)) }

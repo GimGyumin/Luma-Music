@@ -6,14 +6,14 @@
 import Foundation
 import SwiftData
 
-/// Persisted playback session — logical singleton (`id == "current"`).
+/// The saved playback state. There is only ever meant to be one row, `id == "current"`.
 ///
-/// Stores the full queue as JSON so the MiniPlayer can restore instantly
-/// without a network round-trip. Track metadata is duplicated as top-level
-/// fields for fast MiniPlayer rendering before the full queue is decoded.
+/// The whole queue is kept as JSON so the mini player can come back immediately, with no
+/// network request. The current track's display fields are also stored on their own so
+/// the mini player can draw them before the queue has been decoded.
 ///
-/// CloudKit does not support unique constraints; duplicates are resolved with
-/// last-write-wins on `lastUpdated` in `PlaybackSessionService`.
+/// CloudKit cannot enforce uniqueness, so duplicate rows can appear; `PlaybackSessionService`
+/// keeps whichever has the latest `lastUpdated`.
 @Model
 final class PlaybackSession {
     var id: String = "current"
@@ -21,7 +21,7 @@ final class PlaybackSession {
     var currentPosition: TimeInterval = 0
     var queueData: Data = Data()
 
-    // Current track metadata — duplicated for fast MiniPlayer display
+    // Display fields of the current track, copied out of the queue for the mini player.
     var currentTrackId: String?
     var currentTrackTitle: String?
     var currentTrackArtist: String?
@@ -39,28 +39,33 @@ final class PlaybackSession {
         currentTrack: DisplayableSong? = nil,
         repeatMode: RepeatMode = .off
     ) {
-        self.id = "current"
+        id = "current"
         self.currentIndex = currentIndex
         self.currentPosition = currentPosition
-        self.queueData = (try? JSONEncoder().encode(queue)) ?? Data()
-        self.currentTrackId = currentTrack?.id
-        self.currentTrackTitle = currentTrack?.title
-        self.currentTrackArtist = currentTrack?.artist
-        self.currentTrackCoverArtId = currentTrack?.coverArtId
-        self.currentTrackDuration = currentTrack?.duration ?? 0
-        self.currentTrackIsDownloaded = currentTrack?.isDownloaded ?? false
-        self.lastUpdated = Date()
-        self.repeatModeRaw = repeatMode.rawValue
+        queueData = PlaybackSession.encodedQueue(queue)
+        currentTrackId = currentTrack?.id
+        currentTrackTitle = currentTrack?.title
+        currentTrackArtist = currentTrack?.artist
+        currentTrackCoverArtId = currentTrack?.coverArtId
+        currentTrackDuration = currentTrack?.duration ?? 0
+        currentTrackIsDownloaded = currentTrack?.isDownloaded ?? false
+        lastUpdated = Date()
+        repeatModeRaw = repeatMode.rawValue
     }
 
+    /// The stored queue, or an empty one when it cannot be decoded.
     func decodedQueue() -> [DisplayableSong] {
-        (try? JSONDecoder().decode([DisplayableSong].self, from: queueData)) ?? []
+        guard let songs = try? JSONDecoder().decode([DisplayableSong].self, from: queueData) else { return [] }
+        return songs
     }
 
+    /// The stored repeat mode; unknown raw values fall back to `.off`.
     func decodedRepeatMode() -> RepeatMode {
         RepeatMode(rawValue: repeatModeRaw) ?? .off
     }
 
+    /// Overwrites the saved state. Pass `encodeQueue: false` to keep the stored queue
+    /// when it has not changed, which skips re-encoding it.
     func update(
         currentIndex: Int,
         currentPosition: TimeInterval,
@@ -72,15 +77,25 @@ final class PlaybackSession {
         self.currentIndex = currentIndex
         self.currentPosition = currentPosition
         if encodeQueue {
-            self.queueData = (try? JSONEncoder().encode(queue)) ?? Data()
+            queueData = PlaybackSession.encodedQueue(queue)
         }
-        self.currentTrackId = currentTrack?.id
-        self.currentTrackTitle = currentTrack?.title
-        self.currentTrackArtist = currentTrack?.artist
-        self.currentTrackCoverArtId = currentTrack?.coverArtId
-        self.currentTrackDuration = currentTrack?.duration ?? 0
-        self.currentTrackIsDownloaded = currentTrack?.isDownloaded ?? false
-        self.lastUpdated = Date()
-        self.repeatModeRaw = repeatMode.rawValue
+        adopt(track: currentTrack, repeatMode: repeatMode)
+    }
+
+    /// Copies the display fields of `track` and the repeat mode, and stamps the save time.
+    private func adopt(track: DisplayableSong?, repeatMode: RepeatMode) {
+        currentTrackId = track?.id
+        currentTrackTitle = track?.title
+        currentTrackArtist = track?.artist
+        currentTrackCoverArtId = track?.coverArtId
+        currentTrackDuration = track?.duration ?? 0
+        currentTrackIsDownloaded = track?.isDownloaded ?? false
+        lastUpdated = Date()
+        repeatModeRaw = repeatMode.rawValue
+    }
+
+    /// JSON form of `queue`; empty data if encoding fails.
+    private static func encodedQueue(_ queue: [DisplayableSong]) -> Data {
+        (try? JSONEncoder().encode(queue)) ?? Data()
     }
 }

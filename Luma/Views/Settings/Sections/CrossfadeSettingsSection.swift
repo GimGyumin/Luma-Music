@@ -9,60 +9,60 @@ struct CrossfadeSettingsSection: View {
     @Environment(\.appContainer) private var container
 
     var body: some View {
-        let cf = container?.crossfadeSettings
-        let duration = cf?.duration ?? 0
-
         Section {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: LumaSpacing.s) {
                 HStack {
                     Label {
-                        Text(String(localized: "Crossfade Duration", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
+                        Text("Crossfade Duration")
                     } icon: {
                         SettingsIcon(systemImage: "arrow.left.and.right", color: .teal)
                     }
                     Spacer()
-                    Text(crossfadeDurationLabel(duration))
+                    Text(durationLabel)
                         .foregroundStyle(.secondary)
                         .monospacedDigit()
                         .font(.body.weight(.medium))
+                        .accessibilityHidden(true)
                 }
                 Slider(
                     value: Binding(
-                        get: { cf?.duration ?? 0 },
-                        set: { newVal in
-                            cf?.duration = newVal
+                        get: { container?.crossfadeSettings.crossfadeDuration ?? TrackTransitionSettings.defaultDuration },
+                        set: { seconds in
+                            guard let settings = container?.crossfadeSettings, settings.crossfadeDuration != seconds else { return }
+                            settings.crossfadeDuration = seconds
                             Task { await container?.playerService.crossfadeSettingsDidChange() }
                         }
                     ),
-                    in: 0...5,
+                    in: TrackTransitionSettings.minDuration...TrackTransitionSettings.maxDuration,
                     step: 0.5
                 )
+                .accessibilityLabel(Text("Crossfade Duration"))
+                .accessibilityValue(Text(durationLabel))
             }
 
-            if duration > 0 {
-                Toggle(isOn: Binding(
-                    get: { cf?.disableForGapless ?? true },
-                    set: { newVal in
-                        cf?.disableForGapless = newVal
-                        Task { await container?.playerService.crossfadeSettingsDidChange() }
-                    }
-                )) {
-                    Label {
-                        Text(String(localized: "Disable for gapless albums", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
-                    } icon: {
-                        SettingsIcon(systemImage: "music.note.list", color: .green)
-                    }
+            Toggle(isOn: Binding(
+                get: { container?.crossfadeSettings.disableForGapless ?? true },
+                set: { preservesAlbums in
+                    guard let settings = container?.crossfadeSettings else { return }
+                    settings.disableForGapless = preservesAlbums
+                    Task { await container?.playerService.crossfadeSettingsDidChange() }
+                }
+            )) {
+                Label {
+                    Text("Disable for gapless albums")
+                } icon: {
+                    SettingsIcon(systemImage: "music.note.list", color: .green)
                 }
             }
         } header: {
-            SettingsSectionHeader(verbatim: String(localized: "Crossfade", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
-        } footer: {
-            Text(String(localized: "Fades out the current track, then fades in the next. Tracks do not overlap. Fades are bypassed on Bluetooth and AirPlay routes. Set to Off to disable.", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
+            SettingsSectionHeader("Crossfade")
         }
     }
 
-    private func crossfadeDurationLabel(_ seconds: Double) -> String {
-        if seconds == 0 { return String(localized: "Off", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale) }
-        return String(format: String(localized: "%.1f s", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale), seconds)
+    private var durationLabel: String {
+        let locale = AppUILanguage.locale
+        let format = String(localized: "%.1f s", bundle: AppUILanguage.localizationBundle, locale: locale)
+        let seconds = container?.crossfadeSettings.crossfadeDuration ?? TrackTransitionSettings.defaultDuration
+        return String(format: format, locale: locale, seconds)
     }
 }

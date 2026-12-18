@@ -3,9 +3,7 @@
 // Licensed under the Mozilla Public License 2.0.
 
 import Foundation
-#if canImport(UIKit)
 import UIKit
-#endif
 
 nonisolated struct JellyfinDeviceIdentity: Sendable, Equatable {
     let id: String
@@ -24,11 +22,7 @@ nonisolated struct JellyfinDeviceIdentity: Sendable, Equatable {
             defaults.set(id, forKey: storageKey)
         }
 
-        #if canImport(UIKit)
         let name = UIDevice.current.model
-        #else
-        let name = "Mac"
-        #endif
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1"
         return Self(id: id, name: name, clientName: "Luma", clientVersion: version)
     }

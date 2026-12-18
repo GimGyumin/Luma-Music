@@ -13,6 +13,10 @@ The app and this GitHub repository are still being refined. We're focusing on pl
 
 RC3 addresses the previously reported iPad interface issues and substantially updates the player, lyric backgrounds, adaptive lyric scrolling, and English-to-Korean pronunciation fallback. **RC3 is publicly available.** iPad users on earlier previews are encouraged to update. See the [RC3 release notes](releases/v1.0.0-rc3.md) or [download RC3](https://github.com/GimGyumin/Luma-Music/releases/tag/v1.0.0-rc3).
 
+## December 2026. Development build 261227: Apple Watch and lock screen covers.
+
+Build 261227 loads lock screen covers sooner, adds the **Apple Watch app** to the source, replaces the AGPL-3.0 lyric port with code written from scratch, and keeps request URLs out of the public log. The sideload IPA leaves the watch app out, because sideloading tools cannot sign it; it builds with Xcode. See the [release notes](releases/dev-261227.md) or [download the build](https://github.com/GimGyumin/Luma-Music/releases/tag/dev-261227). It is a development build, not a release candidate.
+
 ## Next. RC4, the last release candidate.
 
 **RC4 is in development and could arrive within a week.** It is the release candidate we intend to be the last before 1.0. Priorities include release-build verification, real-device testing, data retention, and any remaining regressions. If that testing turns something up, one more build may go out first — the date follows readiness, not the other way round.
@@ -23,7 +27,7 @@ We no longer expect to meet our original **end-of-2026** launch target. The firs
 
 ## Early 2027. Apple Watch.
 
-An **Apple Watch app** is in preparation for **early 2027**. It could arrive **together with the 1.0 release for iPhone and iPad, or slightly after it** — the watch app depends on the phone app, so the two are built and tested as one release. It is intended for playback controls and what's playing, without reaching for the phone.
+The **Apple Watch app** is in the source as of build 261227. It browses the library, controls the iPhone and can play on its own, but so far it has been checked only in the watch simulator and briefly on a real watch. It reaches listeners **together with, or slightly after, the 1.0 release** — the watch app depends on the phone app, so the two are built and tested as one release, and a sideloaded IPA cannot carry it.
 
 ## Next. Easier to understand.
 

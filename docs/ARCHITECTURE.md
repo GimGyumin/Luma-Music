@@ -1,22 +1,22 @@
 # Luma architecture
 
 Playback request ownership, buffering, and recovery were revised on 2026-09-28.
-See [Playback redesign](PLAYBACK_REDESIGN.md) for the current policy and validation
+See Playback redesign for the current policy and validation
 status; it supersedes older warmup/probe and handover descriptions below.
 
-The [2026-10-08 RC audit](RELEASE_CANDIDATE_AUDIT.md) records the latest fixes and
-validation limits. Cache file/metadata mutations are synchronous actor operations;
+Cache file/metadata mutations are synchronous actor operations;
 `PlayerService` holds a weak return link to the container-owned `NowPlayingService`.
 Queue edits validate and mutate shared UI state in a single MainActor turn.
 
-Luma is a native SwiftUI client for Subsonic / OpenSubsonic servers, shipping an
-iOS app, a macOS app, a widget extension and App Intents from one project. This
-document is the map: which layer owns what, how a tap becomes audio, and where the
-known debt lives. It is kept in sync with the code — update it in the same commit
-as any structural change.
+Luma is a native SwiftUI client for Subsonic / OpenSubsonic servers. This
+repository ships the **iPhone/iPad app**, its widget extension and App Intents.
+macOS is a separate **Luma-Mac** project (planned for 2027) and is not built by
+`Luma.xcodeproj` here. This document is the map: which layer owns what, how a
+tap becomes audio, and where the known debt lives. It is kept in sync with the
+code — update it in the same commit as any structural change.
 
-Figures below are from the 2026-09 audit: 466 Swift files / ~80k lines in
-`Luma/`, 76 unit-test files with 687 `@Test` cases.
+The toolchain baseline is Xcode 27+ / iOS 27 SDK, Swift 5 language mode, with
+`SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`.
 
 ---
 
@@ -24,38 +24,97 @@ Figures below are from the 2026-09 audit: 466 Swift files / ~80k lines in
 
 | Layer | Path | Owns |
 |-------|------|------|
-| **App** | `Luma/App` | `AppContainer` (composition root), `LumaApp`, commands, notifications, logout |
-| **Views** | `Luma/Views` | SwiftUI only: `Browse`, `Main` (player, home, search), `Settings`, `Onboarding`, `Platform` (iOS/macOS specific), `Wrapped`, lyrics views |
-| **ViewModels** | `Luma/ViewModels` | 21 `@Observable` view models; screen state, paging, formatting — no networking |
+| **App** | `Luma/App` | `AppContainer` (composition root), `LumaApp`, commands, notifications, logout. `AppContainer+LibraryActions` holds the pin and favorite actions, with their haptics and toasts, that every page, row and menu shares |
+| **Views** | `Luma/Views` | SwiftUI only: `Browse`, `Main` (player, home, search), `Settings`, `Onboarding`, `Platform` (iOS/iPadOS specific), `Wrapped`, lyrics views |
+| **ViewModels** | `Luma/ViewModels` | `@Observable` view models, screen state, paging, and formatting. Pages that load everything in one request (albums, artists, playlists, favorites) share the generic `LibraryPageModel` |
 | **Observable state** | `Luma/ObservableState` | Long-lived shared state: `PlayerState`, `ServerState`, `CacheSettings`, `StreamingSettings`, `AppleMusicSettings`, `CrossfadeSettings`, `ReplayGainSettings` |
-| **Services** | `Luma/Services` | `Protocols/` (13 service protocols) + `Implementations/` + domain folders (`Playback`, `Cache`, `Lyrics`, `Networking`, `Integrations`, `Recommendations`, `Intelligence`, …) |
+| **Services** | `Luma/Services` | One folder per domain: `Playback` (engines, policies, `Player/` for `PlayerService`, `NowPlaying/`), `Downloads`, `Library`, `Artwork`, `Cache`, `Lyrics` (`Translation/`), `Stats`, `Server`, `Sharing`, `Watch`, `App`, and the integrations (`AppleMusic`, `Jellyfin`, `ListenBrainz`, `MusicBrainz`, `Spotify`, `Recommendations`, `QuickConnect`). Contracts live in `Protocols`. There is no catch-all `Implementations` folder: put a new service in its domain |
+| **Diagnostics** | `Luma/Services/Diagnostics` | Consent-gated `DiagnosticsService`, fixed `PerformanceTrace` names, no-op/local/Firebase adapters, playback telemetry |
 | **Models** | `Luma/Models` | `Domain` (value types), `Persistence` (SwiftData), `Integrations`, `Navigation`, `Wrapped`, `Recommendations` |
 | **Design system** | `Luma/DesignSystem` | Tokens (color/spacing/type/animation) and shared components — see its `README.md` |
-| **Utilities** | `Luma/Utilities` | Formatting, language/locale, logging, caches, platform shims |
+| **Utilities** | `Luma/Utilities` | Grouped helpers: `Lyrics` (timeline, karaoke, pronunciation, `Motion/`), `Artwork`, `Storage` (bounded caches, staged writes, local audio files), `Boot`, `Diagnostics` (performance governor, log export), `Formatting`, plus platform shims. `Utilities/PlatformImage.swift` stays at this path: the widget target lists it by path in `project.pbxproj` |
 
 Views never reach a service directly: `AppContainer` is injected through the
 SwiftUI environment and view models are constructed from it.
 
+## Files split by responsibility
+
+A large type keeps its stored state and `body`/core flow in `Type.swift` and moves
+behaviour into `Type+Feature.swift` extensions. Members are widened from `private`
+only where another file of the same type needs them. Keep new behaviour in the
+matching extension rather than growing the base file past about 1000 lines.
+
+| Type | Extensions |
+| --- | --- |
+| `FullPlayerView` | Artwork, Layout, Lyrics, Queue, Portrait, Landscape, Desktop |
+| `ArtistDetailView` | Theming, Hero, TopSongs, Shelves, Menu |
+| `MainTabView` | Tabs, Sidebar, Destinations, Navigation, Presentation (`MainTabSidebarViews.swift` holds the sidebar subviews) |
+| `PlayerService` | adds SystemPlayerEvents and PlaybackRecovery, split out of Engine |
+| `DownloadService` | Lookup, Covers, Transfer, Collections, Cancel |
+| `ArtworkImageCache` | Network, Storage, Decoding |
+| `AVPlayerPlaybackEngine` | Quality, Items |
+| `LibraryService` | Discovery, Artists |
+
+Value types that only support one owner sit beside it: `JellyfinModels.swift`,
+`AppleImmersiveImageLoader.swift`, `AlbumDetailAppearance.swift`,
+`LyricsScrollSupport.swift`.
+
+## Sharing
+
+Sharing in the app uses the system share sheet and drag and drop, and both go
+through `ShareService`. On Navidrome it creates the share with the native
+`POST /api/share` (Subsonic `createShare` ignores audio quality and downloads);
+other servers get a Subsonic share. For now the link handed out is the server's
+own share page (`ShareService.usesSharePage` is off). When on, it points to Luma's static
+share page (`web/share/index.html`), with the server share URL in the fragment;
+the page reads Navidrome's public share document in the browser and plays the
+tracks on a page built around the artwork, with details and, once playing, a
+mini player that opens a Now Playing screen. Year, quality and credits are not in
+the share document, so the app adds them to the fragment (`ShareSongDetails`).
+An `https` page cannot read an `http` server, so for those it shows the title
+carried in the fragment and a button to the server. The page is deployed by copying it to
+`luma-share/` in the personal Pages repository, never to Luma-Music.
+
 ## Dependency injection
 
-`AppContainer` (`Luma/App/AppContainer.swift`) is the only place that knows
-concrete implementations. It wires:
+`AppContainer` (`Luma/App/AppContainer.swift`) is the composition root for the app.
+It wires:
 
 - shared `@Observable` state (`PlayerState`, `ServerState`, settings objects);
 - SwiftData `ModelContainer`s (library data + listening history);
-- the 13 service protocols (`ServerServiceProtocol`, `LibraryServiceProtocol`,
+- service protocols (`ServerServiceProtocol`, `LibraryServiceProtocol`,
   `CacheServiceProtocol`, `DownloadServiceProtocol`, `MediaResolverProtocol`,
   `PlayerServiceProtocol`, `NowPlayingServiceProtocol`, `FavoritesServiceProtocol`,
   `PinServiceProtocol`, `PlaylistServiceProtocol`, `RadioServiceProtocol`,
   `KeychainServiceProtocol`, `SiriCatalogServiceProtocol`).
 
-Tests construct the same object graph with fakes, which is why every service is
-consumed as `any XxxServiceProtocol`.
+Tests use protocol fakes at application boundaries. `Models/Domain` and
+`Services/Protocols` keep value models and service contracts independent of
+SwiftUI, UIKit, AppKit, global `shared` instances, and unchecked `Sendable`.
+`ci_scripts/check_source_policy.py` checks these boundaries. Platform adapters
+and system callbacks can import the framework they bridge. App-owned services
+that hold account state enter through `AppContainer`. Existing process-wide
+caches and system adapters have their own lifetime and synchronization.
+
+## Diagnostics
+
+`DiagnosticsBootstrap` installs exactly one sink: No-op (no consent / no config),
+local signposts (tests, development builds, local flag), or Firebase (iOS with
+consent and a validated `GoogleService-Info.plist`). `DiagnosticsCenter` is the only
+entry point; it samples, caps active traces, drops invalid attributes, and closes
+abandoned work as cancelled. Trace names are a closed enum — no song, account,
+server, URL or free-form string can become a metric name. The layer is
+observational: no playback, cache, lyrics, search, or network policy reads a
+diagnostics result.
+
+See Firebase diagnostics,
+Performance trace catalog, and
+Diagnostics privacy.
 
 ## Playback pipeline
 
-1. A view calls a view model, which calls `PlayerServiceProtocol` (an **actor**, so
-   audio state has a single owner).
+1. A view calls a view model, which calls `PlayerServiceProtocol`. The
+   `PlayerService` actor owns the live transport and serializes engine changes.
 2. `MediaResolver` + `AudioQualityClassifier` decide *how* the track is fetched:
    lossless original bitstreams stay untouched, surround and Dolby sources are
    handed to a system player, everything else may go through cache/transcode.
@@ -105,6 +164,17 @@ diagnosed from a device log instead of guesswork. The stale-bridge guards stay: 
 the queue changed after arming, or the watchdog fired without the engine confirming
 EOF, the bridge is flushed and the normal `play()` path takes over.
 
+A bridged join also logs `GaplessPolicy.formatContinuity` when the neighbours differ
+in channel layout, sample rate or codec (`[GAPLESS] format continuity: …`). The join
+still bridges; Apple only promises a gapless join for matching formats, so this is
+the first thing to read when a gap is reported between unlike files.
+
+**Live transcodes.** A server-side real-time transcode (Subsonic `format=…`,
+Jellyfin transcoding) arrives without encoder delay/padding metadata (no iTunSMPB,
+no LAME header in ADTS), so `GaplessTrimMetadata` cannot trim it. Such joins can
+carry the encoder's priming silence; original files, cached copies and downloads
+are trimmed normally.
+
 **Watchdog vs. bridge.** The end-of-track watchdog runs off *metadata* duration,
 which is often a touch shorter than the real stream, so it can fire while the engine
 is still switching into the pre-buffered entry. Tearing the bridge down there made
@@ -140,7 +210,7 @@ LyricsService.chooseSource(embedded:embeddedSettled:external:externalSettled:ser
 - A losing lookup is discarded when the decision is made; the task group is cancelled on
   return, so nothing keeps running for a surface that already moved on.
 - The decision is pure, so every branch is unit-tested without a network
-  (`LumaTests/LyricsSourceRaceTests.swift`).
+  (`LumaTests/Lyrics/LyricsSourceRaceTests.swift`).
 
 ## Network cost
 
@@ -160,13 +230,16 @@ the streaming cache).
 
 ### Adaptive "Automatic" on a limited network
 
-`NetworkSpeedProbe` samples the link once per server (a bounded ranged read of the SwiftSonic
-stream URL — 96 KB / 1.5 s max, reused for 10 minutes) and `AdaptiveQualityPolicy` turns the rate
-into a ceiling, keeping 2× headroom over the codec bitrate. It only ever *lowers* quality and only
-when the user left the choice on **Automatic** (`CacheFormat.matchStream`) or the server playback
-method on **Automatic**: an explicit quality (Lossless, AAC, Data Saver) or route (Direct Play,
-Universal, HLS, …) is an instruction and is never overridden. Dolby/multichannel still bypasses
-transcoding entirely.
+Active speed probing was removed (see `PLAYBACK_REDESIGN.md`): a remote resolve never makes a second
+audio GET to measure the link. New streams follow the per-network quality setting (`cellularFormat` on
+a metered or constrained link, `wifiFormat` otherwise). When the user left the choice on **Automatic**
+(`CacheFormat.matchStream`) or the server playback method on **Automatic**, a lower quality ceiling can be
+learned from actual stalls and failures during playback; it is session-scoped and never speculatively
+upgraded. An explicit quality (Lossless, AAC, Data Saver) or route (Direct Play, Universal, HLS, …) is an
+instruction and is never overridden. Dolby/multichannel still bypasses transcoding entirely.
+
+`ServerState.measuredBytesPerSecond` stays nil in production: the probe that filled it was deleted on
+2026-12-15. `AdaptiveQualityPolicy` and `NetworkCostPolicy` still accept a rate and treat nil as unknown.
 
 ## Jellyfin playback methods (always Automatic)
 
@@ -289,7 +362,7 @@ link from playing a lossy transcoded stream:
 | Lever | Decided by | Effect |
 |---|---|---|
 | Cellular vs Wi-Fi **quality policy** | `isExpensive`/`isNetworkConstrained` only (metered, hotspot, Low Data Mode) | picks `cellularFormat` (default AAC 128) vs `wifiFormat` (Automatic) |
-| **Adaptive ceiling** for Automatic | the measured throughput (`NetworkSpeedProbe` → `AdaptiveQualityPolicy`) | caps the stream only when the file itself does not fit the link |
+| **Adaptive ceiling** for Automatic | the ceiling learned from playback stalls (`AdaptiveQualityPolicy`; no active probe) | caps the stream only when the file itself does not fit the link |
 
 A *measured-slow* link must never switch the quality policy: it is a throughput signal, so it may only
 lower the ceiling. `MediaResolver` reads `serverState.isLimitedNetwork` for background-transfer gating,
@@ -373,9 +446,14 @@ one the cache and the preloader use, so it could only ever miss the cover alread
 it from the server.
 
 
-## Platform support: iPhone, iPad, macOS
+## Platform support: iPhone and iPad
 
-The project is a universal app (`TARGETED_DEVICE_FAMILY = "1,2"`, `UIRequiresFullScreen = NO`) with all
+This repository targets **iOS/iPadOS**, plus a watchOS companion embedded in the
+iPhone app (see *Apple Watch companion*). The iOS targets use
+`SUPPORTED_PLATFORMS = "iphoneos iphonesimulator"`. The separate **Luma-Mac** project owns the macOS UI and is
+not built by this project.
+
+The app is universal (`TARGETED_DEVICE_FAMILY = "1,2"`, `UIRequiresFullScreen = NO`) with all
 four iPad orientations, so iPadOS multitasking — Split View, Slide Over, Stage Manager — is allowed and
 the app must stay correct at any column width.
 
@@ -383,9 +461,9 @@ the app must stay correct at any column width.
 
 | Surface | Rule |
 |---|---|
-| Detail / album / playlist | `usesDesktopDetail(horizontalSizeClass:)` — iPad regular width and macOS use the sidebar layout |
+| Detail / album / playlist | `usesDesktopDetail(horizontalSizeClass:)` — iPad regular width uses the sidebar layout; iPhone uses the compact stack |
 | Full player chrome | `usesWidePlayerLayout(horizontalSizeClass:verticalSizeClass:)` — iPad regular width *or* iPhone landscape |
-| Content column | `lumaContentWidth(.readable)` caps dense text at 640–1080 pt on macOS **and** iPad regular width |
+| Content column | `lumaContentWidth(.readable)` caps dense text at 640–1080 pt on iPad regular width |
 
 Two rules that matter on iPad specifically:
 
@@ -469,8 +547,75 @@ so a no-op resume cannot put a Live Activity or the preparation screen in front 
 probe matches the `{id}@hero` filename only; a cover stored under an older media-identity id is
 queued conservatively, then satisfied from disk by the authoritative check.
 
-`#if os(iOS)` guards mean the macOS build compiles the ActivityKit path down to nothing — only an
-iOS build verifies it.
+The app is built as iOS/iPadOS only, so the ActivityKit path is always
+compiled and verified by an iOS build. The app, widget and test sources carry
+no `#if os(macOS)` branches; macOS code belongs to the separate Luma-Mac project.
+
+## Apple Watch companion
+
+`LumaWatch` (`com.….watchkitapp`, watchOS 11+) is copied into `Luma.app/Watch`,
+so installing the iPhone app offers it to the paired watch. While the iPhone is
+in reach it plays the audio and answers every request. The watch can also play by
+itself, streamed or saved, and browse the library without the iPhone. It never
+receives the password: it keeps a salted token in its Keychain.
+
+| Side | Code | Role |
+|---|---|---|
+| Both | `Luma/Shared/Watch/WatchLink.swift` | Request, reply and state types. Compiled into both targets through a membership exception in `project.pbxproj`, with `RepeatMode.swift` and `MusicPlaceholderArtwork.swift` |
+| iPhone | `Services/Watch/WatchRemoteHandler` | Turns a request into `PlayerService`, `LibraryService`, `RadioService` and favorites calls. Holds no playback state |
+| iPhone | `Services/Watch/PhoneWatchConnection` | `WCSession` delegate, owned and activated by `LumaAppDelegate`; `AppContainer.connectWatch` attaches the services. Pushes the state when `PlayerState`, favorites or the audio route change, never for elapsed time alone |
+| iPhone | `App/AppContainer+Watch` | Wiring, the cover JPEG (UIKit stays out of `Services`) and the output route's name |
+| Watch | `LumaWatch/Model`, `LumaWatch/Views` | `WatchStore` mirrors the last report; screens follow Music and Now Playing on Apple Watch |
+| Watch | `Model/StandaloneTransport`, `Model/WatchServer` | Asks the iPhone first and the music server when the iPhone is out of reach |
+| Watch | `Model/WatchPlayer`, `Model/WatchDownloads` | `AVQueuePlayer` on a long-form audio session; background downloads for offline play |
+| Both | `Shared/Watch/WatchStreamSigner`, `WatchLocalQueue`, `WatchDownloadIndex` | Stream addresses, the watch queue and what is saved, as pure types the iPhone test bundle covers |
+
+- **Screens.** Music's Home (recently played and added albums), Radio, Library
+  and Search. Now Playing is the system's `NowPlayingView`, which shows the cover,
+  transport and crown volume and talks to the iPhone's remote command center, not
+  to `WatchLink`. It takes the crown only when it appears, so the screen makes it
+  anew after a sheet closes. Its AirPlay button opens a sheet in Now Playing's
+  order: the device, Up Next, add to a playlist, share, favorite, the artist and
+  the album, then "play similar" and suggestions; or Play when nothing is loaded,
+  which restores the last session. The device row lists the watch and the iPhone
+  and moves playback between them; the iPhone's route is shown only. An album
+  plays as soon as it is chosen; Go to Album, playlists and Favorites show songs.
+- **Playlists and links** are made by the iPhone (`addToPlaylist`, `shareLink`),
+  the link with its sharing settings. Neither works out of the iPhone's reach.
+- **Live radio** replaces `currentTrack` with `currentRadio`, so the reported
+  state is built from the station and a state request must not restore the last
+  session while one plays.
+- **Album and artist pages.** `DetailPages` frames both. The iPhone sorts an artist's
+  releases with `ArtistAlbumCategorizer`; the watch on its own goes by the server's
+  release types. Top songs and similar artists are asked for after the page, because
+  a server may fetch them elsewhere. `star`, `shareLink` and `addToPlaylist` take a
+  `WatchSubject`, so they work on something that is not playing.
+- **Payload limit.** A WatchConnectivity message holds about 64 KB, so lists
+  arrive in pages of `WatchLink.pageSize` and covers are re-encoded below
+  `maximumArtworkBytes`.
+- **Progress.** The watch advances `position` from `sampledAt`; no message is sent
+  for elapsed time.
+- **Stale rows.** A queue or track row is sent back with its song id, and the
+  iPhone refuses it when the list has changed; the watch then reloads its lists.
+  `queueRevision` in the state reloads Up Next after edits on the iPhone.
+- **Cold launch.** A watch request can launch the iPhone app in the background.
+  The session is active from `didFinishLaunching`; a request waits for the
+  container and the same boot gate as Siri, answers `notReady` if neither
+  arrives, and restores the last session before a transport command. Whether a
+  scene-less launch builds the container has not been verified on a device.
+- **Simulator.** `--luma-watch-demo` (Debug only) runs the watch app against a
+  made-up phone; add `--luma-watch-screen home|library|radio|nowPlaying|options|album|artist|upNext|playlists|tracks`.
+
+- **Playing on the watch.** The iPhone pauses and hands over its queue and
+  elapsed time, and takes them back on request. A newer command drops the
+  stream reply of an older one.
+- **Downloads** are filed under the account they came from (a hash of the server
+  URL and user name). Other accounts' files stay on disk but are hidden. A
+  500 MB reserve is kept free.
+- **Accounts without a password token** (Quick Connect, API key) work only
+  while the iPhone is in reach; the watch deletes any ticket it held.
+
+Not included: complications, and live radio on the watch itself.
 
 ## Settings
 
@@ -488,31 +633,35 @@ screen, drifted from it, and the bundle was already excluded from the target.
 User-facing strings go through `Localizable.xcstrings` and `AppUILanguage`, which
 resolves a locale-specific bundle at runtime so language changes apply without a
 relaunch. Count strings use `LumaCountLabel` rather than English pluralisation
-(`"3 songs"` + `"s"` breaks Korean). `LumaTests/AppLocalizationTests.swift`
+(`"3 songs"` + `"s"` breaks Korean). `LumaTests/System/AppLocalizationTests.swift`
 guards coverage and formatting.
 
 ## Platform surfaces
 
 | Surface | Location | Notes |
 |---------|----------|-------|
-| iOS app | `Luma/Views/Platform/iOS` | Full player, lyrics surface, share sheet |
-| macOS app | `Luma/Views/Platform/macOS` | `LumaSettingsScene`, menu commands; built in CI on every PR |
+| iOS/iPadOS app | `Luma/Views/Platform/iOS` | Full player, lyrics surface, share sheet |
+| macOS | **Luma-Mac (separate project)** | Not built or tested in this repository |
 | Widgets | `LumaWidgets` | Shares `Luma/Shared/SharedNowPlayingState.swift` |
 | App Intents / Siri | `Luma/Siri` | Entities, intents, mappings, `SiriBridge` |
 | Now Playing (iOS 27) | `Luma/Services/Playback/LumaMediaSessionController.swift` | `MediaSessionRepresentable` bridge |
 
 ## Testing
 
-`LumaTests` uses Swift Testing (`@Test` / `#expect`), one suite per concern, and
-runs on a **macOS destination** — no simulator runtime required:
+`LumaTests` uses Swift Testing (`@Test` / `#expect`), one suite per concern (see
+`docs/TESTING.md` for the unit and device tiers), and
+runs on an **iOS Simulator** destination (see `.github/workflows/ci.yml`):
 
 ```sh
+SIMULATOR_UDID="$(xcrun simctl list devices available | awk -F '[()]' '/iPhone/ {print $2; exit}')"
 xcodebuild test -project Luma.xcodeproj -scheme LumaTests \
-  -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO
+  -destination "platform=iOS Simulator,id=${SIMULATOR_UDID}" \
+  CODE_SIGNING_ALLOWED=NO
 ```
 
-`LumaUITests` covers only shell navigation; behavioural coverage is expected at
-the unit level, where the seams (protocols + pure classifiers) make it cheap.
+`LumaUITests` covers the shell and the authenticated listening journey;
+behavioural coverage is expected at the unit level, where the seams (protocols
++ pure classifiers) make it cheap.
 
 ---
 
@@ -521,7 +670,7 @@ the unit level, where the seams (protocols + pure classifiers) make it cheap.
 Every adaptive decision funnels through one value:
 `LumaPerformance` (lock-free façade) → `PerformanceBudget` → `PerformanceGovernor`.
 
-- **`PerformanceGovernor`** (`Luma/Utilities/PerformanceGovernor.swift`, MainActor,
+- **`PerformanceGovernor`** (`Luma/Utilities/Diagnostics/PerformanceGovernor.swift`, MainActor,
   `@Observable`) is the only type that reads system state: thermal state, Low Power Mode, memory
   warnings, the Reduce Motion setting, and the scene phase pushed from `LumaApp`. It latches
   thermal **recovery** through `ThermalHysteresis` — degrade instantly, restore only after 20 s of
@@ -531,7 +680,7 @@ Every adaptive decision funnels through one value:
   scalars and derives every knob: decorative motion, beat visuals, Liquid Glass chrome, heavy
   artwork analysis, prefetch batch size + pacing, mesh frame interval, beat publish interval, and
   lyrics tick rate. Because it is pure, the whole policy is unit-tested
-  (`LumaTests/PerformanceBudgetTests.swift`).
+  (`LumaTests/System/PerformanceBudgetTests.swift`).
 - **Readers**: views read `governor.budget` inside `body` (Observation re-renders them on change);
   services, view models and the **audio render thread** read the statics on `LumaPerformance`
   (one atomic byte holds all six policy inputs; no lock, actor hop, or `ProcessInfo`
@@ -584,32 +733,42 @@ actor-owned; this change does not yet introduce separate transition/session coor
 
 ### Playback state ownership after the first file decomposition
 
-`PlayerService.swift` holds stored state and dependency wiring. Its implementation
-is split across 14 actor extensions, including engine, gapless, transition and iOS audio-session
-files. `GaplessBridgeState` and `SystemPlaybackState` now group bridge flags and the AVPlayer
+`PlayerService.swift` holds stored state and dependency wiring. Its actor extensions
+cover engine, gapless, transition and iOS audio-session responsibilities.
+`GaplessBridgeState` and `SystemPlaybackState` group bridge flags and the AVPlayer
 handover/recovery generation, so their reset and invalidation rules are explicit. The actor still
 owns these values; the move preserves execution order and generation guards.
+`PlaybackListeningSession` owns occurrence identity, audible segments, elapsed listening
+time and the scrobble threshold. `PlayerService` retains the publication checks and I/O.
 Cross-file members are now module-internal, while file-local helpers remain private. This is an
 explicit intermediate tradeoff: smaller responsibility files do not remove shared mutable state or
 make the two playback engines interchangeable.
 
-See [the refactor notes](SEARCH_AND_PLAYER_REFACTOR.md) for the file map, search paging changes and
+See the refactor notes for the file map, search paging changes and
 validation. `AVPlayerPlaybackEngine` now owns native transport, next-item preparation, observations,
 seek fencing and stall monitoring. Common transport uses `PlaybackEngine`; the AudioStreaming delegate
 lives on its own subprotocol. Generation-tagged native events return to PlayerService for queue and
-quality policy. Independent transition/session coordinators below remain follow-up work, with device
-verification of transitions and interruptions.
+quality policy. The four collaborators below are extracted; transitions and interruptions still need
+device verification.
 
 The intended decomposition is by **state ownership**, not by line count:
 
 | Target collaborator | Takes over | Needs from PlayerService |
 |---------------------|-----------|--------------------------|
-| `CrossfadeEngine` | fade-in/out tasks, volume ramp | engine volume handle, current source |
-| `PlaybackSessionStore` | session persistence + restore | queue, position, resolved source |
-| `NowPlayingPusher` | metadata/position pushes, artwork retry | now-playing service, current song |
-| `AudioRouteCoordinator` | iOS audio session, interruptions, route migration | engine selection, resume policy |
+| `CrossfadePrefetcher` (extracted 2026-12-15) | background copy of the next song: request flag, in-flight task, generation fence, transfer session, scheduling and network-cost rules | which song to copy, the resolved source, the cache write |
+| `PlaybackSessionStore` (extracted 2026-12-15) | checkpoint identity and validity, the 30 s timer, loading, and the rules for the restored queue. Installing it into the player is a transport command and stays in the actor, as does `pendingRestoreInfo`, which every seek and recovery path shares | queue, position, account |
+| `NowPlayingPusher` (extracted 2026-12-15) | push validity (epoch), the resolved ISRC with its Music Haptics and prefetch tasks, the artwork-preload retry flag, and the one place that builds a finite track's `NowPlayingSnapshot` | player state, the now-playing service, the ISRC lookups |
+| `AudioRouteCoordinator` (extracted 2026-12-15) | `AVAudioSession` configuration and retry, the requested sample rate, the five system observers, and `AudioInterruptionState`, the pure rules for calls, screenshots and lost outputs. Migrating between engines stays in the actor | transport intent, engine selection |
 
-Each extraction is one PR: introduce the collaborator behind its own protocol, move
+`CrossfadePrefetcher` replaces the planned `CrossfadeEngine`. The actor no longer holds fade tasks or a
+volume ramp: the overlap and its equal-power curve live in AudioStreaming (`PCMTransition`), so the prefetch
+was the only crossfade state left to move. It is a class owned by the actor, not an actor, because
+`cancelGaplessBridge()` has to cancel it without a suspension point.
+
+The other three follow the same shape: a plain class or struct that the actor owns, with state and
+synchronous rules only. Every `await` stays in `PlayerService`, so no extraction added a suspension point.
+
+Each extraction is one commit: introduce the collaborator, move
 the section, keep `PlayerServiceProtocol` unchanged, and verify on a device
 (gapless transition, crossfade, interruption, session restore, Dolby playback)
 before merging. The first seam is already taken: `AudioStreamingDelegate` moved to

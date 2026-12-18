@@ -64,13 +64,27 @@ enum PlaylistGenerationService {
     }
 
     static let coverShapeChoices: [String] = PlaylistGradientShape.allCases.map(\.rawValue)
-    private static let scanPoolSize = 160
+    /// Sample size when no local catalog index exists yet.
+    private static let scanPoolSize = 500
     private static let catalogPromptLimit = 100
 
-    /// Scan the library, then draft a playlist by picking from that pool.
+    /// Builds a playlist from the listener's own library.
+    ///
+    /// 1. The request becomes a structured intent (`PlaylistIntentParser`): moods,
+    ///    genres, era, energy, artists to include or avoid, language, familiarity,
+    ///    length.
+    /// 2. Every song in the local catalog index is scored against it
+    ///    (`PlaylistCurator`), using genre, year, play count and favourites.
+    /// 3. With Apple Intelligence, the model picks from the top of that ranking
+    ///    and names the playlist; it never sees songs outside the library.
+    /// 4. The selection is capped per artist and album, de-duplicated across
+    ///    editions, and ordered along an energy arc.
+    ///
+    /// Everything runs on device.
     static func generate(
         prompt: String,
         libraryService: (any LibraryServiceProtocol)? = nil,
+        libraryIndex: LibraryIndexService? = nil,
         onProgress: (@MainActor (Progress) -> Void)? = nil
     ) async throws -> Result {
         let trimmed = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -79,40 +93,68 @@ enum PlaylistGenerationService {
         }
 
         onProgress?(.preparing)
-
-        var pool: [Song] = []
-        #if canImport(_CoreSpotlight_FoundationModels) && arch(arm64)
-        if #available(iOS 27.0, macOS 27.0, *) {
-            onProgress?(.scanning)
-            pool = await SpotlightMusicDiscovery.songs(for: trimmed).map { $0.asSong() }
+        onProgress?(.scanning)
+        var catalog: [DisplayableSong] = libraryIndex?.searchableSnapshot?.songs ?? []
+        if catalog.isEmpty {
+            var pool: [Song] = []
+            #if canImport(_CoreSpotlight_FoundationModels) && arch(arm64)
+            if #available(iOS 27.0, macOS 27.0, *) {
+                pool = await SpotlightMusicDiscovery.songs(for: trimmed).map { $0.asSong() }
+            }
+            #endif
+            try Task.checkCancellation()
+            if pool.isEmpty, let libraryService { pool = await scanLibrary(libraryService) }
+            catalog = pool.map { DisplayableSong(from: $0) }
         }
-        #endif
         try Task.checkCancellation()
-        if pool.isEmpty, let libraryService {
-            onProgress?(.scanning)
-            pool = await scanLibrary(libraryService)
+        guard !catalog.isEmpty else {
+            onProgress?(.finished)
+            return Result(name: PlaylistCurator.fallbackTitle(prompt: trimmed), description: trimmed,
+                          coverShape: nil, tracks: [])
         }
 
+        // Parsing and ranking scale with the library; keep them off the main actor.
+        let ranking = await Task.detached(priority: .userInitiated) { () -> (PlaylistIntent, [PlaylistCandidate]) in
+            let candidates = catalog.map(PlaylistCandidate.init(song:))
+            let artists = PlaylistText.unique(candidates.compactMap(\.artist))
+            let intent = PlaylistIntentParser.parse(trimmed, knownArtists: artists)
+            let ranked = PlaylistCurator.rank(candidates, intent: intent,
+                                              seed: PlaylistText.stableHash(trimmed)).map(\.0)
+            return (intent, ranked)
+        }.value
+        try Task.checkCancellation()
+        let (intent, ranked) = ranking
+        let songsByID = Dictionary(catalog.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+
+        var draft: Result?
         #if canImport(FoundationModels)
-        if #available(iOS 26.0, macOS 26.0, *), LumaFoundationModel.isAvailable, !pool.isEmpty {
+        if #available(iOS 26.0, macOS 26.0, *), LumaFoundationModel.isAvailable, !ranked.isEmpty {
+            let shortlist = ranked.prefix(catalogPromptLimit).compactMap { songsByID[$0.id]?.asSong() }
             do {
-                return try await generateMultiVersion(
-                    prompt: trimmed,
-                    pool: pool,
-                    onProgress: onProgress
-                )
+                draft = try await generateMultiVersion(prompt: trimmed, pool: shortlist,
+                                                       targetCount: intent.targetCount, onProgress: onProgress)
             } catch {
                 Logger.playlist.warning(
-                    "FoundationModels playlist gen failed: \(error.localizedDescription, privacy: .public)"
+                    "FoundationModels playlist gen failed: \(error.logSummary, privacy: .public)"
                 )
             }
         }
         #endif
+        if draft == nil { onProgress?(.drafting(version: 1, total: 1)) }
 
-        onProgress?(.drafting(version: 1, total: 1))
-        let fallback = heuristic(prompt: trimmed, pool: pool)
+        let rankedByID = Dictionary(ranked.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let preferred = (draft?.songs ?? []).compactMap { rankedByID[$0.id] }
+        let selected = PlaylistCurator.sequence(
+            PlaylistCurator.select(preferred: preferred, ranked: ranked, intent: intent), intent: intent)
+        let songs = selected.compactMap { songsByID[$0.id]?.asSong() }
         onProgress?(.finished)
-        return fallback
+        return Result(
+            name: draft?.name ?? PlaylistCurator.fallbackTitle(prompt: trimmed),
+            description: draft?.description ?? trimmed,
+            coverShape: draft?.coverShape,
+            tracks: songs.map { GeneratedTrack(id: $0.id, title: $0.title, artist: $0.artist) },
+            songs: songs
+        )
     }
 
     /// Resolve generated picks to library songs (prefers songs already attached from the scan).
@@ -128,7 +170,7 @@ enum PlaylistGenerationService {
             var seen = Set<String>()
             let unique = result.songs.filter { seen.insert($0.id).inserted }
             onProgress?(.finished)
-            return Array(unique.prefix(40))
+            return Array(unique.prefix(PlaylistIntent.maximumTrackCount))
         }
 
         var songs: [Song] = []
@@ -148,31 +190,10 @@ enum PlaylistGenerationService {
             guard !seen.contains(hit.id) else { continue }
             seen.insert(hit.id)
             songs.append(hit)
-            if songs.count >= 40 { break }
+            if songs.count >= PlaylistIntent.maximumTrackCount { break }
         }
         onProgress?(.finished)
         return songs
-    }
-
-    /// Resolve and create a playlist on the server.
-    static func createPlaylist(
-        from result: Result,
-        libraryService: any LibraryServiceProtocol,
-        playlistService: any PlaylistServiceProtocol,
-        onProgress: (@MainActor (Progress) -> Void)? = nil
-    ) async throws -> PlaylistWithSongs {
-        let songs = await resolveTracks(from: result, libraryService: libraryService, onProgress: onProgress)
-        guard !songs.isEmpty else {
-            throw LumaError.smartShuffleEmpty
-        }
-        let description = result.description?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let created = try await playlistService.createPlaylist(
-            name: result.name,
-            description: (description?.isEmpty == false) ? description : nil
-        )
-        try await playlistService.addTracks(playlistId: created.id, songs: songs)
-        onProgress?(.finished)
-        return try await playlistService.getPlaylist(id: created.id)
     }
 
     // MARK: - Library scan
@@ -185,7 +206,7 @@ enum PlaylistGenerationService {
             return songs.filter { seen.insert($0.id).inserted }
         } catch {
             Logger.playlist.warning(
-                "Library scan for AI playlist failed: \(error.localizedDescription, privacy: .public)"
+                "Library scan for AI playlist failed: \(error.logSummary, privacy: .public)"
             )
             return []
         }
@@ -196,6 +217,7 @@ enum PlaylistGenerationService {
     private static func generateMultiVersion(
         prompt: String,
         pool: [Song],
+        targetCount: Int,
         onProgress: (@MainActor (Progress) -> Void)?
     ) async throws -> Result {
         let angles = [
@@ -212,15 +234,14 @@ enum PlaylistGenerationService {
             if let draft = try? await generateFromCatalog(
                 prompt: prompt,
                 angle: angle,
-                catalog: catalog
+                catalog: catalog,
+                targetCount: targetCount
             ) {
                 drafts.append(draft)
             }
         }
 
-        guard !drafts.isEmpty else {
-            return heuristic(prompt: prompt, pool: pool)
-        }
+        guard !drafts.isEmpty else { throw LumaError.notImplemented }
 
         onProgress?(.comparing)
         // Prefer drafts that kept more in-catalog picks (all should), then diversity of artists.
@@ -241,7 +262,8 @@ enum PlaylistGenerationService {
     private static func generateFromCatalog(
         prompt: String,
         angle: String,
-        catalog: [Song]
+        catalog: [Song],
+        targetCount: Int
     ) async throws -> Result {
         let session = LumaFoundationModel.makeSession(
             instructions: """
@@ -267,14 +289,14 @@ enum PlaylistGenerationService {
         Angle: \(angle)
         \(languageNote)
 
-        CATALOG (pick ONLY from these numbers):
+        CATALOG (pick ONLY from these numbers; it is already ordered by how well each song fits):
         \(catalogLines)
 
         Reply with ONLY compact JSON (no markdown):
         {"name":"Playlist Name","description":"1-2 sentence blurb","cover":"verticalFade","picks":[3,7,12]}
         Rules:
         - cover must be one of: \(covers)
-        - picks: 12-18 unique catalog numbers that best match the request
+        - picks: up to \(min(targetCount, catalog.count)) unique catalog numbers that best match the request
         - Do not mention songs outside the catalog
         """
         let response = try await session.respond(
@@ -396,37 +418,5 @@ enum PlaylistGenerationService {
         }
         guard !mapped.isEmpty else { return nil }
         return Result(name: name, description: description, coverShape: coverShape, tracks: mapped, songs: songs)
-    }
-
-    private static func heuristic(prompt: String, pool: [Song]) -> Result {
-        let name = prompt.count > 40 ? String(prompt.prefix(40)) + "…" : prompt
-        let tokens = prompt
-            .lowercased()
-            .split(whereSeparator: { $0.isWhitespace || $0.isPunctuation })
-            .map(String.init)
-            .filter { $0.count > 2 }
-
-        var scored: [(Song, Int)] = pool.map { song in
-            let hay = "\(song.title) \(song.artist ?? "") \(song.album ?? "") \(song.genre ?? "")".lowercased()
-            let hits = tokens.reduce(0) { $0 + (hay.contains($1) ? 1 : 0) }
-            return (song, hits)
-        }
-        scored.sort { $0.1 > $1.1 }
-
-        let chosen: [Song]
-        if let best = scored.first?.1, best > 0 {
-            chosen = scored.filter { $0.1 > 0 }.prefix(18).map(\.0)
-        } else {
-            chosen = Array(pool.prefix(16))
-        }
-
-        let tracks = chosen.map { GeneratedTrack(id: $0.id, title: $0.title, artist: $0.artist) }
-        return Result(
-            name: name.isEmpty ? "Generated Playlist" : name,
-            description: prompt,
-            coverShape: PlaylistGradientShape.verticalFade.rawValue,
-            tracks: tracks,
-            songs: chosen
-        )
     }
 }

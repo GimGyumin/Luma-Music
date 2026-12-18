@@ -1,3 +1,10 @@
+// Luma — Music client for Subsonic/OpenSubsonic servers
+// Copyright holders: see COPYRIGHT and NOTICE in the project root.
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 import Foundation
 import SwiftUI
 
@@ -7,6 +14,7 @@ struct DiagnosticsSettingsSections: View {
     @State private var settings = DiagnosticsSettings.shared
     @State private var status = DiagnosticsStatusModel.shared
     @State private var probe = DiagnosticsProbeController.shared
+    @State private var showsSharingConsent = false
     @State private var confirmsCrash = false
     @Environment(\.scenePhase) private var scenePhase
 
@@ -15,18 +23,24 @@ struct DiagnosticsSettingsSections: View {
             Section {
                 Toggle("Share Diagnostics", isOn: Binding(
                     get: { settings.sharingEnabled },
-                    set: { settings.setSharingEnabled($0) }
+                    // Turning sharing on asks first; turning it off is immediate.
+                    set: { enabled in
+                        if enabled, !PrivacyConsent.isSuppressed { showsSharingConsent = true }
+                        else { settings.setSharingEnabled(enabled) }
+                    }
                 ))
                 .accessibilityIdentifier("settings.diagnostics.share")
+                .sheet(isPresented: $showsSharingConsent) {
+                    ConsentSheet.diagnostics(
+                        onAccept: { settings.setSharingEnabled(true); showsSharingConsent = false },
+                        onDecline: { showsSharingConsent = false })
+                }
                 Text(statusText).font(.footnote).foregroundStyle(.secondary)
                     .accessibilityIdentifier("settings.diagnostics.status")
             } footer: {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Share performance and crash diagnostics with Firebase. Song titles, lyrics, account details and server addresses are excluded from custom reports.")
                     Text("Turning sharing off stops new custom traces immediately. Firebase may need an app restart before queued crash or performance data is no longer sent.")
-                    #if os(macOS)
-                    Text("On Mac, all diagnostics stay on this device. Firebase upload is iOS-only.")
-                    #endif
                 }
             }
 
@@ -170,7 +184,6 @@ struct DiagnosticsSettingsSections: View {
         } message: { Text("This developer test closes the app immediately.") }
     }
 
-
     private var statusText: LocalizedStringKey {
         switch settings.status {
         case .disabled: "Diagnostic sharing is off."
@@ -237,7 +250,6 @@ struct DiagnosticsSettingsSections: View {
                 : nil
         }
     }
-
 
     private func probeResultView(_ result: DiagnosticsProbeResult) -> some View {
         let presentation = probePresentation(result)

@@ -20,6 +20,8 @@ nonisolated enum LibraryPreparationPhase: String, Codable, Sendable, Equatable {
     case covers
     /// Dropping caches built from the previous catalog.
     case syncing
+    /// Finding album, song and artist names in the app's language.
+    case titles
     case complete
     case failed
 
@@ -27,14 +29,14 @@ nonisolated enum LibraryPreparationPhase: String, Codable, Sendable, Equatable {
     var isBusy: Bool {
         switch self {
         case .idle, .complete, .failed: return false
-        case .checking, .indexing, .covers, .syncing: return true
+        case .checking, .indexing, .covers, .syncing, .titles: return true
         }
     }
 
     /// Checking for changes is silent; only actual preparation should interrupt the UI.
     var isPreparing: Bool {
         switch self {
-        case .indexing, .covers, .syncing: return true
+        case .indexing, .covers, .syncing, .titles: return true
         case .idle, .checking, .complete, .failed: return false
         }
     }
@@ -60,7 +62,6 @@ nonisolated struct LibraryPreparationProgress: Sendable, Equatable {
     }
 }
 
-#if os(iOS) && !targetEnvironment(macCatalyst)
 import ActivityKit
 
 /// Live Activity shown while the library is being updated (indexing + album artwork).
@@ -93,7 +94,7 @@ nonisolated struct LibraryPreparationActivityAttributes: ActivityAttributes {
         var fraction: Double? {
             if isFinished && !failed { return 1 }
             if phase == .syncing { return nil }
-            if (phase == .covers || phase == nil), coversTotal > 0 {
+            if (phase == .covers || phase == .titles || phase == nil), coversTotal > 0 {
                 return min(1, max(0, Double(coversCompleted) / Double(coversTotal)))
             }
             guard indexFraction.isFinite, indexFraction > 0 else { return nil }
@@ -129,4 +130,3 @@ nonisolated struct LibraryPreparationActivityAttributes: ActivityAttributes {
         )
     }
 }
-#endif

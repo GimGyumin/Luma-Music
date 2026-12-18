@@ -5,11 +5,7 @@
 
 import SwiftUI
 import Foundation
-#if canImport(UIKit)
 import UIKit
-#elseif canImport(AppKit)
-import AppKit
-#endif
 
 // MARK: - Artwork classification
 
@@ -187,6 +183,24 @@ nonisolated enum ArtworkColorTuning {
     /// Luminance (HSV value) multiplier applied to the raw brightness in Dark Mode.
     static let darkLuminanceScale: Double = 0.30
 
+    // MARK: Dark page
+
+    /// Target WCAG relative luminance for a dark page.
+    ///
+    /// Apple Music's album pages measure ~0.026 (`#3D2813` on *Off the Wall*, HSL L 16 %).
+    /// 0.030 keeps the page in that band while leaving room for text: the same terracotta
+    /// seed lands on `(65,44,18)` against Apple's `(61,40,19)`.
+    static let darkPageLuminanceTarget: Double = 0.030
+    /// Share of the artwork's OKLab chroma a dark page keeps.
+    ///
+    /// Scaling linear sRGB to a low luminance preserves chromaticity but halves chroma —
+    /// a terracotta wall became `(62,44,37)`, S 25 %, the gray-brown of the screenshots.
+    /// Apple keeps ~0.85 of the chroma at 17 % lightness (S 53 %), so the page stays a rich
+    /// brown instead of a washed one. Only chromatic seeds are touched.
+    static let darkPageChromaRetention: Double = 0.86
+    /// Upper bound so a neon cover cannot flood the page with chroma.
+    static let darkPageChromaCeiling: Double = 0.080
+
     /// Dark base brightness band (HSV value) per artwork class.
     static func darkBrightness(for cls: ArtworkColorClass) -> (floor: Double, ceiling: Double) {
         switch cls {
@@ -285,13 +299,15 @@ nonisolated enum ArtworkColorTransformer {
 
     /// Move along a line in linear sRGB to the nearest permitted luminance.
     /// This retains chromaticity when dimming and naturally softens very dark covers when lifted.
+    /// Dimming also scales OKLab chroma down (by roughly half at a dark page's luminance), so a
+    /// dark page gets a chroma pass afterwards; see `ArtworkColorMath.darkPage`.
     private static func albumBase(_ seed: Color, systemLight: Bool?, increasedContrast: Bool) -> Color {
         guard (systemLight != nil || increasedContrast), let rgb = ArtworkColorMath.srgb(seed) else { return seed }
         let luminance = ArtworkColorMath.relativeLuminance(rgb.0, rgb.1, rgb.2)
         let lightInk = systemLight.map { !$0 } ?? (luminance < sqrt(0.0525) - 0.05)
         let target: Double
         if lightInk {
-            target = min(luminance, systemLight == nil ? 0.098 : 0.075)
+            target = min(luminance, systemLight == nil ? 0.098 : ArtworkColorTuning.darkPageLuminanceTarget)
         } else {
             target = max(luminance, systemLight == nil ? 0.302 : 0.46)
         }
@@ -302,7 +318,8 @@ nonisolated enum ArtworkColorTransformer {
                 : linear + (1 - linear) * (target - luminance) / (1 - luminance)
             return ArtworkColorMath.encoded(value)
         }
-        return Color(.sRGB, red: adjusted(rgb.0), green: adjusted(rgb.1), blue: adjusted(rgb.2))
+        let dimmed = Color(.sRGB, red: adjusted(rgb.0), green: adjusted(rgb.1), blue: adjusted(rgb.2))
+        return target < luminance ? ArtworkColorMath.darkPage(from: rgb, dimmed: dimmed) : dimmed
     }
 
     // MARK: Page — Light
@@ -589,6 +606,38 @@ nonisolated enum ArtworkColorMath {
         linear <= 0.0031308 ? 12.92 * linear : 1.055 * pow(linear, 1 / 2.4) - 0.055
     }
 
+    /// A dark page keeps the artwork's chroma: the dimmed color's OKLab lightness and hue,
+    /// the seed's chroma (bounded). Without this pass a dimmed warm cover reads gray.
+    static func darkPage(from seed: (Double, Double, Double), dimmed: Color) -> Color {
+        guard let rgb = srgb(dimmed) else { return dimmed }
+        let seedLab = oklab(seed.0, seed.1, seed.2)
+        let seedChroma = hypot(seedLab.a, seedLab.b)
+        let dimLab = oklab(rgb.0, rgb.1, rgb.2)
+        let dimChroma = hypot(dimLab.a, dimLab.b)
+        let kept = min(seedChroma * ArtworkColorTuning.darkPageChromaRetention,
+                       ArtworkColorTuning.darkPageChromaCeiling)
+        guard kept > dimChroma else { return dimmed }
+        return color(lightness: dimLab.L, chroma: kept, hue: atan2(seedLab.b, seedLab.a))
+    }
+
+    /// OKLCH → sRGB (encoded, gamut-clipped), the inverse of `oklab`.
+    static func color(lightness: Double, chroma: Double, hue: Double) -> Color {
+        func cube(_ value: Double) -> Double {
+            value * value * value
+        }
+        let a = chroma * cos(hue), b = chroma * sin(hue)
+        let l = cube(lightness + 0.3963377774 * a + 0.2158037573 * b)
+        let m = cube(lightness - 0.1055613458 * a - 0.0638541728 * b)
+        let s = cube(lightness - 0.0894841775 * a - 1.2914855480 * b)
+        func channel(_ linear: Double) -> Double {
+            encoded(min(1, max(0, linear)))
+        }
+        return Color(.sRGB,
+                     red: channel(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s),
+                     green: channel(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s),
+                     blue: channel(-0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s))
+    }
+
     static func contrastRatio(_ a: Double, _ b: Double) -> Double {
         let hi = max(a, b), lo = min(a, b)
         return (hi + 0.05) / (lo + 0.05)
@@ -623,12 +672,6 @@ nonisolated enum ArtworkColorMath {
         if hsb.b < 0.4 || hsb.b > 0.92 { return false }
         // Low chroma + low saturation + mid brightness ≈ metal; hue is often ambiguous.
         return chroma < 0.06
-    }
-
-    static func isSilverHue(_ h: Double) -> Bool {
-        // Metallic silver lives on ambiguous cool hues; prevent blue/purple drift.
-        let cool = (h >= 0.5 && h <= 0.75) || h < 0.05
-        return cool
     }
 
     /// Builds semantic text stops by walking a neutral foreground toward/away from the

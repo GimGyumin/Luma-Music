@@ -1,4 +1,12 @@
+// Luma — Music client for Subsonic/OpenSubsonic servers
+// Copyright holders: see COPYRIGHT and NOTICE in the project root.
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 import SwiftUI
+import AppIntents
 import WidgetKit
 
 struct RecentWidget: Widget {
@@ -6,308 +14,216 @@ struct RecentWidget: Widget {
 
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: RecentProvider()) { entry in
-            RecentWidgetView(entry: entry)
+            PlaybackWidgetView(entry: entry)
         }
         .configurationDisplayName(Text(WidgetChrome.recentlyPlayed))
         .description(Text(WidgetChrome.text(
             korean: "최근 재생한 음악을 모두 찾고 현재 재생 중인 음악을 봅니다.",
             english: "Find everything you played recently and see what is playing now."
         )))
-        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+        .supportedFamilies(PlaybackWidgetView.families)
+        .contentMarginsDisabled()
     }
 }
 
-struct RecentWidgetView: View {
+/// The playback card of both widgets: now playing on top, recent plays below on
+/// the larger sizes. Content margins are drawn here so the lower section of the
+/// large sizes can reach the widget's edges.
+struct PlaybackWidgetView: View {
     let entry: RecentEntry
     @Environment(\.widgetFamily) private var family
 
-    var body: some View {
-        switch family {
-        case .systemSmall:
-            RecentSmallView(entry: entry)
-        case .systemLarge:
-            RecentLargeView(entry: entry)
-        default:
-            RecentMediumView(entry: entry)
-        }
+    static var families: [WidgetFamily] {
+        var families: [WidgetFamily] = [.systemSmall, .systemMedium, .systemLarge]
+        if #available(iOS 27.0, *) { families.append(.systemExtraLargePortrait) }
+        return families
     }
-}
 
-// MARK: - Small
-
-struct RecentSmallView: View {
-    let entry: RecentEntry
+    private static let margin: CGFloat = 16
 
     var body: some View {
         Group {
             if let featured = entry.featured {
-                RecentSmallContent(entry: entry, item: featured)
+                switch family {
+                case .systemSmall: small(featured)
+                case .systemMedium: header(featured, coverSide: nil).padding(Self.margin)
+                case .systemLarge: tall(featured, headerSide: 106, rowCount: 3)
+                default: tall(featured, headerSide: 116, rowCount: 6)
+                }
             } else {
-                RecentEmptyState()
+                RecentEmptyState().padding(Self.margin)
             }
         }
-        .containerBackground(for: .widget) {
-            WidgetCardBackground(tint: entry.featured == nil ? nil : entry.featuredDominantColor)
-        }
+        .lumaWidgetBackground(entry.featured == nil ? nil : entry.palette)
     }
-}
 
-private struct RecentSmallContent: View {
-    let entry: RecentEntry
-    let item: SharedTrackInfo
+    // MARK: Small
 
-    var body: some View {
+    private func small(_ featured: SharedTrackInfo) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let url = RecentDeepLink.url(for: item) {
-                Link(destination: url) { upperContent }
-            } else {
-                upperContent
+            linked(featured) {
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(alignment: .top, spacing: 8) {
+                        cover(entry.featuredImage, radius: 7)
+                            .frame(maxWidth: 56, maxHeight: 56)
+                        Spacer(minLength: 0)
+                        WidgetMusicNote()
+                    }
+                    Spacer(minLength: 6)
+                    Text(featured.title)
+                        .font(.system(size: 15, weight: .semibold))
+                        .lineLimit(1)
+                    Text(featured.artist)
+                        .font(.system(size: 15))
+                        .foregroundStyle(entry.palette.secondary)
+                        .lineLimit(1)
+                }
             }
-
-            // Keep the intent button outside every Link so WidgetKit routes the
-            // tap to PlayPauseIntent instead of the app deep link.
-            WidgetPlayPillButton(isPlaying: entry.isPlaying, height: 27)
+            playPill(featured)
                 .padding(.top, 7)
         }
+        .padding(Self.margin)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    @ViewBuilder
-    private var upperContent: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top, spacing: 0) {
-                WidgetCoverArtView(image: entry.image(for: item), cornerRadius: 7)
-                    .frame(width: 60, height: 60)
-                Spacer(minLength: 8)
-                WidgetMusicNote(size: 22)
+    // MARK: Header (medium, and the top of the large sizes)
+
+    private func header(_ featured: SharedTrackInfo, coverSide: CGFloat?) -> some View {
+        HStack(spacing: 16) {
+            linked(featured) {
+                cover(entry.featuredImage, radius: 9)
+                    .frame(width: coverSide, height: coverSide)
+                    .shadow(color: .black.opacity(0.18), radius: 8, y: 4)
             }
-
-            Spacer(minLength: 4)
-
-            Text(item.title)
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-            Text(item.artist)
-                .font(.system(size: 13))
-                .foregroundStyle(.primary.opacity(0.62))
-                .lineLimit(1)
-        }
-    }
-}
-
-// MARK: - Medium
-
-struct RecentMediumView: View {
-    let entry: RecentEntry
-
-    var body: some View {
-        Group {
-            if let featured = entry.featured {
-                RecentMediumContent(entry: entry, item: featured)
-            } else {
-                RecentEmptyState()
-            }
-        }
-        .containerBackground(for: .widget) {
-            WidgetCardBackground(tint: entry.featured == nil ? nil : entry.featuredDominantColor)
-        }
-    }
-}
-
-private struct RecentMediumContent: View {
-    let entry: RecentEntry
-    let item: SharedTrackInfo
-
-    var body: some View {
-        HStack(spacing: 14) {
-            if let url = RecentDeepLink.url(for: item) {
-                Link(destination: url) { cover }
-            } else {
-                cover
-            }
-
-            VStack(alignment: .leading, spacing: 2) {
-                if let url = RecentDeepLink.url(for: item) {
-                    Link(destination: url) { textBlock }
-                } else {
-                    textBlock
-                }
-
-                // Intent button must not be nested in the Link above.
-                WidgetPlayPillButton(isPlaying: entry.isPlaying, height: 28)
-                    .padding(.top, 5)
-            }
-            .padding(.trailing, 22)
-
-            Spacer(minLength: 0)
-        }
-        .overlay(alignment: .topTrailing) {
-            WidgetMusicNote(size: 20)
-        }
-    }
-
-    private var cover: some View {
-        WidgetCoverArtView(image: entry.image(for: item), cornerRadius: 11)
-            .frame(width: 112, height: 112)
-    }
-
-    private var textBlock: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(entry.featuredLabel)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.primary.opacity(0.58))
-                .lineLimit(1)
-
-            Text(item.title)
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-
-            Text(item.artist)
-                .font(.system(size: 14))
-                .foregroundStyle(.primary.opacity(0.62))
-                .lineLimit(1)
-        }
-    }
-}
-
-// MARK: - Large
-
-struct RecentLargeView: View {
-    let entry: RecentEntry
-
-    var body: some View {
-        Group {
-            if let featured = entry.featured {
-                RecentLargeContent(entry: entry, featured: featured)
-            } else {
-                RecentEmptyState()
-            }
-        }
-        .containerBackground(for: .widget) {
-            WidgetCardBackground(tint: entry.featured == nil ? nil : entry.featuredDominantColor)
-        }
-    }
-}
-
-private struct RecentLargeContent: View {
-    let entry: RecentEntry
-    let featured: SharedTrackInfo
-
-    private var rows: [SharedTrackInfo] {
-        entry.recentItems(limit: 3)
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            hero
-
-            Rectangle()
-                .fill(.primary.opacity(0.10))
-                .frame(height: 1)
-                .padding(.vertical, 7)
-
-            Text(WidgetChrome.recentlyPlayed)
-                .font(.system(size: 11.5, weight: .medium))
-                .foregroundStyle(.primary.opacity(0.58))
-                .padding(.bottom, 5)
-
-            if rows.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
                 Spacer(minLength: 0)
-            } else {
-                VStack(alignment: .leading, spacing: 12) {
-                    ForEach(rows, id: \.id) { item in
-                        row(for: item)
+                linked(featured) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(entry.featuredLabel)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(entry.palette.secondary)
+                            .lineLimit(1)
+                        Text(featured.title)
+                            .font(.system(size: 18, weight: .semibold))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+                        Text(featured.artist)
+                            .font(.system(size: 18))
+                            .foregroundStyle(entry.palette.secondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
                     }
                 }
-                Spacer(minLength: 0)
+                playPill(featured)
+                    .padding(.top, 8)
             }
+            .padding(.bottom, 2)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .frame(height: coverSide)
+        .overlay(alignment: .topTrailing) { WidgetMusicNote() }
     }
 
-    private var hero: some View {
-        HStack(alignment: .center, spacing: 13) {
-            if let url = RecentDeepLink.url(for: featured) {
-                Link(destination: url) { heroCover }
-            } else {
-                heroCover
-            }
+    // MARK: Large sizes
 
-            VStack(alignment: .leading, spacing: 2) {
-                if let url = RecentDeepLink.url(for: featured) {
-                    Link(destination: url) { heroText }
-                } else {
-                    heroText
+    private func tall(_ featured: SharedTrackInfo, headerSide: CGFloat, rowCount: Int) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            header(featured, coverSide: headerSide)
+                .padding([.horizontal, .top], Self.margin)
+                .padding(.bottom, 14)
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text(WidgetChrome.recentlyPlayed)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(entry.palette.secondary)
+                // Rows share the remaining height, so they fit every phone size.
+                GeometryReader { geometry in
+                    let spacing: CGFloat = 11
+                    let side = max(28, min(52, (geometry.size.height - spacing * CGFloat(rowCount - 1))
+                                           / CGFloat(rowCount)))
+                    VStack(alignment: .leading, spacing: spacing) {
+                        ForEach(entry.rows.prefix(rowCount), id: \.id) { row($0, side: side) }
+                    }
                 }
-
-                // Keep the interactive play/pause pill outside the Link.
-                WidgetPlayPillButton(isPlaying: entry.isPlaying, height: 27)
-                    .padding(.top, 3)
             }
-            .padding(.trailing, 24)
-
-            Spacer(minLength: 0)
-        }
-        .overlay(alignment: .topTrailing) {
-            WidgetMusicNote(size: 19)
+            .padding(.horizontal, Self.margin)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(.black.opacity(0.06))
         }
     }
 
-    private var heroCover: some View {
-        WidgetCoverArtView(image: entry.featuredImage, cornerRadius: 11)
-            .frame(width: 100, height: 100)
+    private func row(_ item: SharedTrackInfo, side: CGFloat) -> some View {
+        HStack(spacing: 12) {
+            linked(item) {
+                HStack(spacing: 12) {
+                    cover(entry.image(for: item), radius: 6)
+                        .frame(width: side, height: side)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(item.title)
+                            .font(.system(size: 16))
+                            .lineLimit(item.artist.isEmpty ? 2 : 1)
+                        if !item.artist.isEmpty {
+                            Text(item.artist)
+                                .font(.system(size: 16))
+                                .foregroundStyle(entry.palette.secondary)
+                                .lineLimit(1)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
+            // Outside the link, so the tap plays instead of opening the app.
+            Button(intent: WidgetPlayTrackIntent(trackID: item.id, serverID: item.serverID)) {
+                WidgetCircularPlayIndicator(size: 28)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text(WidgetChrome.play))
+        }
+        .frame(height: side)
     }
 
-    private var heroText: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(entry.featuredLabel)
-                .font(.system(size: 11.5, weight: .semibold))
-                .foregroundStyle(.primary.opacity(0.6))
-                .lineLimit(1)
+    // MARK: Pieces
 
-            Text(featured.title)
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+    private func cover(_ image: PlatformImage?, radius: CGFloat) -> some View {
+        WidgetCoverArtView(image: image, cornerRadius: radius)
+            .aspectRatio(1, contentMode: .fit)
+    }
 
-            Text(featured.artist)
-                .font(.system(size: 13.5))
-                .foregroundStyle(.primary.opacity(0.62))
-                .lineLimit(1)
+    /// Resumes the current track; with nothing loaded it plays the featured item.
+    @ViewBuilder
+    private func playPill(_ featured: SharedTrackInfo) -> some View {
+        if entry.isCurrent {
+            WidgetPlayPillButton(isPlaying: entry.isPlaying, height: 30)
+        } else {
+            Button(intent: WidgetPlayTrackIntent(trackID: featured.id, serverID: featured.serverID)) {
+                WidgetPlayPillLabel(title: WidgetChrome.play, height: 30)
+            }
+            .buttonStyle(.plain)
         }
     }
 
-    private func row(for item: SharedTrackInfo) -> some View {
-        WidgetTrackRow(
-            item: item,
-            image: entry.image(for: item),
-            destination: RecentDeepLink.url(for: item),
-            coverSize: 48,
-            titleSize: 15.5,
-            artistSize: 12.5,
-            playSize: 28,
-            playIntent: WidgetPlayTrackIntent(trackID: item.id, serverID: item.serverID)
-        )
+    @ViewBuilder
+    private func linked<Content: View>(_ item: SharedTrackInfo, @ViewBuilder content: () -> Content) -> some View {
+        if let url = RecentDeepLink.url(for: item) {
+            Link(destination: url, label: content)
+        } else {
+            content()
+        }
     }
 }
-
-// MARK: - Shared
 
 struct RecentEmptyState: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            WidgetMusicNote(size: 22)
+            WidgetMusicNote()
             Spacer(minLength: 0)
-            Text(WidgetChrome.text(korean: "아직 재생한 음악이 없어요", english: "Nothing played yet"))
+            Text(WidgetChrome.text(korean: "아직 재생한 음악이 없습니다", english: "Nothing played yet"))
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(.primary)
-            Text(WidgetChrome.text(korean: "Luma에서 음악을 재생해 보세요.", english: "Play something in Luma."))
+            Text(WidgetChrome.text(korean: "Luma에서 음악을 재생하십시오.", english: "Play something in Luma."))
                 .font(.system(size: 12))
-                .foregroundStyle(.primary.opacity(0.6))
+                .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }

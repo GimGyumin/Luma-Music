@@ -1,3 +1,10 @@
+// Luma — Music client for Subsonic/OpenSubsonic servers
+// Copyright holders: see COPYRIGHT and NOTICE in the project root.
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 import Foundation
 import OSLog
 
@@ -89,7 +96,8 @@ actor SpotlightIndexCoordinator {
             let removed = ledger.fingerprints.keys.filter { wanted[$0] == nil }.sorted()
             let changed = wanted.keys.filter { forceAll || force.contains($0) || wanted[$0]!.1 != ledger.fingerprints[$0] }.sorted()
             // Even missing requested IDs must be explicitly removed during repair.
-            let missing = force.filter { wanted[$0] == nil && !removed.contains($0) }
+            let removedSet = Set(removed)
+            let missing = force.filter { wanted[$0] == nil && !removedSet.contains($0) }
             let deletions = removed + missing.sorted()
             // Invalidate the persisted shortcut before XPC: a partial write must not
             // leave an older snapshot looking completely installed.
@@ -140,7 +148,7 @@ actor SpotlightIndexCoordinator {
         } catch {
             if token == generation { status = error is CancellationError ? .cancelled : .failed }
             if !(error is CancellationError) { DiagnosticsCenter.shared.report(.spotlight) }
-            Logger.siri.error("[SPOTLIGHT] reconcile failed error=\(error.localizedDescription, privacy: .public)")
+            Logger.siri.error("[SPOTLIGHT] reconcile failed error=\(error.logSummary, privacy: .public)")
             throw error
         }
     }
@@ -161,7 +169,7 @@ actor SpotlightIndexCoordinator {
             try await task.value
             Logger.siri.info("[SPOTLIGHT] reset succeeded")
         } catch {
-            Logger.siri.error("[SPOTLIGHT] reset failed error=\(error.localizedDescription, privacy: .public)")
+            Logger.siri.error("[SPOTLIGHT] reset failed error=\(error.logSummary, privacy: .public)")
             throw error
         }
         if token == generation { status = .idle }

@@ -1,3 +1,10 @@
+// Luma — Music client for Subsonic/OpenSubsonic servers
+// Copyright holders: see COPYRIGHT and NOTICE in the project root.
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 import Synchronization
 import AVFoundation
 import AudioToolbox
@@ -245,10 +252,6 @@ nonisolated struct PlaybackBassEnvelope {
     private var peak: Float = 0
     private(set) var target: Float = 0
 
-    static func scale(bass: Float, reaction: Float) -> Float {
-        1 + 0.010 * min(1, max(0, bass * reaction / 0.30))
-    }
-
     mutating func trigger(strength: Float, at time: Double) {
         guard strength.isFinite, strength > 0, time.isFinite else { return }
         start = value(at: time)
@@ -451,7 +454,7 @@ actor PlaybackFileSpectrumAnalyzer {
             for channel in 0..<channelCount {
                 channelPointers.append(UnsafePointer(channels[channel]))
             }
-            LyricifyBassAnalyzer.shared.processWindow(
+            BassPulseAnalyzer.shared.processWindow(
                 channelData: channelPointers,
                 frameCount: frames,
                 sampleRate: rate)

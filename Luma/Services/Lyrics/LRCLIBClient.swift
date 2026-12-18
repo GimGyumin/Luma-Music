@@ -62,10 +62,23 @@ nonisolated struct LRCLIBClient: ExternalLyricsProviding {
     }
 
     private func searchBest(match: LyricsMatchInfo) async throws -> LRCLIBRecord? {
+        if let record = try await search(match: match, title: match.title,
+                                         artist: match.artist ?? "") {
+            return record
+        }
+        let fallbackTitle = LyricsCandidateRanking.queryTitle(match.title)
+        let fallbackArtist = LyricsCandidateRanking.queryArtist(match.artist ?? "")
+        guard fallbackTitle != match.title || fallbackArtist != (match.artist ?? "") else {
+            return nil
+        }
+        return try await search(match: match, title: fallbackTitle, artist: fallbackArtist)
+    }
+
+    private func search(match: LyricsMatchInfo, title: String, artist: String) async throws -> LRCLIBRecord? {
         var components = URLComponents(url: baseURL.appendingPathComponent("api/search"), resolvingAgainstBaseURL: false)!
         components.queryItems = [
-            URLQueryItem(name: "track_name", value: match.title),
-            URLQueryItem(name: "artist_name", value: match.artist ?? ""),
+            URLQueryItem(name: "track_name", value: title),
+            URLQueryItem(name: "artist_name", value: artist),
         ]
         if let album = match.album, !album.isEmpty {
             components.queryItems?.append(URLQueryItem(name: "album_name", value: album))
@@ -82,34 +95,20 @@ nonisolated struct LRCLIBClient: ExternalLyricsProviding {
 
     private func pickBest(from results: [LRCLIBRecord], match: LyricsMatchInfo) -> LRCLIBRecord? {
         guard !results.isEmpty else { return nil }
-
-        func durationScore(_ record: LRCLIBRecord) -> Int {
-            guard match.durationSeconds > 0, let duration = record.duration else { return 50 }
-            return abs(Int(duration.rounded()) - match.durationSeconds)
+        let candidates = results.map { record in
+            LyricsCandidateRanking.Candidate(
+                title: record.trackName ?? "",
+                artist: record.artistName ?? "",
+                album: record.albumName,
+                duration: record.duration,
+                hasSynced: record.hasSynced,
+                syncedLineCount: record.syncedLyrics?.split(whereSeparator: \.isNewline).count ?? 0
+            )
         }
-
-        let ranked = results.sorted { a, b in
-            let aSynced = a.hasSynced
-            let bSynced = b.hasSynced
-            if aSynced != bSynced { return aSynced && !bSynced }
-            let aDur = durationScore(a)
-            let bDur = durationScore(b)
-            if aDur != bDur { return aDur < bDur }
-            return (a.syncedLyrics?.count ?? 0) > (b.syncedLyrics?.count ?? 0)
+        guard let index = LyricsCandidateRanking.bestIndex(candidates, match: match) else {
+            return nil
         }
-
-        let best = ranked.first
-        // Prefer a duration match within ±3s when we know the track length.
-        if match.durationSeconds > 0,
-           let best,
-           let duration = best.duration,
-           abs(Int(duration.rounded()) - match.durationSeconds) > 3 {
-            return ranked.first(where: {
-                guard let d = $0.duration else { return false }
-                return abs(Int(d.rounded()) - match.durationSeconds) <= 3
-            }) ?? best
-        }
-        return best
+        return results[index]
     }
 
     private func list(from record: LRCLIBRecord, match: LyricsMatchInfo) throws -> LyricsList {
@@ -160,11 +159,11 @@ nonisolated struct LRCLIBClient: ExternalLyricsProviding {
     private func data(from url: URL) async throws -> (Data, URLResponse) {
         var request = URLRequest(url: url)
         request.setValue(
-            "Luma/1.0",
+            LumaURLs.metadataUserAgent,
             forHTTPHeaderField: "User-Agent"
         )
         request.timeoutInterval = 20
-        Logger.lyrics.debug("LRCLIB GET \(url.absoluteString, privacy: .public)")
+        Logger.lyrics.debug("LRCLIB GET \(url.absoluteString, privacy: .private)")
         return try await session.data(for: request)
     }
 }

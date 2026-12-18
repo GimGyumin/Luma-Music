@@ -6,12 +6,18 @@
 import Foundation
 
 nonisolated enum LumaURLs {
-    static let audioStreaming = URL(string: "https://github.com/dimitris-c/AudioStreaming")!
     static let listenBrainz = URL(string: "https://listenbrainz.org")!
 
     // Official Luma Music project endpoints. Guides are fetched only from this repository.
     static let repository = URL(string: "https://github.com/GimGyumin/Luma-Music")!
-    static let issues = URL(string: "https://github.com/GimGyumin/Luma-Music/issues")!
+
+    /// User-Agent for public metadata services (MusicBrainz, Wikimedia, LRCLIB).
+    /// Their API policies ask for `Application/version ( contact )`; the contact is
+    /// the project's public repository, never anything about the user.
+    static let metadataUserAgent: String = {
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
+        return "Luma/\(version) ( \(repository.absoluteString) )"
+    }()
 
     static func newIssue(title: String, body: String) -> URL? {
         var components = URLComponents(string: "https://github.com/GimGyumin/Luma-Music/issues/new")
@@ -22,17 +28,8 @@ nonisolated enum LumaURLs {
         return components?.url
     }
 
-    static func guideHTML(language: String, id: String) -> URL? {
-        URL(string: "https://github.com/GimGyumin/Luma-Music/blob/main/docs/guides/\(language)/\(id).md")
-    }
-
-    static func guideRaw(language: String, id: String) -> URL? {
-        URL(string: "https://raw.githubusercontent.com/GimGyumin/Luma-Music/main/docs/guides/\(language)/\(id).md")
-    }
-
     static func isTrustedGitHubURL(_ url: URL) -> Bool {
         guard url.scheme?.lowercased() == "https", let host = url.host?.lowercased() else { return false }
         return host == "github.com" || host == "www.github.com" || host == "raw.githubusercontent.com"
     }
 }
-

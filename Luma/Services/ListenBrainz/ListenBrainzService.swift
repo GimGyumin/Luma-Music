@@ -6,367 +6,410 @@
 import Foundation
 import OSLog
 
+/// Holds everything Luma keeps about the user's ListenBrainz setup.
+///
+/// Two independent features live here: recommendations, which only need a public username, and
+/// scrobbling, which authenticates with a user token. Listens that fail to send for a reason that
+/// may clear up later wait in an offline backlog saved as JSON, and are retried in import batches.
 actor ListenBrainzService {
-    // Reuses the shared KeychainService actor (service group = "app.luma.server-credentials").
-    // The key "listenbrainz-username" is namespaced to prevent collision with server credentials.
-    private static let usernameKeychainKey = "listenbrainz-username"
-    private static let isEnabledDefaultsKey = "app.luma.listenbrainz.isEnabled"
+    // MARK: - Persisted keys (existing installs read these; the values must never change)
 
-    // MARK: - Scrobbling Keychain / UserDefaults keys
+    /// Recommendations username. The shared KeychainService group ("app.luma.server-credentials")
+    /// also holds server credentials, so this name is picked to stay clear of those entries.
+    private static let recommendationUsernameKey = "listenbrainz-username"
+    private static let recommendationToggleKey = "app.luma.listenbrainz.isEnabled"
+    private static let userTokenKey = "app.luma.listenbrainz.token"
+    private static let scrobblerAccountKey = "app.luma.listenbrainz.username"
+    private static let scrobblingToggleKey = "app.luma.listenbrainz.scrobbling.isEnabled"
+    private static let serverAddressKey = "app.luma.listenbrainz.scrobbling.serverRootURL"
+    static let defaultScrobblingServerURL: String = "https://api.listenbrainz.org"
 
-    private static let scrobblingTokenKeychainKey    = "app.luma.listenbrainz.token"
-    private static let scrobblingUsernameKeychainKey = "app.luma.listenbrainz.username"
-    private static let scrobblingEnabledDefaultsKey  = "app.luma.listenbrainz.scrobbling.isEnabled"
-    private static let scrobblingServerURLDefaultsKey = "app.luma.listenbrainz.scrobbling.serverRootURL"
-    static let defaultScrobblingServerURL = "https://api.listenbrainz.org"
+    private static let log = Logger.listenBrainz
 
-    private let client: ListenBrainzClient
-    private let keychain: any KeychainServiceProtocol
-    private let userDefaults: UserDefaults
+    private let api: ListenBrainzClient
+    private let secrets: any KeychainServiceProtocol
+    private let defaults: UserDefaults
 
-    // MARK: - Recommendations state
+    // MARK: - Recommendations
 
-    private var isEnabled: Bool
-    private var username: String?
-    private var validationStatus: ValidationStatus = .unknown
+    private var recommendationsOn: Bool
+    private var recommendationUsername: String?
+    private var recommendationStatus: ValidationStatus = .unknown
 
-    // MARK: - Scrobbling state
+    // MARK: - Scrobbling
 
-    private var scrobblingEnabled: Bool = false
-    private var scrobblingUsername: String?
-    private var scrobblingValidationStatus: ValidationStatus = .unknown
-    /// True when a token is present in the Keychain. Set in loadPersistedState and on token store/clear.
-    /// Avoids a Keychain round-trip for every track change when scrobbling is not configured.
-    private var hasScrobblingToken: Bool = false
+    private var scrobblingOn = false
+    private var scrobblerName: String?
+    private var scrobblerStatus: ValidationStatus = .unknown
+    /// Mirrors whether the Keychain holds a token, so a track change does not cost a Keychain read
+    /// when scrobbling was never set up. Refreshed on launch and whenever the token is saved or removed.
+    private var tokenOnFile = false
 
-    // MARK: - Offline queue
+    // MARK: - Offline backlog
 
-    private let queueFileURL: URL
-    private var pendingQueue: [PendingListen] = []
-    /// Guards against two concurrent flushes re-POSTing the same batch.
-    /// Set synchronously before the first await in flushOfflineQueue; reset via defer.
-    private var isFlushing: Bool = false
+    private let backlogFile: URL
+    private var backlog: [PendingListen] = []
+    /// Set before the first suspension of `flushOfflineQueue()` and cleared by its `defer`,
+    /// so a second caller arriving mid-flush cannot post the same listens again.
+    private var flushRunning = false
 
-    /// Number of listens waiting for a successful flush. Exposed for diagnostics and tests.
-    var pendingListenCount: Int { pendingQueue.count }
+    /// How many listens are still waiting to be sent. Read by diagnostics and tests.
+    var pendingListenCount: Int { backlog.count }
 
-    init(
-        client: ListenBrainzClient,
-        keychain: any KeychainServiceProtocol,
-        userDefaults: UserDefaults = .standard,
-        queueFileURL: URL? = nil
-    ) {
-        self.client = client
-        self.keychain = keychain
-        self.userDefaults = userDefaults
-        self.isEnabled = userDefaults.bool(forKey: Self.isEnabledDefaultsKey)
-        self.queueFileURL = queueFileURL ?? Self.makeDefaultQueueFileURL()
+    init(client: ListenBrainzClient, keychain: any KeychainServiceProtocol, userDefaults: UserDefaults = .standard, queueFileURL: URL? = nil) {
+        api = client
+        secrets = keychain
+        defaults = userDefaults
+        recommendationsOn = userDefaults.bool(forKey: Self.recommendationToggleKey)
+        backlogFile = queueFileURL ?? Self.standardBacklogLocation()
     }
 
-    /// Resolves the default queue file path in Application Support, creating the subdirectory if needed.
-    /// Falls back to the temporary directory on unexpected filesystem errors.
-    private static func makeDefaultQueueFileURL() -> URL {
+    /// `Application Support/app.luma/listenbrainz-queue.json`, with the folder created on demand.
+    /// When the file system refuses, a file in the temporary directory is used instead.
+    private static func standardBacklogLocation() -> URL {
+        let files = FileManager.default
         do {
-            let appSupport = try FileManager.default.url(
-                for: .applicationSupportDirectory,
-                in: .userDomainMask,
-                appropriateFor: nil,
-                create: true
-            )
-            let dir = appSupport.appendingPathComponent("app.luma", isDirectory: true)
-            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-            return dir.appendingPathComponent("listenbrainz-queue.json")
+            let supportRoot = try files.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+            let lumaFolder = supportRoot.appendingPathComponent("app.luma", isDirectory: true)
+            try files.createDirectory(at: lumaFolder, withIntermediateDirectories: true)
+            return lumaFolder.appendingPathComponent("listenbrainz-queue.json")
         } catch {
-            Logger.listenBrainz.error("Failed to resolve Application Support path: \(error, privacy: .public)")
-            return URL(fileURLWithPath: NSTemporaryDirectory())
-                .appendingPathComponent("app.luma.listenbrainz-queue.json")
+            Self.log.error("Failed to resolve Application Support path: \(error.logSummary, privacy: .public)")
+            let scratch = URL(fileURLWithPath: NSTemporaryDirectory())
+            return scratch.appendingPathComponent("app.luma.listenbrainz-queue.json")
         }
     }
 
-    /// Loads persisted state for both recommendations and scrobbling.
-    /// Call once from AppContainer after init.
+    /// Restores recommendations and scrobbling settings, reads back the saved backlog and tries to
+    /// send it straight away. AppContainer calls this once, right after creating the service.
     func loadPersistedState() async {
-        // Recommendations
-        let persistedUsername = try? await keychain.retrieve(String.self, forKey: Self.usernameKeychainKey)
-        username = persistedUsername
-        Logger.listenBrainz.debug("State loaded — isEnabled=\(self.isEnabled, privacy: .public) hasUsername=\(self.username != nil, privacy: .public)")
-        if persistedUsername != nil {
-            try? await revalidate()
-        }
-
-        // Scrobbling
-        scrobblingEnabled = userDefaults.bool(forKey: Self.scrobblingEnabledDefaultsKey)
-        scrobblingUsername = try? await keychain.retrieve(String.self, forKey: Self.scrobblingUsernameKeychainKey)
-        if scrobblingUsername != nil {
-            scrobblingValidationStatus = .valid
-        }
-        let storedToken = try? await keychain.retrieve(String.self, forKey: Self.scrobblingTokenKeychainKey)
-        hasScrobblingToken = storedToken != nil
-        Logger.listenBrainz.debug("Scrobbling state loaded — enabled=\(self.scrobblingEnabled, privacy: .public) hasToken=\(self.hasScrobblingToken, privacy: .public)")
-
-        // Offline queue — load persisted listens then attempt an immediate flush
-        loadQueue()
+        await restoreRecommendationSettings()
+        await restoreScrobblingSettings()
+        readBacklogFromDisk()
         await flushOfflineQueue()
+    }
+
+    private func restoreRecommendationSettings() async {
+        let savedName = try? await secrets.retrieve(String.self, forKey: Self.recommendationUsernameKey)
+        recommendationUsername = savedName
+        Self.log.debug("State loaded — isEnabled=\(self.recommendationsOn, privacy: .public) hasUsername=\(self.recommendationUsername != nil, privacy: .public)")
+        guard savedName != nil else { return }
+        try? await revalidate()
+    }
+
+    private func restoreScrobblingSettings() async {
+        scrobblingOn = defaults.bool(forKey: Self.scrobblingToggleKey)
+        scrobblerName = try? await secrets.retrieve(String.self, forKey: Self.scrobblerAccountKey)
+        if scrobblerName != nil {
+            scrobblerStatus = .valid
+        }
+        let token = await savedToken()
+        tokenOnFile = token != nil
+        Self.log.debug("Scrobbling state loaded — enabled=\(self.scrobblingOn, privacy: .public) hasToken=\(self.tokenOnFile, privacy: .public)")
     }
 
     // MARK: - Recommendations public interface
 
     func currentSnapshot() -> ListenBrainzSnapshot {
-        ListenBrainzSnapshot(isEnabled: isEnabled, username: username, validationStatus: validationStatus)
+        ListenBrainzSnapshot(
+            isEnabled: recommendationsOn,
+            username: recommendationUsername,
+            validationStatus: recommendationStatus
+        )
     }
 
-    /// Validates the username against ListenBrainz. On success, persists and flips isEnabled.
+    /// Checks `username` with ListenBrainz; once it is accepted, saves it and turns recommendations on.
     func enable(username: String) async throws {
-        validationStatus = .validating
-        do {
-            _ = try await client.validateUsername(username)
-        } catch {
-            validationStatus = .invalid(reason: error.localizedDescription)
-            throw error
-        }
-        self.username = username
-        try await keychain.store(username, forKey: Self.usernameKeychainKey)
-        isEnabled = true
-        userDefaults.set(true, forKey: Self.isEnabledDefaultsKey)
-        validationStatus = .valid
-        Logger.listenBrainz.info("ListenBrainz enabled")
+        try await checkRecommendationUsername(username)
+        recommendationUsername = username
+        try await secrets.store(username, forKey: Self.recommendationUsernameKey)
+        setRecommendationsOn(true)
+        recommendationStatus = .valid
+        Self.log.info("ListenBrainz enabled")
     }
 
-    /// Disables integration. Username is intentionally kept in Keychain so re-enabling
-    /// requires no re-entry — minimal friction for temporary disconnection.
+    /// Turns recommendations off. The username stays in the Keychain on purpose, so switching
+    /// back on later does not ask for it again.
     func disable() async {
-        isEnabled = false
-        userDefaults.set(false, forKey: Self.isEnabledDefaultsKey)
-        Logger.listenBrainz.info("ListenBrainz disabled")
+        setRecommendationsOn(false)
+        Self.log.info("ListenBrainz disabled")
     }
 
-    /// Re-runs username validation if a username is stored. No-op if no username is persisted.
+    /// Checks the saved username again. Does nothing when no username has been saved.
     func revalidate() async throws {
-        guard let existing = username else {
-            Logger.listenBrainz.debug("revalidate: no username stored, skipping")
+        guard let savedName = recommendationUsername else {
+            Self.log.debug("revalidate: no username stored, skipping")
             return
         }
-        validationStatus = .validating
+        try await checkRecommendationUsername(savedName)
+        recommendationStatus = .valid
+        Self.log.info("revalidate succeeded")
+    }
+
+    /// Forgets the recommendations username, switches the feature off and resets its status.
+    func clearCredentials() async {
+        recommendationUsername = nil
+        recommendationStatus = .unknown
+        setRecommendationsOn(false)
+        try? await secrets.delete(forKey: Self.recommendationUsernameKey)
+        Self.log.info("ListenBrainz credentials cleared")
+    }
+
+    /// Puts the recommendation status in `.validating`, asks the server about `name`, and on
+    /// failure records the error's description as the reason before rethrowing it.
+    private func checkRecommendationUsername(_ name: String) async throws {
+        recommendationStatus = .validating
         do {
-            _ = try await client.validateUsername(existing)
-            validationStatus = .valid
-            Logger.listenBrainz.info("revalidate succeeded")
+            _ = try await api.validateUsername(name)
         } catch {
-            validationStatus = .invalid(reason: error.localizedDescription)
+            recommendationStatus = .invalid(reason: error.localizedDescription)
             throw error
         }
     }
 
-    /// Purges all recommendations state — username, enabled flag, validation status.
-    func clearCredentials() async {
-        username = nil
-        isEnabled = false
-        validationStatus = .unknown
-        userDefaults.set(false, forKey: Self.isEnabledDefaultsKey)
-        try? await keychain.delete(forKey: Self.usernameKeychainKey)
-        Logger.listenBrainz.info("ListenBrainz credentials cleared")
+    private func setRecommendationsOn(_ on: Bool) {
+        recommendationsOn = on
+        defaults.set(on, forKey: Self.recommendationToggleKey)
     }
 
     // MARK: - Scrobbling public interface
 
     func scrobblingSnapshot() -> ScrobblingSnapshot {
         ScrobblingSnapshot(
-            isEnabled: scrobblingEnabled,
-            username: scrobblingUsername,
-            serverRootURL: userDefaults.string(forKey: Self.scrobblingServerURLDefaultsKey) ?? Self.defaultScrobblingServerURL,
-            validationStatus: scrobblingValidationStatus
+            isEnabled: scrobblingOn,
+            username: scrobblerName,
+            serverRootURL: savedServerAddress,
+            validationStatus: scrobblerStatus
         )
     }
 
-    /// Validates `token` against `rootURL`, persists credentials on success, and enables scrobbling.
-    /// Throws `ListenBrainzError.unauthorized` when the server responds with valid:false.
-    /// Token is never included in log output or error messages.
+    /// Asks the server at `rootURL` whether `token` is accepted. When it is, the token, the reported
+    /// account name and the server address are saved and scrobbling is switched on.
+    /// A token the server turns down ends in `ListenBrainzError.unauthorized`.
+    /// The token never appears in a log line or an error message.
     func validateAndSaveScrobblingToken(_ token: String, rootURL: URL) async throws {
-        scrobblingValidationStatus = .validating
-        let result: ListenBrainzValidation
+        scrobblerStatus = .validating
+        let verdict: ListenBrainzValidation
         do {
-            result = try await client.validateToken(token, rootURL: rootURL)
+            verdict = try await api.validateToken(token, rootURL: rootURL)
         } catch {
-            scrobblingValidationStatus = .invalid(reason: error.localizedDescription)
+            scrobblerStatus = .invalid(reason: error.localizedDescription)
             throw error
         }
-        guard result.isValid else {
-            scrobblingValidationStatus = .invalid(reason: "Token is not valid for this server.")
+        if !verdict.isValid {
+            scrobblerStatus = .invalid(reason: "Token is not valid for this server.")
             throw ListenBrainzError.unauthorized
         }
-        try await keychain.store(token, forKey: Self.scrobblingTokenKeychainKey)
-        hasScrobblingToken = true
-        if let username = result.username {
-            try await keychain.store(username, forKey: Self.scrobblingUsernameKeychainKey)
-            scrobblingUsername = username
+
+        try await secrets.store(token, forKey: Self.userTokenKey)
+        tokenOnFile = true
+        if let accountName = verdict.username {
+            try await secrets.store(accountName, forKey: Self.scrobblerAccountKey)
+            scrobblerName = accountName
         }
-        let normalizedURL = Self.normalizeServerURL(rootURL.absoluteString)
-        userDefaults.set(normalizedURL, forKey: Self.scrobblingServerURLDefaultsKey)
-        scrobblingEnabled = true
-        userDefaults.set(true, forKey: Self.scrobblingEnabledDefaultsKey)
-        scrobblingValidationStatus = .valid
-        Logger.listenBrainz.info("Scrobbling token validated and saved")
+        defaults.set(Self.normalizeServerURL(rootURL.absoluteString), forKey: Self.serverAddressKey)
+        setScrobblingOn(true)
+        scrobblerStatus = .valid
+        Self.log.info("Scrobbling token validated and saved")
     }
 
-    /// Re-enables scrobbling without re-validating. No-op if no token has been stored.
+    /// Switches scrobbling back on without asking the server again.
+    /// Does nothing unless an account name was saved by an earlier successful token check.
     func enableScrobbling() async {
-        guard scrobblingUsername != nil else { return }
-        scrobblingEnabled = true
-        userDefaults.set(true, forKey: Self.scrobblingEnabledDefaultsKey)
-        Logger.listenBrainz.info("Scrobbling re-enabled")
+        if scrobblerName == nil { return }
+        setScrobblingOn(true)
+        Self.log.info("Scrobbling re-enabled")
     }
 
-    /// Disables scrobbling without removing the stored token — low-friction re-enable.
+    /// Switches scrobbling off but keeps the token, so it can be switched on again in one tap.
     func disableScrobbling() async {
-        scrobblingEnabled = false
-        userDefaults.set(false, forKey: Self.scrobblingEnabledDefaultsKey)
-        Logger.listenBrainz.info("Scrobbling disabled")
+        setScrobblingOn(false)
+        Self.log.info("Scrobbling disabled")
     }
 
-    /// Purges scrobbling token, username, all related config, and the offline queue.
-    /// The queue belongs to the removed account — it must never flush to a different future account.
+    /// Removes the token, the account name, the scrobbling settings and the offline backlog.
+    /// The backlog is tied to the account being removed and must not reach whichever account
+    /// is set up next.
     func clearScrobblingToken() async {
-        scrobblingEnabled = false
-        scrobblingUsername = nil
-        scrobblingValidationStatus = .unknown
-        hasScrobblingToken = false
-        pendingQueue = []
-        try? FileManager.default.removeItem(at: queueFileURL)
-        userDefaults.set(false, forKey: Self.scrobblingEnabledDefaultsKey)
-        try? await keychain.delete(forKey: Self.scrobblingTokenKeychainKey)
-        try? await keychain.delete(forKey: Self.scrobblingUsernameKeychainKey)
-        Logger.listenBrainz.info("Scrobbling credentials cleared")
+        scrobblerName = nil
+        scrobblerStatus = .unknown
+        tokenOnFile = false
+        discardBacklog()
+        setScrobblingOn(false)
+        try? await secrets.delete(forKey: Self.userTokenKey)
+        try? await secrets.delete(forKey: Self.scrobblerAccountKey)
+        Self.log.info("Scrobbling credentials cleared")
+    }
+
+    private func setScrobblingOn(_ on: Bool) {
+        scrobblingOn = on
+        defaults.set(on, forKey: Self.scrobblingToggleKey)
+    }
+
+    /// The saved server root, or the public ListenBrainz API when none has been saved.
+    private var savedServerAddress: String {
+        defaults.string(forKey: Self.serverAddressKey) ?? Self.defaultScrobblingServerURL
+    }
+
+    private func savedToken() async -> String? {
+        try? await secrets.retrieve(String.self, forKey: Self.userTokenKey)
+    }
+
+    /// Token and server root to submit with. `nil` when scrobbling is off, no token is on file,
+    /// the Keychain read fails or the saved server address does not parse as a URL.
+    private func submissionTarget() async -> (token: String, root: URL)? {
+        guard scrobblingOn, tokenOnFile else { return nil }
+        guard let token = await savedToken() else { return nil }
+        guard let root = URL(string: savedServerAddress) else { return nil }
+        return (token: token, root: root)
     }
 
     // MARK: - Scrobbling notifications (called by PlayerService)
 
-    /// Submits a playing_now notification to ListenBrainz. No-op when scrobbling is disabled or
-    /// no token is stored. The 3-second delay and still-playing guard are applied by the caller.
-    /// playing_now failures are NEVER queued — they are ephemeral and stale by flush time.
+    /// Sends a playing_now notification for `song`, unless scrobbling is off or has no token.
+    /// The caller is responsible for the 3-second delay and for checking the song is still playing.
+    /// A failed playing_now is only logged, never queued: it would be out of date by the next flush.
     func notifyTrackStarted(song: DisplayableSong) async {
-        guard scrobblingEnabled, hasScrobblingToken else { return }
-        guard let token = try? await keychain.retrieve(String.self, forKey: Self.scrobblingTokenKeychainKey) else { return }
-        let rootURLString = userDefaults.string(forKey: Self.scrobblingServerURLDefaultsKey) ?? Self.defaultScrobblingServerURL
-        guard let rootURL = URL(string: rootURLString) else { return }
+        guard let target = await submissionTarget() else { return }
+        let track = LBTrackMetadata(from: song)
         do {
-            try await client.submitPlayingNow(track: LBTrackMetadata(from: song), rootURL: rootURL, token: token)
-            Logger.listenBrainz.debug("playing_now submitted")
+            try await api.submitPlayingNow(track: track, rootURL: target.root, token: target.token)
+            Self.log.debug("playing_now submitted")
         } catch {
-            Logger.listenBrainz.debug("playing_now failed: \(error, privacy: .public)")
+            Self.log.debug("playing_now failed: \(error.logSummary, privacy: .public)")
         }
     }
 
-    /// Submits a single completed listen to ListenBrainz. On transient failure the listen is
-    /// persisted to the offline queue. On permanent failure (auth/4xx) it is dropped.
+    /// Sends one finished listen. If that works, the backlog gets a chance to go out too.
+    /// A failure that may clear up is kept in the backlog; an auth or other 4xx failure drops it.
     func notifyScrobbleThreshold(song: DisplayableSong, startDate: Date) async {
-        guard scrobblingEnabled, hasScrobblingToken else { return }
-        guard let token = try? await keychain.retrieve(String.self, forKey: Self.scrobblingTokenKeychainKey) else { return }
-        let rootURLString = userDefaults.string(forKey: Self.scrobblingServerURLDefaultsKey) ?? Self.defaultScrobblingServerURL
-        guard let rootURL = URL(string: rootURLString) else { return }
-        let listenedAt = Int(startDate.timeIntervalSince1970)
-        let meta = LBTrackMetadata(from: song)
+        guard let target = await submissionTarget() else { return }
+        let timestamp = Int(startDate.timeIntervalSince1970)
+        let track = LBTrackMetadata(from: song)
         do {
-            try await client.submitListen(track: meta, listenedAt: listenedAt, rootURL: rootURL, token: token)
-            Logger.listenBrainz.debug("single listen submitted")
+            try await api.submitListen(track: track, listenedAt: timestamp, rootURL: target.root, token: target.token)
+            Self.log.debug("single listen submitted")
             await flushOfflineQueue()
         } catch {
-            let isTransient = (error as? ListenBrainzError)?.isTransient ?? true
-            if isTransient {
-                enqueue(PendingListen(
-                    listenedAt: listenedAt,
-                    trackName: meta.trackName,
-                    artistName: meta.artistName,
-                    releaseName: meta.releaseName,
-                    durationMs: meta.durationMs
-                ))
-                Logger.listenBrainz.debug("single listen queued after transient error")
-            } else {
-                Logger.listenBrainz.debug("single listen dropped (permanent error)")
-            }
+            keepIfRetryable(track, listenedAt: timestamp, after: error)
         }
+    }
+
+    /// Errors that are not a `ListenBrainzError` count as retryable.
+    private func keepIfRetryable(_ track: LBTrackMetadata, listenedAt timestamp: Int, after failure: any Error) {
+        let retryable = (failure as? ListenBrainzError).map { $0.isTransient } ?? true
+        guard retryable else {
+            Self.log.debug("single listen dropped (permanent error)")
+            return
+        }
+        let pending = PendingListen(
+            listenedAt: timestamp,
+            trackName: track.trackName,
+            artistName: track.artistName,
+            releaseName: track.releaseName,
+            durationMs: track.durationMs
+        )
+        addToBacklog(pending)
+        Self.log.debug("single listen queued after transient error")
     }
 
     // MARK: - Offline queue — flush
 
-    /// Attempts to POST all pending listens as a single "import" batch.
-    /// Triggers: reconnect (LumaApp .task), app launch (loadPersistedState),
-    /// after any successful live single submit (free online signal).
+    /// Below the ListenBrainz limit of 1,000 listens per import request.
+    nonisolated static let maximumImportBatch = 500
+
+    /// Sends the backlog as "import" requests of at most `maximumImportBatch` listens each,
+    /// oldest listens first.
+    /// Called on reconnect (LumaApp .task), at launch (`loadPersistedState()`) and after every
+    /// live single listen that went through, since that proves the network is back.
     ///
-    /// Re-entrancy: isFlushing is set synchronously before the first await, preventing
-    /// two concurrent callers from both building and posting the same batch. On confirmed
-    /// 200 only the submitted batch is dropped; listens enqueued during the POST are kept.
+    /// `flushRunning` is raised before anything suspends, so overlapping callers return early
+    /// instead of building and posting the same batch twice. Only listens that a 200 answer
+    /// confirmed are removed; anything queued while a request was in flight stays.
     func flushOfflineQueue() async {
-        guard !pendingQueue.isEmpty else { return }
-        guard scrobblingEnabled, hasScrobblingToken else { return }
-        guard !isFlushing else { return }
-        isFlushing = true
-        defer { isFlushing = false }
+        guard !backlog.isEmpty, scrobblingOn, tokenOnFile, !flushRunning else { return }
+        flushRunning = true
+        defer { flushRunning = false }
 
-        guard let token = try? await keychain.retrieve(String.self, forKey: Self.scrobblingTokenKeychainKey) else { return }
-        let rootURLString = userDefaults.string(forKey: Self.scrobblingServerURLDefaultsKey) ?? Self.defaultScrobblingServerURL
-        guard let rootURL = URL(string: rootURLString) else { return }
+        guard let target = await submissionTarget() else { return }
 
-        let batch = pendingQueue
-        let listens = batch.map { listen in
-            (
-                listenedAt: listen.listenedAt,
-                track: LBTrackMetadata(
-                    trackName: listen.trackName,
-                    artistName: listen.artistName,
-                    releaseName: listen.releaseName,
-                    durationMs: listen.durationMs
+        // An import over 1,000 listens is refused as a whole, so a backlog that grew past that
+        // while offline would never go out and would be posted again on every flush.
+        // Slices of `maximumImportBatch` are sent instead, oldest first, stopping at the first failure.
+        var sentSoFar = 0
+        while shouldKeepFlushing {
+            let slice = Array(backlog.prefix(Self.maximumImportBatch))
+            let payload: [(listenedAt: Int, track: LBTrackMetadata)] = slice.map { entry in
+                let track = LBTrackMetadata(
+                    trackName: entry.trackName,
+                    artistName: entry.artistName,
+                    releaseName: entry.releaseName,
+                    durationMs: entry.durationMs
                 )
-            )
+                return (listenedAt: entry.listenedAt, track: track)
+            }
+            do {
+                try await api.submitImport(listens: payload, rootURL: target.root, token: target.token)
+            } catch {
+                Self.log.debug("Offline queue flush failed, will retry: \(error.logSummary, privacy: .public)")
+                break
+            }
+            // clearScrobblingToken() may have emptied the backlog during the request;
+            // dropFirst then just yields an empty array.
+            backlog = Array(backlog.dropFirst(slice.count))
+            writeBacklogToDisk()
+            sentSoFar += slice.count
         }
+        if sentSoFar > 0 {
+            Self.log.info("Offline queue flushed: \(sentSoFar, privacy: .public) listens")
+        }
+    }
 
-        do {
-            try await client.submitImport(listens: listens, rootURL: rootURL, token: token)
-            // dropFirst is safe if clearScrobblingToken() raced and emptied the queue.
-            pendingQueue = Array(pendingQueue.dropFirst(batch.count))
-            saveQueue()
-            Logger.listenBrainz.info("Offline queue flushed: \(batch.count, privacy: .public) listens")
-        } catch {
-            Logger.listenBrainz.debug("Offline queue flush failed, will retry: \(error, privacy: .public)")
-        }
+    /// Re-checked before each slice, since settings can change while a request is in flight.
+    private var shouldKeepFlushing: Bool {
+        !backlog.isEmpty && scrobblingOn && tokenOnFile && !Task.isCancelled
     }
 
     // MARK: - Offline queue — persistence helpers
 
-    private func loadQueue() {
-        guard FileManager.default.fileExists(atPath: queueFileURL.path) else { return }
+    private func readBacklogFromDisk() {
+        guard FileManager.default.fileExists(atPath: backlogFile.path) else { return }
         do {
-            let data = try Data(contentsOf: queueFileURL)
-            pendingQueue = try JSONDecoder().decode([PendingListen].self, from: data)
-            Logger.listenBrainz.debug("Loaded \(self.pendingQueue.count, privacy: .public) pending listens from queue")
+            backlog = try JSONDecoder().decode([PendingListen].self, from: Data(contentsOf: backlogFile))
+            Self.log.debug("Loaded \(self.backlog.count, privacy: .public) pending listens from queue")
         } catch {
-            Logger.listenBrainz.error("Pending listens queue is corrupt, starting empty: \(error, privacy: .public)")
-            pendingQueue = []
+            Self.log.error("Pending listens queue is corrupt, starting empty: \(error.logSummary, privacy: .public)")
+            backlog = []
         }
     }
 
-    private func saveQueue() {
-        let dir = queueFileURL.deletingLastPathComponent()
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    private func writeBacklogToDisk() {
+        let folder = backlogFile.deletingLastPathComponent()
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         do {
-            let data = try JSONEncoder().encode(pendingQueue)
-            try data.write(to: queueFileURL, options: .atomic)
+            try JSONEncoder().encode(backlog).write(to: backlogFile, options: .atomic)
         } catch {
-            Logger.listenBrainz.error("Failed to save pending listens queue: \(error, privacy: .public)")
+            Self.log.error("Failed to save pending listens queue: \(error.logSummary, privacy: .public)")
         }
     }
 
-    private func enqueue(_ listen: PendingListen) {
-        pendingQueue.append(listen)
-        saveQueue()
-        Logger.listenBrainz.debug("Enqueued pending listen; queue size=\(self.pendingQueue.count, privacy: .public)")
+    private func discardBacklog() {
+        backlog.removeAll()
+        try? FileManager.default.removeItem(at: backlogFile)
+    }
+
+    private func addToBacklog(_ listen: PendingListen) {
+        backlog.append(listen)
+        writeBacklogToDisk()
+        Self.log.debug("Enqueued pending listen; queue size=\(self.backlog.count, privacy: .public)")
     }
 
     // MARK: - Helpers
 
-    /// Trims whitespace and strips trailing slashes for consistent path joining.
+    /// Removes surrounding whitespace and every trailing slash, so paths can be appended cleanly.
     nonisolated static func normalizeServerURL(_ raw: String) -> String {
-        var s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        while s.hasSuffix("/") { s.removeLast() }
-        return s
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let lastKept = trimmed.lastIndex(where: { $0 != "/" }) else { return "" }
+        return String(trimmed[...lastKept])
     }
 }

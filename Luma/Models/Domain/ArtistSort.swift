@@ -6,39 +6,50 @@
 import Foundation
 import SwiftSonic
 
-/// User-selectable ordering for the artists list. Persists via `@AppStorage("luma.artistSort")`.
-/// (ArtistID3 carries no date, so "recently added" isn't available without a different fetch — hence just
-/// Name and Album Count.)
+/// How the artist list is ordered; stored through `@AppStorage("luma.artistSort")`.
+/// `ArtistID3` has no date field, so a "recently added" order would need another request. Only
+/// alphabetical and album-count orders are offered.
 nonisolated enum ArtistSort: String, CaseIterable, Sendable {
     case name
     case albumCount
 
-    var label: String {
-        switch self {
-        case .name: return "Name"
-        case .albumCount: return "Album Count"
-        }
-    }
+    /// Menu title for this ordering.
+    var label: String { menuAppearance.title }
 
-    var systemImage: String {
+    /// SF Symbol shown beside `label`.
+    var systemImage: String { menuAppearance.symbol }
+
+    private var menuAppearance: (title: String, symbol: String) {
         switch self {
-        case .name: return "textformat"
-        case .albumCount: return "square.stack"
+        case .name: ("Name", "textformat")
+        case .albumCount: ("Album Count", "square.stack")
         }
     }
 
     func sorted(_ artists: [ArtistID3]) -> [ArtistID3] {
         switch self {
         case .name:
-            return artists.sorted { key($0).localizedStandardCompare(key($1)) == .orderedAscending }
+            return artists.sorted(by: Self.nameComesFirst)
         case .albumCount:
-            return artists.sorted {
-                let a = $0.albumCount ?? 0, b = $1.albumCount ?? 0
-                if a != b { return a > b } // most albums first
-                return key($0).localizedStandardCompare(key($1)) == .orderedAscending
+            return artists.sorted { lhs, rhs in
+                let lhsAlbums = lhs.albumCount ?? 0
+                let rhsAlbums = rhs.albumCount ?? 0
+                // Larger discographies lead; equal counts fall back to the alphabetical order.
+                guard lhsAlbums == rhsAlbums else { return lhsAlbums > rhsAlbums }
+                return Self.nameComesFirst(lhs, rhs)
             }
         }
     }
 
-    private func key(_ artist: ArtistID3) -> String { artist.sortName ?? artist.name }
+    private static func nameComesFirst(_ lhs: ArtistID3, _ rhs: ArtistID3) -> Bool {
+        alphabeticalKey(for: lhs).localizedStandardCompare(alphabeticalKey(for: rhs)) == .orderedAscending
+    }
+
+    /// Translated name when the title index has one, then the server's `sortName`, then the raw name.
+    private static func alphabeticalKey(for artist: ArtistID3) -> String {
+        if let translated = LocalizedTitleIndex.translatedArtist(artist.name) {
+            return translated
+        }
+        return artist.sortName ?? artist.name
+    }
 }

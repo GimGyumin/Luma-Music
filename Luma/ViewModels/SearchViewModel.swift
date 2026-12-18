@@ -4,6 +4,7 @@
 
 import Foundation
 import SwiftSonic
+import OSLog
 
 @Observable
 @MainActor
@@ -20,6 +21,7 @@ final class SearchViewModel {
     private(set) var localSongs: [DisplayableSong] = []
     private(set) var isLocalOnly = false
     private(set) var rankedItems: [SearchResultItem] = []
+    private(set) var filteredItems: [SearchResultItem] = []
     private var presentationGeneration: UInt64 = 0
     private var nativeResultIDs = Set<String>()
 
@@ -27,6 +29,8 @@ final class SearchViewModel {
     private weak var libraryIndex: LibraryIndexService?
     private let nativeSearch: (@MainActor (String, Int) async -> LibraryIndexService.LocalHits?)?
     private let downloads: (@MainActor (String) async -> [DisplayableSong])?
+    private let personalSignals: (@MainActor () async -> [String: LibrarySearchRanking.Signals])?
+    private let downloadedCollections: (@MainActor (String) async -> LibraryIndexService.LocalHits)?
     private var requestID: UInt64 = 0
     private var activeQuery = ""
     private var downloadsOnly = false
@@ -39,11 +43,15 @@ final class SearchViewModel {
         libraryService: any LibraryServiceProtocol,
         libraryIndex: LibraryIndexService? = nil,
         downloads: (@MainActor (String) async -> [DisplayableSong])? = nil,
+        personalSignals: (@MainActor () async -> [String: LibrarySearchRanking.Signals])? = nil,
+        downloadedCollections: (@MainActor (String) async -> LibraryIndexService.LocalHits)? = nil,
         nativeSearch: (@MainActor (String, Int) async -> LibraryIndexService.LocalHits?)? = nil
     ) {
         self.libraryService = libraryService
         self.libraryIndex = libraryIndex
         self.downloads = downloads
+        self.personalSignals = personalSignals
+        self.downloadedCollections = downloadedCollections
         self.nativeSearch = nativeSearch
     }
 
@@ -73,6 +81,7 @@ final class SearchViewModel {
         localHits = .init(artists: [], albums: [], playlists: [])
         localSongs = []
         rankedItems = []
+        filteredItems = []
         nativeResultIDs = []
         isLocalOnly = !serverReachable || downloadsOnly
         guard !trimmed.isEmpty else {
@@ -121,39 +130,54 @@ final class SearchViewModel {
         guard !activeQuery.isEmpty else { return }
         let token = requestID
         let query = activeQuery
-        async let downloaded = includeDownloads ? downloads?(query) : nil
-        // Native results are primary; SQLite expands identities or supplies the fallback.
-        let native = downloadsOnly ? nil : await nativeSearch?(query, localResultLimit)
+        let fullDownloads = downloadsOnly && downloadedCollections != nil
+        async let downloaded = includeDownloads && !fullDownloads ? downloads?(query) : nil
+        async let nativeReply = downloadsOnly ? nil : nativeSearch?(query, localResultLimit)
+        var hits = downloadsOnly ? await downloadedCollections?(query) : await libraryIndex?.searchInBackground(
+            query: query, limit: localResultLimit + 1)
         guard token == requestID, !Task.isCancelled else { return }
-        let hits = downloadsOnly ? nil : await libraryIndex?.searchInBackground(
-            query: query, limit: localResultLimit + 1, seed: native)
+        if let local = hits {
+            if fullDownloads { localSongs = local.songs }
+            applyLocal(local)
+            await updateResultOrder()
+        }
+        let native = await nativeReply
         guard token == requestID, !Task.isCancelled else { return }
-        localHasMore = []
-        if var hits = hits ?? native {
-            if hits.artists.count > localResultLimit { localHasMore.insert(.artists) }
-            if hits.albums.count > localResultLimit { localHasMore.insert(.albums) }
-            if hits.playlists.count > localResultLimit { localHasMore.insert(.playlists) }
-            if hits.songs.count > localResultLimit { localHasMore.insert(.songs) }
-            hits.artists = Array(hits.artists.prefix(localResultLimit))
-            hits.albums = Array(hits.albums.prefix(localResultLimit))
-            hits.playlists = Array(hits.playlists.prefix(localResultLimit))
-            hits.songs = Array(hits.songs.prefix(localResultLimit))
-            localHits = hits
-            nativeResultIDs = Set(hits.rankedIDs).union(hits.relatedIDs)
-            if let native {
-                nativeResultIDs.formUnion(native.songs.map { "song:" + $0.id })
-                nativeResultIDs.formUnion(native.albums.map { "album:" + $0.id })
-                nativeResultIDs.formUnion(native.artists.map { "artist:" + $0.id })
-                nativeResultIDs.formUnion(native.playlists.map { "playlist:" + $0.id })
+        if let native, !native.isEmpty || !native.suggestions.isEmpty {
+            // Expand additional semantic artist identities only if the indexed
+            // lexical result did not already cover them.
+            let lexicalArtists = Set(hits?.artists.map(\.id) ?? [])
+            if native.artists.contains(where: { !lexicalArtists.contains($0.id) }), let libraryIndex {
+                hits = await libraryIndex.searchInBackground(query: query, limit: localResultLimit + 1, seed: native)
+                guard token == requestID, !Task.isCancelled else { return }
             }
-        } else { localHits = .init(artists: [], albums: [], playlists: []) }
-        await updateResultOrder()
+            var merged = hits ?? .init(artists: [], albums: [], playlists: [])
+            merged.artists += Self.unique(native.artists, excluding: merged.artists.map(\.id), id: \.id)
+            merged.albums += Self.unique(native.albums, excluding: merged.albums.map(\.id), id: \.id)
+            merged.songs += Self.unique(native.songs, excluding: merged.songs.map(\.id), id: \.id)
+            merged.playlists += Self.unique(native.playlists, excluding: merged.playlists.map(\.id), id: \.id)
+            merged.relatedIDs.formUnion(native.relatedIDs)
+            merged.suggestions = native.suggestions
+            nativeResultIDs = Set(native.artists.map { "artist:" + $0.id } + native.albums.map { "album:" + $0.id }
+                + native.songs.map { "song:" + $0.id } + native.playlists.map { "playlist:" + $0.id })
+            applyLocal(merged)
+            await updateResultOrder()
+        }
         let downloadedSongs = await downloaded
         guard token == requestID, !Task.isCancelled else { return }
-        if let downloadedSongs {
+        if let downloadedSongs, !downloadedSongs.isEmpty || !localSongs.isEmpty {
             localSongs = downloadedSongs
             await updateResultOrder()
         }
+    }
+
+    private func applyLocal(_ hits: LibraryIndexService.LocalHits) {
+        localHits = hits
+        localHasMore = []
+        if hits.artists.count > localResultLimit { localHasMore.insert(.artists) }
+        if hits.albums.count > localResultLimit { localHasMore.insert(.albums) }
+        if hits.playlists.count > localResultLimit { localHasMore.insert(.playlists) }
+        if hits.songs.count > localResultLimit { localHasMore.insert(.songs) }
     }
 
     private func updateResultOrder() async {
@@ -163,26 +187,70 @@ final class SearchViewModel {
         presentationGeneration &+= 1
         let generation = presentationGeneration
         let token = requestID
-        let items = songs.map(SearchResultItem.song) + artists.map(SearchResultItem.artist)
-            + albums.map(SearchResultItem.album) + localHits.playlists.map(SearchResultItem.playlist)
+        let items = candidateSongs.map(SearchResultItem.song) + candidateArtists.map(SearchResultItem.artist)
+            + candidateAlbums.map(SearchResultItem.album) + localHits.playlists.map(SearchResultItem.playlist)
         let query = activeQuery
-        let locale = AppUILanguage.locale
+        let signals = await personalSignals?() ?? [:]
+        guard token == requestID, generation == presentationGeneration, !Task.isCancelled else { return }
+        let fts = localHits.ftsRelevance
         let nativeIDs = nativeResultIDs
-        let nativeOrder = localHits.rankedIDs
+        let cap = !downloadsOnly && !usingRemoteSearch && libraryIndex?.hasUsableIndex == true ? localResultLimit : Int.max
         let related = localHits.relatedIDs
+        let chartArtists = candidateArtists.prefix(12).map(\.name)
+        let charts = await AppleMusicArtworkProvider.shared.cachedTopSongs(artists: chartArtists)
+        guard token == requestID, generation == presentationGeneration, !Task.isCancelled else { return }
         let worker = Task.detached(priority: .userInitiated) {
-            let lexical = SearchResultItem.ranked(items.filter { !related.contains($0.id) }, query: query, locale: locale)
+            let started = ContinuousClock.now
             let byID = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-            let native = nativeOrder.compactMap { byID[$0] }
-            var seen = Set<String>()
-            return (native + lexical + items.filter { nativeIDs.contains($0.id) })
-                .filter { seen.insert($0.id).inserted }
+            var matched: [String: [(Int, Int)]] = [:]
+            var candidates = items.enumerated().map { offset, item in
+                var candidate = item.candidate
+                if let local = signals[item.id] {
+                    candidate.signals.plays = max(candidate.signals.plays, local.plays)
+                    candidate.signals.lastPlayed = [candidate.signals.lastPlayed, local.lastPlayed].compactMap { $0 }.max()
+                    candidate.signals.favorite = candidate.signals.favorite || local.favorite
+                }
+                if case .song(let song) = item, let artist = song.artist, let album = song.albumName,
+                   let tracks = charts[AppleMusicArtworkProvider.normalize(artist)] {
+                    // Reject ambiguous releases, alternate edits and same-name recordings.
+                    let matches = tracks.filter { $0.title.caseInsensitiveCompare(song.title) == .orderedSame
+                        && $0.album.caseInsensitiveCompare(album) == .orderedSame
+                        && abs(Double($0.durationMS) / 1000 - song.duration) < 1 }
+                    if matches.count == 1, let track = matches.first {
+                        matched[artist.lowercased() + "|" + String(track.position), default: []].append((offset, track.position))
+                    }
+                }
+                return candidate
+            }
+            for group in matched.values where group.count == 1 {
+                if let (offset, position) = group.first { candidates[offset].externalPosition = position }
+            }
+            let result = LibrarySearchRanking.rank(candidates, query: query, related: related, semantic: nativeIDs, fts: fts)
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("--luma-search-diagnostics") {
+                Logger.library.debug("Search query=\(query, privacy: .private) intent=\(result.intent) candidates=\(items.count) unique=\(byID.count) ranked=\(result.top.count) elapsed=\(String(describing: started.duration(to: .now)))")
+                let positions = Dictionary(uniqueKeysWithValues: result.lexical.enumerated().map { ($1.id, $0) })
+                for (index, hit) in result.top.prefix(20).enumerated() {
+                    Logger.library.debug("Search rank=\(index + 1) type=\(hit.kind.rawValue) field=\(hit.field) tier=\(hit.tier) fts=\(hit.fts) personal=\(hit.personal, privacy: .private) external=\(hit.external) version=\(hit.version) score=\(hit.score) movement=\((positions[hit.id] ?? index) - index)")
+                }
+            }
+            #endif
+            var counts: [LibrarySearchRanking.Kind: Int] = [:]
+            let visible = result.lexical.filter { hit in
+                counts[hit.kind, default: 0] += 1
+                return counts[hit.kind, default: 0] <= cap
+            }
+            let ids = Set(visible.map(\.id))
+            return (result.top.filter { ids.contains($0.id) }.compactMap { byID[$0.id] },
+                    visible.compactMap { byID[$0.id] })
+
         }
         let rows = await withTaskCancellationHandler {
             await worker.value
         } onCancel: { worker.cancel() }
         guard token == requestID, generation == presentationGeneration, !Task.isCancelled else { return }
-        rankedItems = rows
+        rankedItems = rows.0
+        filteredItems = rows.1
         mergeResult = .success
     }
 
@@ -263,13 +331,20 @@ final class SearchViewModel {
     }
 
     var artists: [LibraryIndexService.IndexedArtist] {
+        let values = candidateArtists
+        guard localHasMore.contains(.artists), !downloadsOnly, !usingRemoteSearch else { return values }
+        let ids = Set(filteredItems.map(\.id))
+        return values.filter { ids.contains("artist:" + $0.id) }
+    }
+
+    private var candidateArtists: [LibraryIndexService.IndexedArtist] {
         let remote = (searchResults?.artist ?? []).map {
             LibraryIndexService.IndexedArtist(id: $0.id, name: $0.name, coverArtId: $0.coverArt)
         }
         return remote + Self.unique(localHits.artists, excluding: remote.map(\.id), id: \.id)
     }
 
-    var albums: [LibraryIndexService.IndexedAlbum] {
+    private var candidateAlbums: [LibraryIndexService.IndexedAlbum] {
         let raw = searchResults?.album ?? []
         let remote = (libraryIndex?.presentedAlbums(raw) ?? AtmosAlbumPolicy.presented(raw)).map {
             LibraryIndexService.IndexedAlbum(id: $0.id, name: $0.name, artist: $0.artist, coverArtId: $0.coverArt)
@@ -278,13 +353,22 @@ final class SearchViewModel {
     }
 
     var songs: [DisplayableSong] {
+        let values = candidateSongs
+        guard localHasMore.contains(.songs), !downloadsOnly, !usingRemoteSearch else { return values }
+        let ids = Set(filteredItems.map(\.id))
+        return values.filter { ids.contains("song:" + $0.id) }
+    }
+
+    private var candidateSongs: [DisplayableSong] {
         let downloadedIDs = Set(localSongs.map(\.id))
         let remote = (searchResults?.song ?? []).map {
             DisplayableSong(from: $0, isDownloaded: downloadedIDs.contains($0.id))
         }
         let indexed = Self.unique(localHits.songs, excluding: remote.map(\.id), id: \.id)
             .map { $0.withDownloaded(downloadedIDs.contains($0.id)) }
-        return remote + indexed + Self.unique(localSongs, excluding: remote.map(\.id) + indexed.map(\.id), id: \.id)
+        // One row per logical song: a matched Dolby Atmos variant folds into its stereo row.
+        return AtmosVariantCatalogue.presentedSongs(
+            remote + indexed + Self.unique(localSongs, excluding: remote.map(\.id) + indexed.map(\.id), id: \.id))
     }
 
     var suggestions: [String] {

@@ -29,15 +29,19 @@ nonisolated struct ServerSnapshot: Sendable, Equatable {
 final class ServerState {
     var servers: [ServerSnapshot] = []
     @ObservationIgnored private(set) var accountRevision: UInt64 = 0
+    /// Lets the composition root scope derived caches without making this state object own them.
+    @ObservationIgnored var onActiveServerChanged: (@MainActor (UUID?) -> Void)?
     var activeServer: ServerSnapshot? {
         didSet {
             guard oldValue != activeServer else { return }
             _ = activeServer?.localReplayID
             accountRevision &+= 1
             measuredBytesPerSecond = nil
+            onActiveServerChanged?(activeServer?.id)
         }
     }
     var isConnected: Bool = false
+    var canUseServer: Bool { isOnline && isServerReachable }
     /// False when the **active server** cannot be reached: a ping timed out, the host refused the
     /// connection, or the device has no route at all. Driven by `ServerReachabilityMonitor`, which
     /// also clears it again within seconds of the server answering.
@@ -76,9 +80,8 @@ final class ServerState {
     @ObservationIgnored private(set) var playbackNetworkRevision: UInt64 = 0
 
     var usesCellularQuality: Bool { isCellularConnection || isExpensive || isNetworkConstrained }
-    /// Last measured throughput (bytes/s), published by `MediaResolver` after `NetworkSpeedProbe`
-    /// samples the link. Lets a *throttled* Wi-Fi link — which iOS reports as unlimited — stop
-    /// background transfers and adapt Automatic quality, the way cellular already does.
+    /// Known throughput of the current link (bytes/s). Nothing in the app measures it any more, so it
+    /// is nil in production; the cost and quality policies still accept a rate and treat nil as unknown.
     var measuredBytesPerSecond: Double?
     /// Single source of truth for "may this app spend bandwidth in the background?".
     ///
@@ -99,10 +102,34 @@ final class ServerState {
     var isSigningOut = false {
         didSet { if oldValue != isSigningOut { accountRevision &+= 1 } }
     }
+    private(set) var isSigningIn = false
+    @ObservationIgnored private var signInRevision: UInt64?
     /// True when an active server exists but its Keychain password is missing.
     var needsCredentialReentry: Bool = false
     /// Quick Connect works, but native Subsonic requires password verification.
     var needsSubsonicVerification: Bool = false
+
+    var authenticatedAccountID: UUID? {
+        guard !isLoadingPersistedState, !isSigningIn, !isSigningOut, !needsCredentialReentry else { return nil }
+        return activeServer?.id
+    }
+
+    func beginSignIn() -> Bool {
+        guard !isSigningIn, !isSigningOut, activeServer == nil else { return false }
+        signInRevision = accountRevision
+        isSigningIn = true
+        return true
+    }
+
+    func finishSignIn() {
+        signInRevision = nil
+        isSigningIn = false
+    }
+
+    var canPersistServer: Bool {
+        !isSigningOut && (signInRevision == nil || signInRevision == accountRevision)
+    }
+
     func requestIdentity(for serverID: UUID) throws -> ServerRequestIdentity {
         guard activeServer?.id == serverID, !isSigningOut else { throw CancellationError() }
         return ServerRequestIdentity(serverID: serverID, revision: accountRevision)

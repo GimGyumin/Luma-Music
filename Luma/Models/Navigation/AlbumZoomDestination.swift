@@ -1,3 +1,10 @@
+// Luma — Music client for Subsonic/OpenSubsonic servers
+// Copyright holders: see COPYRIGHT and NOTICE in the project root.
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 import SwiftUI
 import SwiftSonic
 
@@ -45,13 +52,8 @@ nonisolated struct AlbumZoomDestination: Hashable {
 }
 
 extension HomeDestination {
-    /// Album entry/exit stays on the standard `NavigationStack` push/pop.
-    /// The value wrapper remains for older call sites, but no navigation
-    /// transition is requested here.
-    func albumZoom(sourceID: String, namespace: Namespace.ID) -> Self {
-        _ = sourceID
-        _ = namespace
-        return self
-    }
+    /// Album links keep the standard NavigationStack push and pop. The zoom
+    /// transition was tried twice (2026-11-08 and 2026-12-09) and both times
+    /// the page reappeared during dismissal and left an invisible touch area.
+    func albumZoom(sourceID: String, namespace: Namespace.ID) -> Self { self }
 }
-

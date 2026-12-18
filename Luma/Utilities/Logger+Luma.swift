@@ -5,43 +5,65 @@
 
 import OSLog
 
-// All properties are `nonisolated` to prevent SWIFT_DEFAULT_ACTOR_ISOLATION=MainActor
-// from implicitly isolating them, which would cause concurrency warnings when accessed
-// from non-MainActor contexts (actors, background tasks, etc.). Logger is Sendable.
+// The module defaults to main-actor isolation, so every logger below is declared `nonisolated`:
+// actors and background tasks log through them too, and Logger is Sendable. Without the keyword
+// each access from off the main actor would raise a concurrency diagnostic.
+//
+// Each logger lives in its own `app.luma.<area>` subsystem; the category names the component
+// that writes to it. Log export keeps entries whose subsystem starts with "app.luma".
 extension Logger {
-    nonisolated static let server     = Logger(subsystem: "app.luma.server",     category: "ServerService")
-    nonisolated static let player     = Logger(subsystem: "app.luma.player",     category: "PlayerService")
-    nonisolated static let library    = Logger(subsystem: "app.luma.library",    category: "LibraryService")
-    nonisolated static let cache      = Logger(subsystem: "app.luma.cache",      category: "CacheService")
-    nonisolated static let download   = Logger(subsystem: "app.luma.download",   category: "DownloadService")
-    nonisolated static let resolver   = Logger(subsystem: "app.luma.resolver",   category: "MediaResolver")
-    nonisolated static let nowPlaying = Logger(subsystem: "app.luma.nowplaying", category: "NowPlayingService")
-    nonisolated static let keychain   = Logger(subsystem: "app.luma.keychain",   category: "KeychainService")
-    nonisolated static let network     = Logger(subsystem: "app.luma.network",    category: "NetworkMonitor")
-    nonisolated static let ui         = Logger(subsystem: "app.luma.ui",         category: "UI")
-    nonisolated static let favorites   = Logger(subsystem: "app.luma.favorites",  category: "FavoritesService")
-    nonisolated static let pin         = Logger(subsystem: "app.luma.pin",        category: "PinService")
-    nonisolated static let session     = Logger(subsystem: "app.luma.session",    category: "PlaybackSessionService")
-    nonisolated static let playlist    = Logger(subsystem: "app.luma.playlist",   category: "PlaylistService")
-    nonisolated static let radio       = Logger(subsystem: "app.luma.radio",      category: "RadioService")
-    nonisolated static let discover      = Logger(subsystem: "app.luma.discover",      category: "DiscoverViewModel")
-    nonisolated static let dominantColor = Logger(subsystem: "app.luma.dominantColor", category: "DominantColorExtractor")
-    nonisolated static let stats         = Logger(subsystem: "app.luma.stats",         category: "StatsService")
-    nonisolated static let wrapped       = Logger(subsystem: "app.luma.wrapped",       category: "WrappedPlaylistService")
-    nonisolated static let wrappedStory  = Logger(subsystem: "app.luma.wrappedstory",  category: "WrappedStoryPlayer")
-    nonisolated static let lyrics        = Logger(subsystem: "app.luma.lyrics",        category: "LyricsService")
-    nonisolated static let widget           = Logger(subsystem: "app.luma.widget",           category: "WidgetSyncService")
-    nonisolated static let recommendations  = Logger(subsystem: "app.luma.recommendations",  category: "RecommendationService")
-    nonisolated static let listenBrainz     = Logger(subsystem: "app.luma.listenbrainz",     category: "ListenBrainz")
-    nonisolated static let integrations       = Logger(subsystem: "app.luma.integrations",       category: "Integrations")
-    nonisolated static let externalArtwork    = Logger(subsystem: "app.luma.externalartwork",    category: "ExternalArtworkCache")
-    nonisolated static let artistArtwork      = Logger(subsystem: "app.luma.artistartwork",      category: "ExternalArtistImageResolver")
-    nonisolated static let httpTransport      = Logger(subsystem: "app.luma.transport",          category: "CustomHeadersTransport")
-    nonisolated static let artworkCache       = Logger(subsystem: "app.luma.artworkcache",       category: "ArtworkCache")
-    nonisolated static let settings           = Logger(subsystem: "app.luma.settings",           category: "Settings")
-    nonisolated static let boot               = Logger(subsystem: "app.luma.boot",               category: "Boot")
-    nonisolated static let migration          = Logger(subsystem: "app.luma.migration",          category: "Migration")
-    nonisolated static let crossfade          = Logger(subsystem: "app.luma.crossfade",          category: "Crossfade")
-    nonisolated static let siri               = Logger(subsystem: "app.luma.siri",               category: "Siri")
-    nonisolated static let performance        = Logger(subsystem: "app.luma.performance",        category: "PerformanceGovernor")
+    /// A logger in the `app.luma.<area>` subsystem.
+    private nonisolated static func lumaArea(_ area: String, _ category: String) -> Logger {
+        Logger(subsystem: "app.luma." + area, category: category)
+    }
+
+    // MARK: Server, library and network
+    nonisolated static let server = lumaArea("server", "ServerService")
+    nonisolated static let library = lumaArea("library", "LibraryService")
+    nonisolated static let network = lumaArea("network", "NetworkMonitor")
+    nonisolated static let keychain = lumaArea("keychain", "KeychainService")
+    nonisolated static let httpTransport = lumaArea("transport", "CustomHeadersTransport")
+
+    // MARK: Playback
+    nonisolated static let player = lumaArea("player", "PlayerService")
+    nonisolated static let resolver = lumaArea("resolver", "MediaResolver")
+    nonisolated static let nowPlaying = lumaArea("nowplaying", "NowPlayingService")
+    nonisolated static let session = lumaArea("session", "PlaybackSessionService")
+    nonisolated static let radio = lumaArea("radio", "RadioService")
+    nonisolated static let lyrics = lumaArea("lyrics", "LyricsService")
+    nonisolated static let watch = lumaArea("watch", "WatchConnection")
+
+    // MARK: Storage
+    nonisolated static let cache = lumaArea("cache", "CacheService")
+    nonisolated static let download = lumaArea("download", "DownloadService")
+    nonisolated static let pin = lumaArea("pin", "PinService")
+    nonisolated static let migration = lumaArea("migration", "Migration")
+
+    // MARK: Collections and listening data
+    nonisolated static let favorites = lumaArea("favorites", "FavoritesService")
+    nonisolated static let playlist = lumaArea("playlist", "PlaylistService")
+    nonisolated static let stats = lumaArea("stats", "StatsService")
+    nonisolated static let wrapped = lumaArea("wrapped", "WrappedPlaylistService")
+    nonisolated static let discover = lumaArea("discover", "DiscoverViewModel")
+    nonisolated static let recommendations = lumaArea("recommendations", "RecommendationService")
+
+    // MARK: Artwork and interface
+    nonisolated static let ui = lumaArea("ui", "UI")
+    nonisolated static let dominantColor = lumaArea("dominantColor", "DominantColorExtractor")
+    nonisolated static let externalArtwork = lumaArea("externalartwork", "ExternalArtworkCache")
+    nonisolated static let artistArtwork = lumaArea("artistartwork", "ExternalArtistImageResolver")
+    nonisolated static let artworkCache = lumaArea("artworkcache", "ArtworkCache")
+
+    // MARK: Integrations and system features
+    nonisolated static let widget = lumaArea("widget", "WidgetSyncService")
+    nonisolated static let listenBrainz = lumaArea("listenbrainz", "ListenBrainz")
+    nonisolated static let integrations = lumaArea("integrations", "Integrations")
+    nonisolated static let siri = lumaArea("siri", "Siri")
+
+    // MARK: App lifecycle
+    nonisolated static let settings = lumaArea("settings", "Settings")
+    nonisolated static let boot = lumaArea("boot", "Boot")
+    nonisolated static let performance = lumaArea("performance", "PerformanceGovernor")
+    /// Quick Connect logs to the bare app subsystem rather than an area of its own.
+    nonisolated static let quickConnect = Logger(subsystem: "app.luma", category: "QuickConnect")
 }

@@ -7,30 +7,38 @@ import Foundation
 import SwiftSonic
 import OSLog
 
+/// Recommendations that come from the Subsonic server itself (getArtistInfo2).
+/// The server has no notion of fresh releases, so that list is always empty.
 actor SubsonicRecommendationProvider: RecommendationProvider {
-    private let libraryService: any LibraryServiceProtocol
+    private let library: any LibraryServiceProtocol
 
     init(libraryService: any LibraryServiceProtocol) {
-        self.libraryService = libraryService
+        library = libraryService
     }
 
     func similarArtists(toArtistID: String, limit: Int) async throws -> [SimilarArtistRecommendation] {
-        let info = try await libraryService.getArtistInfo(forArtistID: toArtistID, count: limit)
-        let similar = (info.similarArtist ?? []).prefix(limit)
-        var results: [SimilarArtistRecommendation] = []
-        results.reserveCapacity(similar.count)
-        for s in similar {
-            let inLibrary = await libraryService.findArtist(byName: s.name) != nil
-            results.append(SimilarArtistRecommendation(
-                id: s.id,
-                name: s.name,
-                coverArt: s.coverArt,
-                inLibrary: inLibrary,
-                mbid: s.musicBrainzId
-            ))
+        let artistInfo = try await library.getArtistInfo(forArtistID: toArtistID, count: limit)
+        let related = artistInfo.similarArtist?.prefix(limit) ?? []
+
+        var matches: [SimilarArtistRecommendation] = []
+        matches.reserveCapacity(related.count)
+        for artist in related {
+            let isOwned = await library.findArtist(byName: artist.name) != nil
+            let match = SimilarArtistRecommendation(
+                id: artist.id,
+                name: artist.name,
+                coverArt: artist.coverArt,
+                inLibrary: isOwned,
+                mbid: artist.musicBrainzId
+            )
+            matches.append(match)
         }
-        Logger.recommendations.debug("[SUBSONIC] similarArtists: \(results.count, privacy: .public) results (\(results.filter { $0.inLibrary }.count, privacy: .public) in library) for artistId=\(toArtistID, privacy: .public)")
-        return results
+
+        let ownedCount = matches.reduce(into: 0) { count, match in
+            if match.inLibrary { count += 1 }
+        }
+        Logger.recommendations.debug("[SUBSONIC] similarArtists: \(matches.count, privacy: .public) results (\(ownedCount, privacy: .public) in library) for artistId=\(toArtistID, privacy: .public)")
+        return matches
     }
 
     func freshReleases(limit: Int, daysWindow: Int) async throws -> [AlbumRecommendation] {

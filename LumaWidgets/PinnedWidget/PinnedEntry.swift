@@ -6,60 +6,80 @@
 import SwiftUI
 import WidgetKit
 
+/// What the Pinned widget draws at one point in time.
 nonisolated struct PinnedEntry: TimelineEntry {
     let date: Date
     let items: [SharedPinnedItem]
-    /// Keyed by coverArtFilename (e.g. "abc123.jpg").
+    /// Decoded covers, looked up by each item's coverArtFilename (for example "abc123.jpg").
     let coverImages: [String: PlatformImage]
 
+    /// Sample content for the widget gallery and redacted placeholders.
     static var placeholder: PinnedEntry {
-        let items = [
-            SharedPinnedItem(id: "p1", kind: .artist, title: "10CM", subtitle: nil, coverArtFilename: nil),
-            SharedPinnedItem(id: "p2", kind: .artist, title: "Michael Jackson", subtitle: nil, coverArtFilename: nil),
-            SharedPinnedItem(id: "p3", kind: .artist, title: "불빨간사춘기", subtitle: nil, coverArtFilename: nil),
-            SharedPinnedItem(id: "p4", kind: .album, title: "5.0 (Acoustic)", subtitle: "10CM", coverArtFilename: nil),
-            SharedPinnedItem(id: "p5", kind: .album, title: "Thriller 40", subtitle: "Michael Jackson", coverArtFilename: nil),
-            SharedPinnedItem(id: "p6", kind: .album, title: "Merry Go Round - EP", subtitle: "불빨간사춘기", coverArtFilename: nil),
-        ]
-        return PinnedEntry(date: Date(), items: items, coverImages: [:])
+        PinnedEntry(date: .now, items: galleryItems, coverImages: [:])
     }
 
     static var empty: PinnedEntry {
-        PinnedEntry(date: Date(), items: [], coverImages: [:])
+        PinnedEntry(date: .now, items: [], coverImages: [:])
+    }
+
+    /// Three artists, then one album by each of them, numbered "p1" through "p6".
+    private static var galleryItems: [SharedPinnedItem] {
+        let artists = ["10CM", "Michael Jackson", "불빨간사춘기"]
+        let albumTitles = ["5.0 (Acoustic)", "Thriller 40", "Merry Go Round - EP"]
+
+        var items: [SharedPinnedItem] = []
+        for artist in artists {
+            let pinId = "p\(items.count + 1)"
+            items.append(SharedPinnedItem(id: pinId, kind: .artist, title: artist, subtitle: nil, coverArtFilename: nil))
+        }
+        for (albumTitle, artist) in zip(albumTitles, artists) {
+            let pinId = "p\(items.count + 1)"
+            items.append(SharedPinnedItem(id: pinId, kind: .album, title: albumTitle, subtitle: artist, coverArtFilename: nil))
+        }
+        return items
     }
 }
 
 struct PinnedProvider: TimelineProvider {
-    func placeholder(in context: Context) -> PinnedEntry {
-        .placeholder
-    }
+    func placeholder(in context: Context) -> PinnedEntry { .placeholder }
 
     func getSnapshot(in context: Context, completion: @escaping (PinnedEntry) -> Void) {
-        completion(context.isPreview ? .placeholder : makeEntry())
+        let snapshot: PinnedEntry = context.isPreview ? .placeholder : currentEntry()
+        completion(snapshot)
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<PinnedEntry>) -> Void) {
-        let entry = makeEntry()
-        let nextUpdate = Date().addingTimeInterval(15 * 60)
-        completion(Timeline(entries: [entry], policy: .after(nextUpdate)))
+        let entry = currentEntry()
+        // The app asks for a reload whenever pins change; this hourly refresh is only a fallback.
+        let refreshDate = Date.now.addingTimeInterval(60 * 60)
+        completion(Timeline(entries: [entry], policy: .after(refreshDate)))
     }
 
-    private func makeEntry() -> PinnedEntry {
-        guard let data = SharedStorage.read({ $0.data(forKey: SharedStorageKey.pinnedItems.rawValue) }),
-              let items = try? JSONDecoder().decode([SharedPinnedItem].self, from: data),
-              !items.isEmpty else {
-            return .empty
-        }
+    private func currentEntry() -> PinnedEntry {
+        let pins = savedPins()
+        guard !pins.isEmpty else { return .empty }
 
-        var coverImages: [String: PlatformImage] = [:]
-        for item in items {
-            guard let filename = item.coverArtFilename else { continue }
-            let id = filename.replacingOccurrences(of: ".jpg", with: "")
-            if let image = SharedWidgetData.image(forCoverArtId: id) {
-                coverImages[filename] = image
-            }
-        }
+        // The largest family shows six tiles, so no more pins than that are ever decoded.
+        let visiblePins = Array(pins.prefix(6))
+        let covers = coverImages(for: visiblePins)
+        return PinnedEntry(date: .now, items: visiblePins, coverImages: covers)
+    }
 
-        return PinnedEntry(date: Date(), items: items, coverImages: coverImages)
+    /// Pins the app last wrote to the shared container; empty when nothing is stored or it can't be decoded.
+    private func savedPins() -> [SharedPinnedItem] {
+        let payload = SharedStorage.read { defaults in
+            defaults.data(forKey: SharedStorageKey.pinnedItems.rawValue)
+        }
+        guard let payload else { return [] }
+        return (try? JSONDecoder().decode([SharedPinnedItem].self, from: payload)) ?? []
+    }
+
+    /// Decodes covers for the given pins only; decoding one for every pin ran past the widget's memory limit.
+    private func coverImages(for pins: [SharedPinnedItem]) -> [String: PlatformImage] {
+        var images: [String: PlatformImage] = [:]
+        for filename in pins.compactMap(\.coverArtFilename) {
+            images[filename] = SharedWidgetData.image(forFilename: filename, maxPixels: SharedWidgetData.tilePixels)
+        }
+        return images
     }
 }

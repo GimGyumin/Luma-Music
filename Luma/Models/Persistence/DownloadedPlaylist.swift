@@ -6,6 +6,7 @@
 import Foundation
 import SwiftData
 
+/// A playlist saved for offline listening, including the order of its songs.
 @Model
 final class DownloadedPlaylist {
     var id: UUID
@@ -13,18 +14,19 @@ final class DownloadedPlaylist {
     var serverId: UUID
     var name: String
     var comment: String?
-    /// Number of tracks successfully written to disk.
+    /// Tracks that actually reached disk.
     var tracksCount: Int
-    /// Total tracks in the playlist at the time of download request.
+    /// How many tracks the playlist had when the download was requested.
     var totalTracksCount: Int
     var downloadedAt: Date
     var coverArtId: String?
-    /// Relative path (from Documents/app.luma/) to the cached cover art file.
+    /// Cover image location inside Documents/app.luma/.
     var localCoverArtPath: String?
-    /// Ordered list of song IDs in this playlist, used for offline playback reconstruction.
+    /// Song ids in playlist order, used to rebuild the queue when playing offline.
     var songIds: [String] = []
 
-    var isComplete: Bool { tracksCount == totalTracksCount }
+    /// Whether the number of saved tracks matches the playlist's track total.
+    var isComplete: Bool { totalTracksCount == tracksCount }
 
     init(
         id: UUID = UUID(),
@@ -34,7 +36,7 @@ final class DownloadedPlaylist {
         comment: String? = nil,
         tracksCount: Int,
         totalTracksCount: Int,
-        downloadedAt: Date = Date(),
+        downloadedAt: Date = .now,
         coverArtId: String? = nil,
         localCoverArtPath: String? = nil,
         songIds: [String] = []

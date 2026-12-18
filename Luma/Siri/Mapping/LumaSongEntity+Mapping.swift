@@ -18,9 +18,9 @@ extension LumaSongEntity {
     init(song: DisplayableSong, serverId: UUID, loadRelations: Bool = true) {
         id = LumaEntityID(serverId: serverId, localId: song.id).rawValue
         duration = song.duration
-        title = song.title
-        artistName = LumaEntityDisplay.artistName(song.artist)
-        albumTitle = song.albumName
+        title = LocalizedTitleIndex.song(song.id, song.title)
+        artistName = LumaEntityDisplay.artistName(song.artist.map(LocalizedTitleIndex.artist))
+        albumTitle = song.albumName.map { LocalizedTitleIndex.album(song.albumId, $0) }
         internationalStandardRecordingCode = song.isrc
 
         if loadRelations {
@@ -45,7 +45,7 @@ extension LumaSongEntity {
         if let artistId, !artistId.isEmpty {
             return LumaArtistEntity(
                 id: LumaEntityID(serverId: serverId, localId: artistId).rawValue,
-                name: artist
+                name: LocalizedTitleIndex.artist(artist)
             )
         }
         return LumaArtistEntity(serverId: serverId, name: artist)
@@ -55,8 +55,8 @@ extension LumaSongEntity {
         guard let albumId = song.albumId, !albumId.isEmpty else { return nil }
         return LumaAlbumEntity(
             id: LumaEntityID(serverId: serverId, localId: albumId).rawValue,
-            title: song.albumName ?? "",
-            artistName: LumaEntityDisplay.artistName(song.artist),
+            title: LocalizedTitleIndex.album(albumId, song.albumName ?? ""),
+            artistName: LumaEntityDisplay.artistName(song.artist.map(LocalizedTitleIndex.artist)),
             artists: song.artist.map { [Self.artistEntity(artist: $0, artistId: song.artistId, serverId: serverId)] } ?? []
         )
     }

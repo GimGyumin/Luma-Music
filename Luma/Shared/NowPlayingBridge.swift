@@ -7,6 +7,7 @@ import Foundation
 
 /// Closure wired by AppContainer.init so PlayPauseIntent can invoke the player
 /// without importing AppContainer into the widget extension compile scope.
-nonisolated enum NowPlayingBridge {
-    nonisolated(unsafe) static var performTogglePlayPause: (@Sendable () async -> Void)?
+@MainActor
+enum NowPlayingBridge {
+    static var performTogglePlayPause: (@Sendable () async -> Void)?
 }

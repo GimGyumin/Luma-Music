@@ -6,13 +6,12 @@
 import SwiftUI
 import SwiftData
 
-/// Value-type snapshot of a SearchHistoryEntry. Capturing only the fields the row
-/// reads breaks the @Model observation dependency: the row body reads no @Observable
-/// properties, so SwiftData merge events that re-fire coverArtId/serverId setters
-/// on existing entries no longer reach row bodies.
+/// A plain value copy of the `SearchHistoryEntry` fields a history row shows. Rows hold this instead of
+/// the `@Model` object, so they don't observe the model: when a SwiftData merge sets `coverArtId` or
+/// `serverId` again on an existing entry, no row body is invalidated.
 ///
-/// Identifiable via PersistentIdentifier so ForEach can maintain stable row identity
-/// across background snapshots without holding a @Model reference in the view tree.
+/// The persistent identifier is its identity, so `ForEach` keeps rows stable across refreshed snapshots
+/// without a model reference in the view tree.
 nonisolated struct SearchHistoryRowData: Identifiable, Equatable, Sendable {
     let id: PersistentIdentifier
     let coverArtId: String?
@@ -21,44 +20,54 @@ nonisolated struct SearchHistoryRowData: Identifiable, Equatable, Sendable {
     let displayName: String
 
     init(entry: SearchHistoryEntry) {
-        self.id = entry.persistentModelID
-        self.coverArtId = entry.coverArtId
-        self.itemId = entry.itemId
-        self.itemType = entry.itemType
-        self.displayName = entry.displayName
+        itemId = entry.itemId
+        itemType = entry.itemType
+        displayName = entry.displayName
+        coverArtId = entry.coverArtId
+        id = entry.persistentModelID
     }
 }
 
-/// Row view for a single search history entry.
+/// One row of the search history list.
 ///
-/// Equatable conformance is synthesized from SearchHistoryRowData. When
-/// SearchHistoryListView.body re-runs due to @Query re-evaluation and produces
-/// the same DTO values (no actual data change), SwiftUI's diffing skips calling
-/// this body — eliminating the O(N × notifications) render storm from SwiftData
-/// merge events that touched unchanged property values.
+/// The row is `Equatable` through its `SearchHistoryRowData`. When the list's `@Query` re-evaluates but
+/// produces the same values, SwiftUI compares the rows, finds them equal and skips their bodies, so a
+/// burst of SwiftData merge notifications doesn't re-render every row.
 struct SearchHistoryEntryRow: View, Equatable {
     let data: SearchHistoryRowData
 
     var body: some View {
         HStack(spacing: LumaSpacing.m) {
-            CoverArtView(id: data.coverArtId ?? data.itemId, size: 88)
-                .frame(width: 44, height: 44)
-                .clipShape(
-                    data.itemType == "artist"
-                        ? AnyShape(Circle())
-                        : AnyShape(RoundedRectangle(cornerRadius: LumaCornerRadius.standard))
-                )
-            Text(data.displayName)
+            thumbnail
+            Text(LocalizedTitles.shared.item(data.itemId, data.displayName))
                 .font(.lumaCellTitle)
                 .lineLimit(1)
             Spacer(minLength: 0)
-            Image(systemName: "chevron.right")
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(.tertiary)
+            disclosureChevron
         }
         .padding(.vertical, LumaSpacing.s)
         .padding(.horizontal, LumaSpacing.m)
         .frame(minHeight: 44)
         .contentShape(Rectangle())
+    }
+
+    /// Artists get a round thumbnail; albums, songs and playlists a rounded square.
+    private var thumbnailShape: AnyShape {
+        guard data.itemType == "artist" else {
+            return AnyShape(RoundedRectangle(cornerRadius: LumaCornerRadius.standard))
+        }
+        return AnyShape(Circle())
+    }
+
+    private var thumbnail: some View {
+        CoverArtView(id: data.coverArtId ?? data.itemId, size: 88)
+            .frame(width: 44, height: 44)
+            .clipShape(thumbnailShape)
+    }
+
+    private var disclosureChevron: some View {
+        Image(systemName: "chevron.right")
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(.tertiary)
     }
 }

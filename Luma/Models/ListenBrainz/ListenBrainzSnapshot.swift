@@ -5,16 +5,17 @@
 
 import Foundation
 
-nonisolated enum ValidationStatus: Sendable, Equatable {
+/// Where a ListenBrainz credential stands after the last check against the server.
+nonisolated enum ValidationStatus: Equatable, Sendable {
     case unknown
     case validating
     case valid
     case invalid(reason: String)
 }
 
-/// Immutable snapshot of ListenBrainzService state at a given point in time.
-/// Safe to pass across actor boundaries.
-nonisolated struct ListenBrainzSnapshot: Sendable, Equatable {
+/// Value copy of the recommendation settings held by `ListenBrainzService`,
+/// taken at one moment so it can cross actor boundaries.
+nonisolated struct ListenBrainzSnapshot: Equatable, Sendable {
     let isEnabled: Bool
     let username: String?
     let validationStatus: ValidationStatus

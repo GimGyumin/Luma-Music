@@ -6,13 +6,13 @@
 import Foundation
 import SwiftData
 
-/// Snapshot of the play queue persisted on app background for restoration on next launch.
-/// TODO(v1.x): extend with bidirectional server sync via savePlayQueue / getPlayQueue.
+/// The play queue as it stood when the app went to the background, restored on the next launch.
+/// TODO(v1.x): sync both ways with the server through savePlayQueue / getPlayQueue.
 @Model
 final class QueueSnapshot {
     var id: UUID
     var serverId: UUID
-    var songIds: [String]       // ordered list of Subsonic song IDs
+    var songIds: [String]       // Subsonic song ids in queue order
     var currentIndex: Int
     var positionSeconds: Double
     var savedAt: Date
@@ -23,7 +23,7 @@ final class QueueSnapshot {
         songIds: [String],
         currentIndex: Int,
         positionSeconds: Double,
-        savedAt: Date = Date()
+        savedAt: Date = .now
     ) {
         self.id = id
         self.serverId = serverId

@@ -38,29 +38,40 @@ nonisolated struct AlbumArtworkScrollProgress: Equatable, Sendable {
 struct ScrollLinkedFadedArtworkHero<Information: View>: View {
     let coverArtId: String
     let initialImage: PlatformImage?
+    let externalImage: PlatformImage?
+    let externalArtworkHeightRatio: CGFloat?
     let background: Color
     let title: String
+    let titleColor: Color?
     let treatment: FadedArtworkTreatment
     let edgeColor: Color?
-    let topColor: Color?
-    let topInsetPoints: CGFloat?
+    let artworkReveal: CoverArtReveal?
+    let motion: MotionArtworkSelection?
+    let motionAllowsNetwork: Bool
     private let information: Information
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var progress = AlbumArtworkScrollProgress(distance: 0, width: 390)
 
-    init(coverArtId: String, initialImage: PlatformImage?, background: Color, title: String,
-         treatment: FadedArtworkTreatment = .textured, edgeColor: Color? = nil, topColor: Color? = nil,
-         topInsetPoints: CGFloat? = nil,
+    init(coverArtId: String, initialImage: PlatformImage?, externalImage: PlatformImage? = nil,
+         externalArtworkHeightRatio: CGFloat? = nil,
+         background: Color, title: String, titleColor: Color? = nil,
+         treatment: FadedArtworkTreatment = .textured, edgeColor: Color? = nil,
+         artworkReveal: CoverArtReveal? = nil,
+         motion: MotionArtworkSelection? = nil, motionAllowsNetwork: Bool = false,
          @ViewBuilder information: () -> Information) {
         self.coverArtId = coverArtId
         self.initialImage = initialImage
+        self.externalImage = externalImage
+        self.externalArtworkHeightRatio = externalArtworkHeightRatio
         self.background = background
         self.title = title
+        self.titleColor = titleColor
         self.treatment = treatment
         self.edgeColor = edgeColor
-        self.topColor = topColor
-        self.topInsetPoints = topInsetPoints
+        self.artworkReveal = artworkReveal
+        self.motion = motion
+        self.motionAllowsNetwork = motionAllowsNetwork
         self.information = information()
     }
 
@@ -72,10 +83,15 @@ struct ScrollLinkedFadedArtworkHero<Information: View>: View {
             title: title,
             treatment: treatment,
             edgeColor: edgeColor,
-            topColor: topColor,
-            topInsetPoints: topInsetPoints,
+            extendsAboveArtwork: false,
             artworkBlurProgress: progress.blur,
-            artworkFadeProgress: progress.fade
+            artworkFadeProgress: progress.fade,
+            artworkReveal: artworkReveal,
+            externalImage: externalImage,
+            externalArtworkHeightRatio: externalArtworkHeightRatio,
+            titleColor: titleColor,
+            motion: motion,
+            motionAllowsNetwork: motionAllowsNetwork
         ) {
             information
         }

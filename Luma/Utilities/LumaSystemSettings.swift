@@ -5,20 +5,14 @@
 
 import SwiftUI
 
-#if canImport(UIKit)
 import UIKit
-#endif
 
 enum LumaSystemSettings {
     /// Opens the system Settings page for Luma (iOS Settings.app).
     /// On macOS the app already uses the native Settings window (Luma → Settings…).
     @MainActor
     static func openAppSettings() {
-        #if os(iOS)
         guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
         UIApplication.shared.open(url)
-        #elseif os(macOS)
-        NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
-        #endif
     }
 }

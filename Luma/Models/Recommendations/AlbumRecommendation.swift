@@ -5,7 +5,9 @@
 
 import Foundation
 
-struct AlbumRecommendation: Sendable, Equatable, Hashable {
+/// An album suggested to the user, such as a fresh release from ListenBrainz.
+/// `id` is the release group MBID when the source provides one.
+struct AlbumRecommendation: Hashable, Equatable, Sendable {
     let id: String?
     let title: String
     let artistName: String

@@ -45,7 +45,6 @@ final class PlaybackBeatMeter {
     var visualizationFallbackActive: Bool { analysisActive && waveformListeners > 0 && input == .unavailable }
     private var waveformListeners = 0
     @ObservationIgnored private var lastDiagnosticTime = -Double.infinity
-    var targetBass: Float { hasValidAnalysis ? (pulseEvents.last?.strength ?? bassEnvelope.value(at: CACurrentMediaTime())) : 0 }
 
     @ObservationIgnored private(set) var lastSampleHostTime = 0.0
 
@@ -62,12 +61,6 @@ final class PlaybackBeatMeter {
     @ObservationIgnored private var onsetStrength: Float = 0
     @ObservationIgnored private(set) var analysisLeadSeconds: Double = 0
     @ObservationIgnored private var presentedHostTime: Double?
-
-    func recordPresentation(trigger: Double, at hostTime: Double) {
-        guard Self.diagnosticsEnabled, hostTime > 0 else { return }
-        presentedHostTime = hostTime
-        Logger.player.debug("[PULSE-PRESENT] trigger_host=\(trigger) display_host=\(hostTime) presentation_delay_ms=\((hostTime - trigger) * 1000)")
-    }
 
     var backgroundBass: Float { pulse(at: CACurrentMediaTime()) }
 
@@ -92,9 +85,15 @@ final class PlaybackBeatMeter {
     private var bandEMA: [Float] = Array(repeating: 0, count: bandCount)
     private var enabled = false
     private var analysisActive = false
+    /// True while a visible, foreground view consumes the spectrum.
+    var isAnalysisActive: Bool { analysisActive }
+    /// Told when analysis starts or stops, so the streaming engine can install its mixer tap
+    /// only while someone listens. Without a listener the tap still copied every render buffer.
+    @ObservationIgnored var analysisActivityChanged: (@MainActor (Bool) -> Void)?
     /// Number of visible consumers of the spectrum.
     private var listenCount = 0
     @ObservationIgnored private var auxiliaryAnalysisListeners = 0
+    @ObservationIgnored private var bassListeners = 0
     @ObservationIgnored private var publicationTask: Task<Void, Never>?
     private var consumedRevision: UInt64 = 0
     nonisolated private static let pcmWindow = PlaybackPCMWindow()
@@ -140,7 +139,7 @@ final class PlaybackBeatMeter {
         presentedHostTime = nil
         previousPulse = 0
         analyzer.reset()
-        LyricifyBassAnalyzer.shared.reset()
+        BassPulseAnalyzer.shared.reset()
         normalizer = PlaybackSpectrumNormalizer()
         lastEnvelopeHostTime = 0
         lastNativeSpectrumSource = nil
@@ -230,15 +229,17 @@ final class PlaybackBeatMeter {
             analysisMediaTime = sample.mediaTime ?? lastAnalysisClock.map { $0.position + presentationTime - $0.hostTime }
             lastLiveSampleHostTime = sample.receivedAt
             missingSamplesSince = nil
-            // Keep the bars/onset path ahead of the extra Lyricify FFT work.
+            // Keep the bars/onset path ahead of the bass follower.
             apply(values, input: .pcm, receivedAt: sample.receivedAt, presentationTime: presentationTime)
 
-            // Lyricify's pulse is driven only by the audible playback engine.
-            guard listenCount > auxiliaryAnalysisListeners, !sample.supplementary else { continue }
-            var lyricifyChannels: [UnsafePointer<Float>] = []
-            lyricifyChannels.reserveCapacity(sample.channels)
+            // Feed the background pulse. A gapless AVPlayer item carries no audio
+            // tap, so its samples come from the muted analysis decoder; using only
+            // the audible engine left most songs with no response at all.
+            guard bassListeners > 0 else { continue }
+            var bassChannels: [UnsafePointer<Float>] = []
+            bassChannels.reserveCapacity(sample.channels)
             for channel in 0..<sample.channels {
-                lyricifyChannels.append(UnsafePointer(
+                bassChannels.append(UnsafePointer(
                     analyzer.samples.advanced(by: channel * PlaybackPCMWindow.count)))
             }
             let windowStartMedia = sample.mediaTime.map {
@@ -246,8 +247,8 @@ final class PlaybackBeatMeter {
             }
             let windowStartHost = presentationTime
                 - Double(PlaybackPCMWindow.count) / (2 * sample.sampleRate)
-            LyricifyBassAnalyzer.shared.processWindow(
-                channelData: lyricifyChannels,
+            BassPulseAnalyzer.shared.processWindow(
+                channelData: bassChannels,
                 frameCount: PlaybackPCMWindow.count,
                 sampleRate: sample.sampleRate,
                 windowStartMediaTime: windowStartMedia,
@@ -302,25 +303,25 @@ final class PlaybackBeatMeter {
     }
 
     /// Keep the mixer tap publishing while any UI consumer needs live energy.
-    func retainUIListening(waveform: Bool = false, playbackPCMOnly: Bool = false) {
+    func retainUIListening(waveform: Bool = false, bass: Bool = false) {
         if waveform { waveformListeners += 1 }
-        if !playbackPCMOnly { auxiliaryAnalysisListeners += 1 }
+        if bass { bassListeners += 1 }
+        auxiliaryAnalysisListeners += 1
         listenCount += 1
         if listenCount == 1 {
             refreshPerformanceBudget()
         }
     }
 
-    func releaseUIListening(waveform: Bool = false, playbackPCMOnly: Bool = false) {
+    func releaseUIListening(waveform: Bool = false, bass: Bool = false) {
         if waveform { waveformListeners = max(0, waveformListeners - 1) }
-        if !playbackPCMOnly {
-            auxiliaryAnalysisListeners = max(0, auxiliaryAnalysisListeners - 1)
-            if auxiliaryAnalysisListeners == 0 { stopNativeAnalysis() }
+        if bass {
+            bassListeners = max(0, bassListeners - 1)
+            if bassListeners == 0 { BassPulseAnalyzer.shared.reset() }
         }
+        auxiliaryAnalysisListeners = max(0, auxiliaryAnalysisListeners - 1)
+        if auxiliaryAnalysisListeners == 0 { stopNativeAnalysis() }
         listenCount = max(0, listenCount - 1)
-        if playbackPCMOnly && listenCount == auxiliaryAnalysisListeners {
-            LyricifyBassAnalyzer.shared.reset()
-        }
         if listenCount == 0 {
             refreshPerformanceBudget()
         }
@@ -337,6 +338,7 @@ final class PlaybackBeatMeter {
             analysisActive = active
             clearAnalysis()
             logDiagnostics(force: true)
+            analysisActivityChanged?(active)
         }
         Self.uiListeningFlag.store(active, ordering: .relaxed)
         if !active || !LumaPerformance.budget.allowsAuxiliaryStreamingDecoder { stopNativeAnalysis() }
@@ -346,7 +348,10 @@ final class PlaybackBeatMeter {
         } else if publicationTask == nil {
             publicationTask = Task { @MainActor [weak self] in
                 while !Task.isCancelled {
-                    do { try await Task.sleep(for: .seconds(LumaPerformance.beatPublishInterval)) }
+                    // Small tolerance lets the system batch wakeups; period is unchanged, timing/visual quality preserved.
+                    let interval = LumaPerformance.beatPublishInterval
+                    let toleranceMs = max(1, Int(interval * 500))
+                    do { try await Task.sleep(for: .seconds(interval), tolerance: .milliseconds(toleranceMs)) }
                     catch { return }
                     guard !Task.isCancelled else { return }
                     guard let self else { return }

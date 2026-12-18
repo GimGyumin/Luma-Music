@@ -4,10 +4,9 @@
 // See LICENSE file in the project root for full license information.
 
 import SwiftUI
-#if os(iOS)
+import Combine
 import AVFoundation
 import MediaPlayer
-#endif
 
 /// Custom volume slider matching Apple Music Now Playing:
 /// thin pill at rest, thick white pill while pressed/dragging — no circular thumb.
@@ -25,26 +24,42 @@ struct SystemVolumeView: View {
     var sliderHeight: CGFloat = 36
     var sliderTrackHeight: CGFloat = 6
     var sliderActiveTrackHeight: CGFloat = 14
+    var flatFillEnd = false
 
-    #if os(iOS)
-    @State private var observer = SystemVolumeObserver()
+    @State private var volumeMirror = OutputVolumeMirror()
+
+    /// Slider value in 0...1, backed by the mirrored output volume.
+    private var levelBinding: Binding<TimeInterval> {
+        Binding(
+            get: { TimeInterval(volumeMirror.displayVolume) },
+            set: { requestedLevel in
+                let clampedLevel = Float(max(0, min(1, requestedLevel)))
+                #if targetEnvironment(simulator)
+                volumeMirror.displayVolume = clampedLevel
+                #else
+                volumeMirror.setUserVolume(clampedLevel)
+                #endif
+            }
+        )
+    }
+
+    /// Explicit track colour first, then the artwork tint, then translucent content colour.
+    private var restingTrackColor: Color {
+        if let trackColor { return trackColor }
+        if let trackTint { return trackTint.opacity(0.45) }
+        return contentColor.opacity(0.22)
+    }
+
+    private var volumePercent: Int {
+        Int(volumeMirror.displayVolume * 100)
+    }
 
     var body: some View {
         ProgressSlider(
-            value: Binding(
-                get: { TimeInterval(observer.displayVolume) },
-                set: { newValue in
-                    let v = Float(max(0, min(1, newValue)))
-                    #if !targetEnvironment(simulator)
-                    observer.setUserVolume(v)
-                    #else
-                    observer.displayVolume = v
-                    #endif
-                }
-            ),
+            value: levelBinding,
             total: 1.0,
-            onEditingChanged: { editing in observer.setEditing(editing) },
-            trackColor: trackColor ?? trackTint?.opacity(0.45) ?? contentColor.opacity(0.22),
+            onEditingChanged: { isDragging in volumeMirror.setEditing(isDragging) },
+            trackColor: restingTrackColor,
             fillColor: fillColor ?? contentColor,
             pressedFillColor: pressedFillColor,
             height: sliderHeight,
@@ -53,6 +68,7 @@ struct SystemVolumeView: View {
             // not the previous 28pt grey capsule that dominated the player footer.
             activeTrackHeight: sliderActiveTrackHeight,
             dragMinimumDistance: 0,
+            flatFillEnd: flatFillEnd,
             // A tap only shows the active bar — it must not slam the volume to that position.
             ignoresTapForValueChange: true
         )
@@ -65,8 +81,8 @@ struct SystemVolumeView: View {
             // Mounted lazily: MPVolumeView talks to MediaRemote, which is denied to third-party
             // apps (`getSystemIsMuted` → ClientNotEntitled). There is no reason to pay that (or
             // log it) at launch when the volume slider is never touched.
-            if observer.needsVolumeWriter {
-                HiddenVolumeWriter(observer: observer)
+            if volumeMirror.needsVolumeWriter {
+                SystemVolumeBridge(mirror: volumeMirror)
                     .frame(width: 1, height: 1)
                     .opacity(0.001)
                     .allowsHitTesting(false)
@@ -74,33 +90,31 @@ struct SystemVolumeView: View {
             }
             #endif
         }
-        .accessibilityLabel("Volume")
-        .accessibilityValue("\(Int(observer.displayVolume * 100))%")
+        .accessibilityLabel(Text("Volume"))
+        .accessibilityValue("\(volumePercent)%")
         .task {
-            // Initialize from the REAL current volume on appear — covers a cold-start init that read a stale
-            // outputVolume before the session was configured. Display-only, so it can't clobber the system.
-            observer.refreshFromSystem()
+            // Read the live volume once the view appears: an early read made before the audio
+            // session was configured can be stale. This only updates the display.
+            volumeMirror.resyncWithSession()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)) { _ in
+            // Each output route (AirPlay, AirPods, speaker) keeps its own level, so show the
+            // level of the route now in use. Nothing is written to the system here.
+            volumeMirror.resyncWithSession()
         }
     }
-    #else
-    var body: some View {
-        EmptyView()
-    }
-    #endif
 }
 
-#if os(iOS)
 // MARK: - Volume observer
 
-/// Mirrors `AVAudioSession.outputVolume` into `displayVolume` (KVO) so physical buttons / Control Center move
-/// the slider. `displayVolume` drives the slider position; `userTarget` (set ONLY by the slider's `set`) is the
-/// value to push to the system. The KVO/init never set `userTarget`, so observation and the cold-start read
-/// never write back.
+/// Keeps `displayVolume` in step with `AVAudioSession.outputVolume`, so hardware buttons and
+/// Control Center move the slider. Only `setUserVolume(_:)`, called from the slider, queues a
+/// value for the system; the KVO callback and the initial read just update the display.
 @Observable
 @MainActor
-private final class SystemVolumeObserver {
-    /// Slider position. Updated by the user's input (immediate) and by the KVO (animated, when not dragging).
-    var displayVolume: Float = AVAudioSession.sharedInstance().outputVolume
+private final class OutputVolumeMirror {
+    /// Slider position: set at once from the user's drag, and animated from KVO otherwise.
+    var displayVolume: Float = 0
     /// True once the user has touched the control. Gates the hidden `MPVolumeView`, so the
     /// MediaRemote round-trip it performs only happens for someone who actually changes volume.
     private(set) var needsVolumeWriter = false
@@ -109,29 +123,31 @@ private final class SystemVolumeObserver {
     /// Retained until MPVolumeView has created its private UISlider.
     private var pendingUserTarget: Float?
     private weak var volumeView: MPVolumeView?
-    private var observation: NSKeyValueObservation?
+    private var volumeObservation: NSKeyValueObservation?
 
     init() {
-        displayVolume = AVAudioSession.sharedInstance().outputVolume
-        observation = AVAudioSession.sharedInstance().observe(
-            \.outputVolume, options: [.new]
-        ) { [weak self] _, change in
-            guard let newVolume = change.newValue else { return }
+        let session = AVAudioSession.sharedInstance()
+        displayVolume = session.outputVolume
+        volumeObservation = session.observe(\.outputVolume, options: [.new]) { [weak self] _, change in
+            guard let observedLevel = change.newValue else { return }
             Task { @MainActor [weak self] in
-                // The drag drives the value while editing — don't fight it with the observation.
-                guard let self, !self.isEditing else { return }
-                // Spring is cosmetic on the DISPLAY only; the write value (`userTarget`) is separate + un-animated.
-                withAnimation(.spring(response: 0.2, dampingFraction: 0.8)) {
-                    self.displayVolume = newVolume
-                }
+                self?.showObservedLevel(observedLevel)
             }
         }
     }
 
-    /// Re-sync the displayed value to the real system volume — used on appear to correct a cold-start init that
-    /// read `outputVolume` before the audio session was configured (it can return a stale value then).
-    /// Display-only; never writes back (`userTarget` is untouched).
-    func refreshFromSystem() {
+    /// Animates the display to a level reported by KVO, unless a drag currently owns the value.
+    private func showObservedLevel(_ level: Float) {
+        if isEditing { return }
+        // The spring only affects what is drawn; nothing here is sent to the system.
+        withAnimation(.spring(response: 0.2, dampingFraction: 0.8)) {
+            displayVolume = level
+        }
+    }
+
+    /// Reads the current system level into the display. Corrects a stale value read before the
+    /// audio session was set up. Never queues a write.
+    func resyncWithSession() {
         displayVolume = AVAudioSession.sharedInstance().outputVolume
     }
 
@@ -141,13 +157,13 @@ private final class SystemVolumeObserver {
             needsVolumeWriter = true
         }
         isEditing = editing
-        if !editing {
-            // outputVolume KVO can arrive while the drag is active. Refresh after the final
-            // MPVolumeView event so the displayed value reflects the value iOS accepted.
-            Task { @MainActor [weak self] in
-                try? await Task.sleep(for: .milliseconds(80))
-                guard let self, !self.isEditing else { return }
-                self.refreshFromSystem()
+        guard !editing else { return }
+        // A KVO update may have been skipped during the drag. Re-read shortly after the last
+        // MPVolumeView event so the slider settles on the level iOS actually applied.
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(80))
+            if let mirror = self, !mirror.isEditing {
+                mirror.resyncWithSession()
             }
         }
     }
@@ -186,21 +202,20 @@ private final class SystemVolumeObserver {
 
 // MARK: - Hidden MPVolumeView for writing system volume
 
-/// Pushes a USER-posted `userTarget` to `MPVolumeView`'s internal `UISlider` (the only iOS API to set the
-/// system volume) once, then signals it consumed. A KVO/init-driven display change is never routed here, so
-/// there is no feedback loop and the cold-start read can't clobber the real volume. The write is never animated.
-private struct HiddenVolumeWriter: UIViewRepresentable {
-    let observer: SystemVolumeObserver
+/// Hosts the invisible `MPVolumeView` whose internal `UISlider` is the only way to change the
+/// system volume. It hands the view to the mirror, which forwards only values the user dragged
+/// to, without animation; observed changes never reach it.
+private struct SystemVolumeBridge: UIViewRepresentable {
+    let mirror: OutputVolumeMirror
 
     func makeUIView(context: Context) -> MPVolumeView {
-        let view = MPVolumeView(frame: CGRect(x: 0, y: 0, width: 1, height: 1))
-        view.isUserInteractionEnabled = false
-        observer.attach(view)
-        return view
+        let hostedView = MPVolumeView(frame: CGRect(origin: .zero, size: CGSize(width: 1, height: 1)))
+        hostedView.isUserInteractionEnabled = false
+        mirror.attach(hostedView)
+        return hostedView
     }
 
-    func updateUIView(_ uiView: MPVolumeView, context: Context) {
-        observer.attach(uiView)
+    func updateUIView(_ volumeView: MPVolumeView, context: Context) {
+        mirror.attach(volumeView)
     }
 }
-#endif

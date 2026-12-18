@@ -14,102 +14,122 @@ struct DownloadedMusicManagementView: View {
     @Query private var downloadedTracks: [DownloadedTrack]
     @Query private var cachedTracks: [CachedTrack]
 
+    private static let emptyStateSymbol = "arrow.down.circle"
+
     private var tracks: [ManagedDownloadTrack] {
         ManagedDownloadLibrary.merged(downloaded: downloadedTracks, cached: cachedTracks)
     }
 
-    private var artists: [ManagedDownloadArtist] {
-        ManagedDownloadLibrary.artists(from: tracks)
-    }
-
-    private var totalBytes: Int64 { tracks.reduce(0) { $0 + $1.fileSize } }
-
     var body: some View {
+        let library = tracks
         Group {
-            if tracks.isEmpty {
-                ContentUnavailableView(
-                    String(localized: "No Downloaded Music", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
-                    systemImage: "arrow.down.circle",
-                    description: Text(String(localized: "Music downloaded for offline listening will appear here.", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
-                )
+            if library.isEmpty {
+                emptyState
             } else {
-                List {
-                    Section {
-                        ForEach([DownloadedMusicSummary.allSongs]) { _ in
-                            NavigationLink {
-                                DownloadedSongsManagementView(
-                                    title: String(localized: "All Songs", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
-                                    trackIDs: nil
-                                )
-                            } label: {
-                                DownloadedMusicSimpleRow(
-                                    title: String(localized: "All Songs", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
-                                    byteCount: totalBytes
-                                )
-                            }
-                        }
-                        .onDelete { _ in delete(tracks) }
-                    } header: {
-                        DownloadedMusicSectionHeader(
-                            title: String(localized: "Music", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
-                            byteCount: totalBytes
-                        )
-                    }
-
-                    Section {
-                        ForEach(artists) { artist in
-                            NavigationLink {
-                                DownloadedArtistManagementView(artistID: artist.id, title: artist.name)
-                            } label: {
-                                DownloadedMusicArtworkRow(
-                                    coverArtId: artist.coverArtId,
-                                    fallbackId: artist.id,
-                                    circular: true,
-                                    title: artist.name,
-                                    subtitle: artist.subtitle,
-                                    byteCount: artist.byteCount
-                                )
-                            }
-                        }
-                        .onDelete { offsets in
-                            delete(offsets.compactMap { artists.indices.contains($0) ? artists[$0].tracks : nil }.flatMap { $0 })
-                        }
-                    } header: {
-                        DownloadedMusicSectionHeader(
-                            title: String(localized: "Artists", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
-                            byteCount: totalBytes
-                        )
-                    }
-                }
-                #if os(iOS)
-                .listStyle(.insetGrouped)
-                #endif
-                .modifier(SettingsSubpageStyle())
+                libraryList(library)
             }
         }
         .navigationTitle(String(localized: "Downloaded Music", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
-        #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
-        #endif
         .toolbar {
-            #if os(iOS)
-            if !tracks.isEmpty { EditButton() }
-            #endif
+            if !library.isEmpty { EditButton() }
         }
     }
 
-    private func delete(_ tracks: [ManagedDownloadTrack]) {
-        guard let downloadService = container?.downloadService,
-              let cacheService = container?.cacheService else { return }
-        Task {
-            for track in tracks {
-                if track.isCached {
-                    await cacheService.invalidate(songId: track.songId, serverId: track.serverId)
-                } else {
-                    try? await downloadService.remove(songId: track.songId, serverId: track.serverId)
+    private var emptyState: some View {
+        ContentUnavailableView(
+            String(localized: "No Downloaded Music", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
+            systemImage: Self.emptyStateSymbol,
+            description: Text(String(localized: "Music downloaded for offline listening will appear here.", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
+        )
+    }
+
+    private func libraryList(_ library: [ManagedDownloadTrack]) -> some View {
+        let librarySize = ManagedDownloadLibrary.byteTotal(of: library)
+        let artistGroups = ManagedDownloadLibrary.artists(from: library)
+        return List {
+            Section {
+                ForEach([DownloadedMusicSummary.allSongs]) { _ in
+                    NavigationLink {
+                        DownloadedSongsManagementView(
+                            title: String(localized: "All Songs", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
+                            trackIDs: nil
+                        )
+                    } label: {
+                        DownloadedMusicSimpleRow(
+                            title: String(localized: "All Songs", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
+                            byteCount: librarySize
+                        )
+                    }
                 }
+                .onDelete { _ in discardManagedTracks(library, from: container) }
+            } header: {
+                DownloadedMusicSectionHeader(
+                    title: String(localized: "Music", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
+                    byteCount: librarySize
+                )
+            }
+
+            Section {
+                ForEach(artistGroups) { group in
+                    NavigationLink {
+                        DownloadedArtistManagementView(artistID: group.id, title: group.name)
+                    } label: {
+                        DownloadedMusicArtworkRow(
+                            coverArtId: group.coverArtId,
+                            fallbackId: group.id,
+                            circular: true,
+                            title: group.name,
+                            subtitle: group.summary,
+                            byteCount: group.byteCount
+                        )
+                    }
+                }
+                .onDelete { offsets in
+                    let doomed = artistGroups.elements(at: offsets).flatMap(\.tracks)
+                    discardManagedTracks(doomed, from: container)
+                }
+            } header: {
+                DownloadedMusicSectionHeader(
+                    title: String(localized: "Artists", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
+                    byteCount: librarySize
+                )
             }
         }
+        .listStyle(.insetGrouped)
+        .modifier(SettingsSubpageStyle())
+    }
+}
+
+/// Deletes each track from the store that holds it: cached copies are invalidated in the
+/// streaming cache, permanent downloads are removed through the download service.
+@MainActor
+private func discardManagedTracks(_ doomed: [ManagedDownloadTrack], from container: AppContainer?) {
+    guard let container else { return }
+    let downloads = container.downloadService
+    let streamingCache = container.cacheService
+    Task {
+        for entry in doomed {
+            guard entry.isCached else {
+                try? await downloads.remove(songId: entry.songID, serverId: entry.serverId)
+                continue
+            }
+            await streamingCache.invalidate(songId: entry.songID, serverId: entry.serverId)
+        }
+    }
+}
+
+/// Shared list chrome for the drill-down screens: inset list, subpage style, inline title, Edit button.
+private struct ManagedStorageListChrome: ViewModifier {
+    let screenTitle: String
+
+    func body(content: Content) -> some View {
+        content
+            .listStyle(.insetGrouped)
+            .modifier(SettingsSubpageStyle())
+            .navigationTitle(screenTitle)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { EditButton() }
     }
 }
 
@@ -125,66 +145,40 @@ private struct DownloadedArtistManagementView: View {
             .filter { ManagedDownloadLibrary.artistKey($0) == artistID }
     }
 
-    private var albums: [ManagedDownloadAlbum] {
-        ManagedDownloadLibrary.albums(from: tracks)
-    }
-
     var body: some View {
+        let artistTracks = tracks
+        let albumGroups = ManagedDownloadLibrary.albums(from: artistTracks)
         List {
             Section {
-                ForEach(albums) { album in
+                ForEach(albumGroups) { record in
+                    let displayName = LocalizedTitles.shared.item(record.tracks.first?.albumID, record.name)
                     NavigationLink {
                         DownloadedSongsManagementView(
-                            title: album.name,
-                            trackIDs: Set(album.tracks.map(\.id))
+                            title: displayName,
+                            trackIDs: Set(record.tracks.map(\.id))
                         )
                     } label: {
                         DownloadedMusicArtworkRow(
-                            coverArtId: album.coverArtId,
-                            fallbackId: album.id,
+                            coverArtId: record.coverArtId,
+                            fallbackId: record.id,
                             circular: false,
-                            title: album.name,
-                            subtitle: LumaCountLabel.songs(album.tracks.count),
-                            byteCount: album.byteCount
+                            title: displayName,
+                            subtitle: LumaCountLabel.songs(record.tracks.count),
+                            byteCount: record.byteCount
                         )
                     }
                 }
                 .onDelete { offsets in
-                    let selected = offsets.compactMap { albums.indices.contains($0) ? albums[$0] : nil }
-                    delete(selected.flatMap(\.tracks))
+                    discardManagedTracks(albumGroups.elements(at: offsets).flatMap(\.tracks), from: container)
                 }
             } header: {
                 DownloadedMusicSectionHeader(
                     title: String(localized: "Albums", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
-                    byteCount: tracks.reduce(0) { $0 + $1.fileSize }
+                    byteCount: ManagedDownloadLibrary.byteTotal(of: artistTracks)
                 )
             }
         }
-        #if os(iOS)
-        .listStyle(.insetGrouped)
-        #endif
-        .modifier(SettingsSubpageStyle())
-        .navigationTitle(title)
-        #if os(iOS)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
-        #if os(iOS)
-        .toolbar { EditButton() }
-        #endif
-    }
-
-    private func delete(_ tracks: [ManagedDownloadTrack]) {
-        guard let downloadService = container?.downloadService,
-              let cacheService = container?.cacheService else { return }
-        Task {
-            for track in tracks {
-                if track.isCached {
-                    await cacheService.invalidate(songId: track.songId, serverId: track.serverId)
-                } else {
-                    try? await downloadService.remove(songId: track.songId, serverId: track.serverId)
-                }
-            }
-        }
+        .modifier(ManagedStorageListChrome(screenTitle: title))
     }
 }
 
@@ -196,62 +190,43 @@ private struct DownloadedSongsManagementView: View {
     let trackIDs: Set<String>?
 
     private var tracks: [ManagedDownloadTrack] {
-        ManagedDownloadLibrary.merged(downloaded: downloadedTracks, cached: cachedTracks)
-            .filter { trackIDs?.contains($0.id) ?? true }
+        let everything = ManagedDownloadLibrary.merged(downloaded: downloadedTracks, cached: cachedTracks)
+        guard let trackIDs else { return everything }
+        return everything.filter { trackIDs.contains($0.id) }
     }
 
     var body: some View {
+        let visibleTracks = tracks
         List {
             Section {
-                ForEach(tracks) { track in
+                ForEach(visibleTracks) { song in
                     DownloadedMusicArtworkRow(
-                        coverArtId: track.coverArtId,
-                        fallbackId: track.songId,
+                        coverArtId: song.coverArtId,
+                        fallbackId: song.songID,
                         circular: false,
-                        title: track.title,
-                        subtitle: track.artist,
-                        byteCount: track.fileSize,
+                        title: LocalizedTitles.shared.song(song.songID, song.title),
+                        subtitle: LocalizedTitles.shared.artist(song.artistName),
+                        byteCount: song.fileSize,
                         showsChevron: false,
-                        badge: track.isCached
-                            ? String(localized: "Cached", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
-                            : nil
+                        badge: cachedBadge(for: song)
                     )
                 }
                 .onDelete { offsets in
-                    delete(offsets.compactMap { tracks.indices.contains($0) ? tracks[$0] : nil })
+                    discardManagedTracks(visibleTracks.elements(at: offsets), from: container)
                 }
             } header: {
                 DownloadedMusicSectionHeader(
                     title: String(localized: "Songs", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
-                    byteCount: tracks.reduce(0) { $0 + $1.fileSize }
+                    byteCount: ManagedDownloadLibrary.byteTotal(of: visibleTracks)
                 )
             }
         }
-        #if os(iOS)
-        .listStyle(.insetGrouped)
-        #endif
-        .modifier(SettingsSubpageStyle())
-        .navigationTitle(title)
-        #if os(iOS)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
-        #if os(iOS)
-        .toolbar { EditButton() }
-        #endif
+        .modifier(ManagedStorageListChrome(screenTitle: title))
     }
 
-    private func delete(_ tracks: [ManagedDownloadTrack]) {
-        guard let downloadService = container?.downloadService,
-              let cacheService = container?.cacheService else { return }
-        Task {
-            for track in tracks {
-                if track.isCached {
-                    await cacheService.invalidate(songId: track.songId, serverId: track.serverId)
-                } else {
-                    try? await downloadService.remove(songId: track.songId, serverId: track.serverId)
-                }
-            }
-        }
+    private func cachedBadge(for song: ManagedDownloadTrack) -> String? {
+        guard song.isCached else { return nil }
+        return String(localized: "Cached", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
     }
 }
 
@@ -295,45 +270,57 @@ private struct DownloadedMusicArtworkRow: View {
     var showsChevron = true
     var badge: String? = nil
 
+    private static let thumbnailSide: CGFloat = 48
+    private static let itemSpacing: CGFloat = 12
+    private static let trailingGap: CGFloat = 8
+
     var body: some View {
-        HStack(spacing: 12) {
-            CoverArtCard(
-                id: coverArtId ?? fallbackId,
-                size: 48,
-                cornerRadius: circular ? 24 : 6
-            )
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                if let subtitle, !subtitle.isEmpty {
-                    Text(subtitle)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-            }
-
-            Spacer(minLength: 8)
-            if let badge {
-                Text(badge)
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(.quaternary, in: Capsule())
-            }
-            Text(ManagedDownloadLibrary.formatted(byteCount))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-            if showsChevron {
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.tertiary)
-            }
+        HStack(spacing: Self.itemSpacing) {
+            CoverArtCard(id: coverArtId ?? fallbackId, size: Self.thumbnailSide, cornerRadius: circular ? 24 : 6)
+            labels
+            Spacer(minLength: Self.trailingGap)
+            trailingDetails
         }
         .padding(.vertical, 2)
+    }
+
+    /// The subtitle only when there is something to show.
+    private var shownSubtitle: String? {
+        guard let subtitle, !subtitle.isEmpty else { return nil }
+        return subtitle
+    }
+
+    private var labels: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+            if let shownSubtitle {
+                Text(shownSubtitle)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var trailingDetails: some View {
+        if let badge {
+            Text(badge)
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .padding(EdgeInsets(top: 2, leading: 6, bottom: 2, trailing: 6))
+                .background(.quaternary, in: Capsule())
+        }
+        Text(ManagedDownloadLibrary.formatted(byteCount))
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+        if showsChevron {
+            Image(systemName: "chevron.right")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.tertiary)
+        }
     }
 }
 
@@ -343,59 +330,93 @@ nonisolated private enum DownloadedMusicSummary: String, Identifiable {
 }
 
 nonisolated private struct ManagedDownloadTrack: Identifiable, Hashable {
-    let songId: String
+    let songID: String
     let serverId: UUID
-    let albumId: String?
+    let albumID: String?
     let title: String
-    let artist: String
-    let artistId: String?
-    let album: String
-    let trackNumber: Int?
+    let artistName: String
+    let artistID: String?
+    let albumName: String
+    let trackPosition: Int?
     let coverArtId: String?
     let fileSize: Int64
     let isCached: Bool
 
-    var id: String { "\(serverId.uuidString):\(songId)" }
+    var id: String { "\(serverId.uuidString):\(songID)" }
 
     init(_ track: DownloadedTrack) {
-        songId = track.songId
-        serverId = track.serverId
-        albumId = track.albumId
-        title = track.title
-        artist = track.artist?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
-            ?? String(localized: "Unknown Artist", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
-        artistId = track.artistId
-        album = track.album?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
-            ?? String(localized: "Unknown Album", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
-        trackNumber = track.trackNumber
-        coverArtId = track.coverArtId
-        fileSize = track.fileSize
-        isCached = false
+        self.init(
+            songID: track.songId,
+            serverId: track.serverId,
+            albumID: track.albumId,
+            title: track.title,
+            rawArtist: track.artist,
+            artistID: track.artistId,
+            rawAlbum: track.album,
+            trackPosition: track.trackNumber,
+            coverArtId: track.coverArtId,
+            fileSize: track.fileSize,
+            isCached: false
+        )
     }
 
     init(_ track: CachedTrack) {
-        songId = track.songId
-        serverId = track.serverId
-        albumId = track.albumId
-        title = track.title?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty ?? track.songId
-        artist = track.artist?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
-            ?? String(localized: "Unknown Artist", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
-        artistId = track.artistId
-        album = track.album?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
-            ?? String(localized: "Unknown Album", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
-        trackNumber = track.trackNumber
-        coverArtId = track.coverArtId
-        fileSize = track.fileSize
-        isCached = true
+        self.init(
+            songID: track.songId,
+            serverId: track.serverId,
+            albumID: track.albumId,
+            title: Self.trimmedText(track.title) ?? track.songId,
+            rawArtist: track.artist,
+            artistID: track.artistId,
+            rawAlbum: track.album,
+            trackPosition: track.trackNumber,
+            coverArtId: track.coverArtId,
+            fileSize: track.fileSize,
+            isCached: true
+        )
     }
 
+    private init(
+        songID: String,
+        serverId: UUID,
+        albumID: String?,
+        title: String,
+        rawArtist: String?,
+        artistID: String?,
+        rawAlbum: String?,
+        trackPosition: Int?,
+        coverArtId: String?,
+        fileSize: Int64,
+        isCached: Bool
+    ) {
+        self.songID = songID
+        self.serverId = serverId
+        self.albumID = albumID
+        self.title = title
+        self.artistName = Self.trimmedText(rawArtist)
+            ?? String(localized: "Unknown Artist", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
+        self.artistID = artistID
+        self.albumName = Self.trimmedText(rawAlbum)
+            ?? String(localized: "Unknown Album", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
+        self.trackPosition = trackPosition
+        self.coverArtId = coverArtId
+        self.fileSize = fileSize
+        self.isCached = isCached
+    }
+
+    /// Whitespace-trimmed text, or nil when nothing is left.
+    private static func trimmedText(_ raw: String?) -> String? {
+        raw?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
+    }
+
+    /// Artist, then album, then track number (unnumbered last), then title.
     static func areInDefaultOrder(_ lhs: Self, _ rhs: Self) -> Bool {
-        let artistOrder = lhs.artist.localizedStandardCompare(rhs.artist)
-        if artistOrder != .orderedSame { return artistOrder == .orderedAscending }
-        let albumOrder = lhs.album.localizedStandardCompare(rhs.album)
-        if albumOrder != .orderedSame { return albumOrder == .orderedAscending }
-        if lhs.trackNumber != rhs.trackNumber {
-            return (lhs.trackNumber ?? Int.max) < (rhs.trackNumber ?? Int.max)
+        for (left, right) in [(lhs.artistName, rhs.artistName), (lhs.albumName, rhs.albumName)] {
+            let comparison = left.localizedStandardCompare(right)
+            if comparison != .orderedSame { return comparison == .orderedAscending }
+        }
+        if lhs.trackPosition != rhs.trackPosition {
+            return (lhs.trackPosition ?? .max) < (rhs.trackPosition ?? .max)
         }
         return lhs.title.localizedStandardCompare(rhs.title) == .orderedAscending
     }
@@ -406,7 +427,7 @@ nonisolated private struct ManagedDownloadAlbum: Identifiable {
     let name: String
     let coverArtId: String?
     let tracks: [ManagedDownloadTrack]
-    var byteCount: Int64 { tracks.reduce(0) { $0 + $1.fileSize } }
+    var byteCount: Int64 { ManagedDownloadLibrary.byteTotal(of: tracks) }
 }
 
 nonisolated private struct ManagedDownloadArtist: Identifiable {
@@ -414,8 +435,9 @@ nonisolated private struct ManagedDownloadArtist: Identifiable {
     let name: String
     let coverArtId: String?
     let tracks: [ManagedDownloadTrack]
-    let subtitle: String
-    var byteCount: Int64 { tracks.reduce(0) { $0 + $1.fileSize } }
+    /// The single album's name, or an album count when there are several.
+    let summary: String
+    var byteCount: Int64 { ManagedDownloadLibrary.byteTotal(of: tracks) }
 }
 
 nonisolated private enum ManagedDownloadLibrary {
@@ -423,40 +445,47 @@ nonisolated private enum ManagedDownloadLibrary {
     /// tracks are appended so the Downloads surfaces reflect everything that is
     /// actually playable from local storage.
     static func merged(downloaded: [DownloadedTrack], cached: [CachedTrack]) -> [ManagedDownloadTrack] {
-        var result = downloaded.map(ManagedDownloadTrack.init)
-        let downloadedIDs = Set(result.map(\.id))
-        result += cached.map(ManagedDownloadTrack.init).filter { !downloadedIDs.contains($0.id) }
-        return result.sorted(by: ManagedDownloadTrack.areInDefaultOrder)
+        let permanent = downloaded.map { ManagedDownloadTrack($0) }
+        let permanentIDs = Set(permanent.map(\.id))
+        let cachedOnly = cached
+            .map { ManagedDownloadTrack($0) }
+            .filter { !permanentIDs.contains($0.id) }
+        return (permanent + cachedOnly).sorted { ManagedDownloadTrack.areInDefaultOrder($0, $1) }
     }
 
     static func artists(from tracks: [ManagedDownloadTrack]) -> [ManagedDownloadArtist] {
-        Dictionary(grouping: tracks, by: artistKey)
-            .map { key, group in
-                let albums = self.albums(from: group)
-                return ManagedDownloadArtist(
-                    id: key,
-                    name: group.first?.artist ?? "",
-                    coverArtId: group.compactMap(\.coverArtId).first,
-                    tracks: group,
-                    subtitle: albums.count == 1
-                        ? (albums.first?.name ?? "")
-                        : LumaCountLabel.albums(albums.count)
-                )
-            }
-            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        let grouped = Dictionary(grouping: tracks) { artistKey($0) }
+        let entries = grouped.map { key, members in
+            let memberAlbums = albums(from: members)
+            let summary = memberAlbums.count == 1
+                ? (memberAlbums.first?.name ?? "")
+                : LumaCountLabel.albums(memberAlbums.count)
+            return ManagedDownloadArtist(
+                id: key,
+                name: members.first?.artistName ?? "",
+                coverArtId: members.compactMap(\.coverArtId).first,
+                tracks: members,
+                summary: summary
+            )
+        }
+        return entries.sorted { precedesByName($0.name, $1.name) }
     }
 
     static func albums(from tracks: [ManagedDownloadTrack]) -> [ManagedDownloadAlbum] {
-        Dictionary(grouping: tracks, by: albumKey)
-            .map { key, group in
-                ManagedDownloadAlbum(
-                    id: key,
-                    name: group.first?.album ?? "",
-                    coverArtId: group.compactMap(\.coverArtId).first,
-                    tracks: group.sorted(by: ManagedDownloadTrack.areInDefaultOrder)
-                )
-            }
-            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        let grouped = Dictionary(grouping: tracks) { albumKey($0) }
+        let entries = grouped.map { key, members in
+            ManagedDownloadAlbum(
+                id: key,
+                name: members.first?.albumName ?? "",
+                coverArtId: members.compactMap(\.coverArtId).first,
+                tracks: members.sorted { ManagedDownloadTrack.areInDefaultOrder($0, $1) }
+            )
+        }
+        return entries.sorted { precedesByName($0.name, $1.name) }
+    }
+
+    static func byteTotal(of tracks: [ManagedDownloadTrack]) -> Int64 {
+        tracks.reduce(into: Int64(0)) { total, track in total += track.fileSize }
     }
 
     static func formatted(_ byteCount: Int64) -> String {
@@ -464,16 +493,31 @@ nonisolated private enum ManagedDownloadLibrary {
     }
 
     static func artistKey(_ track: ManagedDownloadTrack) -> String {
-        let identity = track.artistId?.nilIfEmpty ?? track.artist.lowercased()
-        return "\(track.serverId.uuidString):\(identity)"
+        scopedKey(track, identity: track.artistID?.nilIfEmpty ?? track.artistName.lowercased())
     }
 
     private static func albumKey(_ track: ManagedDownloadTrack) -> String {
-        let identity = track.albumId?.nilIfEmpty ?? track.album.lowercased()
-        return "\(track.serverId.uuidString):\(identity)"
+        scopedKey(track, identity: track.albumID?.nilIfEmpty ?? track.albumName.lowercased())
+    }
+
+    /// Groups are per server, so the same artist or album id on two servers never merges.
+    private static func scopedKey(_ track: ManagedDownloadTrack, identity: String) -> String {
+        "\(track.serverId.uuidString):\(identity)"
+    }
+
+    private static func precedesByName(_ lhs: String, _ rhs: String) -> Bool {
+        lhs.localizedCaseInsensitiveCompare(rhs) == .orderedAscending
     }
 }
 
-private extension String {
-    nonisolated var nilIfEmpty: String? { isEmpty ? nil : self }
+private extension Array {
+    /// The elements at `offsets`, skipping any offset that is out of range.
+    nonisolated func elements(at offsets: IndexSet) -> [Element] {
+        offsets.compactMap { indices.contains($0) ? self[$0] : nil }
+    }
+}
+
+extension String {
+    /// `nil` for an empty string, so a fallback can be chained with `??`.
+    fileprivate nonisolated var nilIfEmpty: String? { isEmpty ? nil : self }
 }

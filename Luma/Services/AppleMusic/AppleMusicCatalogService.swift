@@ -19,9 +19,16 @@ actor AppleMusicCatalogService {
     /// After 401/403, skip further Apple Music calls until the token changes.
     private var authRejected = false
     private var loggedAuthRejection = false
+    private var cacheGeneration = 0
 
-    init(session: URLSession = .shared) {
+    init(session: URLSession = AppleArtworkHTTP.session) {
         self.session = session
+    }
+
+    func clearMetadataCache() {
+        cacheGeneration &+= 1
+        isrcCache.removeAll()
+        editorialCache.removeAll()
     }
 
     func setCredentials(developerToken: String, storefront: String) {
@@ -38,69 +45,90 @@ actor AppleMusicCatalogService {
         }
     }
 
-    /// Best-effort album About text from Apple Music Catalog `editorialNotes`.
-    func albumEditorialNotes(albumName: String, artistName: String?) async -> String? {
-        let key = "notes|\(albumName)|\(artistName ?? "")".lowercased()
-        if let cached = editorialCache[key] { return cached }
-
-        guard await ensureCredentialsLoaded() else {
-            Logger.library.debug("Apple Music editorialNotes skipped — developer token not set")
-            return nil
-        }
-        if authRejected { return nil }
-
-        let term = Self.searchTerm(title: albumName, artist: artistName, album: nil)
-        guard !term.isEmpty else { return nil }
-
-        let sf = resolvedStorefront()
-        var components = URLComponents(string: "https://api.music.apple.com/v1/catalog/\(sf)/search")
-        components?.queryItems = [
-            URLQueryItem(name: "types", value: "albums"),
-            URLQueryItem(name: "term", value: term),
-            URLQueryItem(name: "limit", value: "8"),
-        ]
-        guard let url = components?.url else { return nil }
-
-        var request = URLRequest(url: url)
-        request.timeoutInterval = 20
-        request.setValue("Bearer \(developerToken)", forHTTPHeaderField: "Authorization")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-
-        do {
+    /// A recording may appear on the original release, a single, and several compilations.
+    /// Count distinct local recordings per release; use edition evidence only to resolve ties.
+    func albumID(byRecordings match: AppleAlbumMatch, storefront: String) async throws -> String? {
+        guard !match.recordingCodes.isEmpty, await ensureCredentialsLoaded(), !authRejected else { return nil }
+        var songs: [AppleMusicSong] = []
+        for start in stride(from: 0, to: match.recordingCodes.count, by: 25) {
+            try Task.checkCancellation()
+            guard AppleArtworkNetworkAccess.isEnabled else { return nil }
+            let batch = match.recordingCodes.dropFirst(start).prefix(25)
+            var components = URLComponents(string: "https://api.music.apple.com/v1/catalog/\(storefront)/songs")!
+            components.queryItems = [.init(name: "filter[isrc]", value: batch.joined(separator: ",")),
+                                     .init(name: "include", value: "albums")]
+            guard let url = components.url else { return nil }
+            var request = URLRequest(url: url, timeoutInterval: 10)
+            request.allowsConstrainedNetworkAccess = false
+            request.setValue("Bearer \(developerToken)", forHTTPHeaderField: "Authorization")
             let (data, response) = try await session.data(for: request)
-            if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+            if http.statusCode == 401 || http.statusCode == 403 {
                 handleHTTPFailure(status: http.statusCode, body: data)
                 return nil
             }
-            let decoded = try JSONDecoder().decode(AppleMusicSearchResponse.self, from: data)
-            let albums = decoded.results?.albums?.data ?? []
-            let ranked = albums.sorted {
-                Self.albumMatchScore($0, albumName: albumName, artistName: artistName)
-                    > Self.albumMatchScore($1, albumName: albumName, artistName: artistName)
-            }
-            for album in ranked {
-                if let notes = album.attributes?.editorialNotes?.preferredText {
-                    editorialCache[key] = notes
-                    Logger.library.debug(
-                        "Apple Music editorialNotes ok album=\(album.attributes?.name ?? "", privacy: .public)"
-                    )
-                    return notes
-                }
-            }
-            Logger.library.debug(
-                "Apple Music editorialNotes: no notes in \(albums.count, privacy: .public) hit(s) for \(albumName, privacy: .public)"
-            )
-        } catch is CancellationError {
-        } catch {
-            Logger.library.warning(
-                "Apple Music editorialNotes failed: \(error.localizedDescription, privacy: .public)"
-            )
+            guard http.statusCode == 200 else { throw URLError(.badServerResponse) }
+            let result = try JSONDecoder().decode(AppleMusicSongList.self, from: data)
+            songs += result.data ?? []
         }
-        return nil
+        return Self.recordingAlbumID(match, songs: songs)
+    }
+
+    nonisolated static func recordingAlbumID(_ match: AppleAlbumMatch, songs: [AppleMusicSong]) -> String? {
+        let codes = Set(match.recordingCodes)
+        let titles = match.matchingTitles
+        var evidence: [String: Set<String>] = [:]
+        var editionScores: [String: Int] = [:]
+        for song in songs {
+            guard let code = song.attributes?.isrc?.uppercased(), codes.contains(code) else { continue }
+            for album in song.relationships?.albums?.data ?? [] {
+                guard let id = album.id, !id.isEmpty, id.allSatisfy({ $0.isASCII && $0.isNumber }) else { continue }
+                let attributes = album.attributes
+                let title = attributes?.name ?? song.attributes?.albumName ?? ""
+                let matchesTitle = titles.contains(AppleMusicArtworkProvider.normalize(title))
+                let matchesCount = match.trackCount != nil && attributes?.trackCount == match.trackCount
+                let year = attributes?.releaseDate.flatMap { Int($0.prefix(4)) }
+                let matchesYear = year != nil && (year == match.year || year == match.originalYear)
+                evidence[id, default: []].insert(code)
+                let score = (matchesTitle ? 4 : 0) + (matchesCount ? 2 : 0) + (matchesYear ? 1 : 0)
+                editionScores[id] = max(editionScores[id] ?? 0, score)
+            }
+        }
+        guard let count = evidence.values.map(\.count).max() else { return nil }
+        let releases = evidence.keys.filter { evidence[$0]?.count == count }
+        let best = releases.compactMap { editionScores[$0] }.max()
+        let winners = releases.filter { editionScores[$0] == best }
+        return winners.count == 1 ? winners.first : nil
+    }
+
+    func albumEditorialNotes(catalog: MotionArtworkCatalogID, language: AppLanguage) async -> String? {
+        let generation = cacheGeneration
+        let key = "\(catalog.storefront)|\(catalog.id)|\(language.code)"
+        if let cached = editorialCache[key] { return cached }
+        guard await ensureCredentialsLoaded(), !authRejected, AppleArtworkNetworkAccess.isEnabled,
+              var components = URLComponents(string: "https://api.music.apple.com/v1/catalog/\(catalog.storefront)/albums/\(catalog.id)") else { return nil }
+        components.queryItems = [.init(name: "l", value: language.editorialLocale)]
+        guard let url = components.url else { return nil }
+        var request = URLRequest(url: url, timeoutInterval: 10)
+        request.allowsConstrainedNetworkAccess = false
+        request.setValue("Bearer \(developerToken)", forHTTPHeaderField: "Authorization")
+        do {
+            let (data, response) = try await session.data(for: request)
+            guard generation == cacheGeneration, let http = response as? HTTPURLResponse else { return nil }
+            guard http.statusCode == 200 else {
+                handleHTTPFailure(status: http.statusCode, body: data)
+                return nil
+            }
+            let albums = try JSONDecoder().decode(AppleMusicAlbumList.self, from: data)
+            let notes = albums.data?.first { $0.id == catalog.id }?.attributes?.editorialNotes?.preferredText
+            editorialCache[key] = notes
+            return notes
+        } catch { return nil }
     }
 
     /// Best-effort ISRC from Apple Music Catalog Search API.
     func catalogISRC(title: String, artist: String?, album: String?) async -> String? {
+        let generation = cacheGeneration
         let key = "isrc|\(title)|\(artist ?? "")|\(album ?? "")".lowercased()
         if let cached = isrcCache[key] { return cached }
 
@@ -108,7 +136,7 @@ actor AppleMusicCatalogService {
             Logger.library.debug("Apple Music ISRC skipped — developer token not set")
             return nil
         }
-        if authRejected {
+        if authRejected || !AppleArtworkNetworkAccess.isEnabled {
             return nil
         }
 
@@ -131,6 +159,7 @@ actor AppleMusicCatalogService {
 
         do {
             let (data, response) = try await session.data(for: request)
+            guard generation == cacheGeneration else { return nil }
             if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
                 handleHTTPFailure(status: http.statusCode, body: data)
                 return nil
@@ -146,19 +175,19 @@ actor AppleMusicCatalogService {
                    !isrc.isEmpty {
                     isrcCache[key] = isrc
                     Logger.library.debug(
-                        "Apple Music ISRC ok isrc=\(isrc, privacy: .public) title=\(song.attributes?.name ?? "", privacy: .public)"
+                        "Apple Music ISRC ok isrc=\(isrc, privacy: .private) title=\(song.attributes?.name ?? "", privacy: .private)"
                     )
                     return isrc
                 }
             }
             Logger.library.debug(
-                "Apple Music ISRC: no ISRC in \(songs.count, privacy: .public) hit(s) for \(title, privacy: .public)"
+                "Apple Music ISRC: no ISRC in \(songs.count, privacy: .public) hit(s) for \(title, privacy: .private)"
             )
         } catch is CancellationError {
             // Navigation / track change — ignore.
         } catch {
             Logger.library.warning(
-                "Apple Music ISRC lookup failed: \(error.localizedDescription, privacy: .public)"
+                "Apple Music ISRC lookup failed: \(error.logSummary, privacy: .public)"
             )
         }
         return nil
@@ -248,26 +277,7 @@ actor AppleMusicCatalogService {
         return score
     }
 
-    private static func albumMatchScore(
-        _ album: AppleMusicAlbum,
-        albumName: String,
-        artistName: String?
-    ) -> Int {
-        var score = 0
-        let name = album.attributes?.name ?? ""
-        if name.caseInsensitiveCompare(albumName) == .orderedSame { score += 8 }
-        else if name.localizedCaseInsensitiveContains(albumName)
-            || albumName.localizedCaseInsensitiveContains(name) {
-            score += 4
-        }
-        if let artistName,
-           let artists = album.attributes?.artistName,
-           artists.localizedCaseInsensitiveContains(artistName) {
-            score += 4
-        }
-        if album.attributes?.editorialNotes?.preferredText != nil { score += 2 }
-        return score
-    }
+
 }
 
 // MARK: - DTOs
@@ -285,34 +295,41 @@ nonisolated private struct AppleMusicSongList: Decodable, Sendable {
     let data: [AppleMusicSong]?
 }
 
-nonisolated private struct AppleMusicAlbumList: Decodable, Sendable {
+nonisolated struct AppleMusicAlbumList: Decodable, Sendable {
     let data: [AppleMusicAlbum]?
 }
 
-nonisolated private struct AppleMusicSong: Decodable, Sendable {
+nonisolated struct AppleMusicSong: Decodable, Sendable {
     let id: String?
     let attributes: AppleMusicSongAttributes?
+    let relationships: Relationships?
+
+    struct Relationships: Decodable, Sendable {
+        let albums: AppleMusicAlbumList?
+    }
 }
 
-nonisolated private struct AppleMusicSongAttributes: Decodable, Sendable {
+nonisolated struct AppleMusicSongAttributes: Decodable, Sendable {
     let name: String?
     let artistName: String?
     let albumName: String?
     let isrc: String?
 }
 
-nonisolated private struct AppleMusicAlbum: Decodable, Sendable {
+nonisolated struct AppleMusicAlbum: Decodable, Sendable {
     let id: String?
     let attributes: AppleMusicAlbumAttributes?
 }
 
-nonisolated private struct AppleMusicAlbumAttributes: Decodable, Sendable {
+nonisolated struct AppleMusicAlbumAttributes: Decodable, Sendable {
     let name: String?
     let artistName: String?
+    let releaseDate: String?
+    let trackCount: Int?
     let editorialNotes: AppleMusicEditorialNotes?
 }
 
-nonisolated private struct AppleMusicEditorialNotes: Decodable, Sendable {
+nonisolated struct AppleMusicEditorialNotes: Decodable, Sendable {
     let standard: String?
     let short: String?
 

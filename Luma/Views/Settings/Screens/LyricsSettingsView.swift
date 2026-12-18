@@ -42,9 +42,7 @@ struct LyricsSettingsView: View {
         .formStyle(.grouped)
         .modifier(SettingsSubpageStyle())
         .navigationTitle(Text("Lyrics & Translation"))
-        #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
-        #endif
     }
 }
 
@@ -146,10 +144,8 @@ struct LyricsSettingsSections: View {
                 if settings.provider == .openAI {
                     SettingsTextFieldRow(title: "OpenAI API Key", systemImage: "key.fill", color: .orange) {
                         SecureField("OpenAI API Key", text: $settings.openAIAPIKey)
-                            #if os(iOS)
                             .textInputAutocapitalization(.never)
                             .textContentType(.password)
-                            #endif
                             .disableAutocorrection(true)
                     }
                 }

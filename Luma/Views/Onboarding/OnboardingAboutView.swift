@@ -13,29 +13,27 @@ struct OnboardingAboutView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            LumaSplashView(
-                title: text("About Luma"),
-                summary: text("Your music feels at home here."),
-                icon: "waveform",
-                accent: LumaColors.accent,
-                features: [
-                    .init(icon: "server.rack", title: text("Your library, your way"),
-                          detail: text("Listen to the music on your own server, all in one place.")),
-                    .init(icon: "arrow.down.circle.fill", title: text("Ready wherever you go"),
-                          detail: text("Downloads and smart caching keep favorite tracks close.")),
-                    .init(icon: "waveform", title: text("Sound that suits you"),
-                          detail: text("Enjoy gapless playback, quality controls, and ReplayGain.")),
-                    .init(icon: "text.quote", title: text("Closer to every song"),
-                          detail: text("Follow lyrics and translations when they are available.")),
-                    .init(icon: "sparkles", title: text("More to discover"),
-                          detail: text("Explore your collection and find fresh music when you choose."))
-                ],
-                footnote: text("Optional services are ready in Account whenever you want them."),
-                buttonTitle: text("Continue"),
-                buttonIdentifier: "onboarding.about.continue",
-                onContinue: onContinue
-            )
-        }
+        LumaSplashView(
+            title: text("About Luma"),
+            summary: text("Your music feels at home here."),
+            icon: "waveform",
+            accent: LumaColors.accent,
+            features: [
+                .init(icon: "server.rack", title: text("Your library, your way"),
+                      detail: text("Listen to the music on your own server, all in one place.")),
+                .init(icon: "arrow.down.circle.fill", title: text("Ready wherever you go"),
+                      detail: text("Downloads and smart caching keep favorite tracks close.")),
+                .init(icon: "waveform", title: text("Sound that suits you"),
+                      detail: text("Enjoy gapless playback, quality controls, and ReplayGain.")),
+                .init(icon: "text.quote", title: text("Closer to every song"),
+                      detail: text("Follow lyrics and translations when they are available.")),
+                .init(icon: "sparkles", title: text("More to discover"),
+                      detail: text("Explore your collection and find fresh music when you choose."))
+            ],
+            footnote: text("Optional services are ready in Account whenever you want them."),
+            buttonTitle: text("Continue"),
+            buttonIdentifier: "onboarding.about.continue",
+            onContinue: onContinue
+        )
     }
 }

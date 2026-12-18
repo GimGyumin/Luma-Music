@@ -6,19 +6,12 @@
 import Foundation
 import SwiftUI
 
-#if canImport(UIKit)
 import UIKit
-#elseif canImport(AppKit)
-import AppKit
-#endif
 
 /// The phone player's artwork-derived backdrop.
 ///
-/// Apple Music does not paint a flat tint or the raw, full-resolution sleeve. It
-/// spreads a heavily blurred, border-weighted version of the artwork across the
-/// viewport, then lays a directional shade over the lower half. This type keeps the
-/// same shape without a runtime Gaussian pass: a tiny border-weighted colour grid is
-/// sampled off the main thread once per artwork and rendered as a smooth 3 × 5 mesh.
+/// An artwork colour grid sampled off the main thread and rendered as a 3 × 5 mesh.
+/// A directional shade keeps the lower controls readable.
 nonisolated struct AppleMusicArtworkBackdrop: Equatable, Sendable {
     /// Row-major 3 × 5 packed 0xRRGGBB colours.
     let grid: [Int]
@@ -63,12 +56,25 @@ nonisolated struct AppleMusicArtworkBackdrop: Equatable, Sendable {
 nonisolated enum AppleMusicBackdropRole: Sendable {
     case player
     case lyrics
+    case iPad
 
     /// Black overlay opacity at 0%, 42%, 50%, 58%, 70%, 76%, 88%, 100%.
-    var shadeStops: [Double] {
+    func shadeStops(for backdrop: AppleMusicArtworkBackdrop) -> [Double] {
         switch self {
-        case .player: return [0.035, 0.015, 0.02, 0.05, 0.14, 0.22, 0.31, 0.38]
+        case .player: return [0.015, 0.055, 0.12, 0.19, 0.30, 0.36, 0.45, 0.51]
         case .lyrics: return [0.02, 0.0, 0.0, 0.03, 0.12, 0.20, 0.30, 0.38]
+        case .iPad:
+            let rgb = [Double((backdrop.base >> 16) & 255), Double((backdrop.base >> 8) & 255), Double(backdrop.base & 255)]
+            let lightest = rgb.max() ?? 0
+            let darkest = rgb.min() ?? 0
+            let brightness = min(1, max(0, (darkest - 78) / 42))
+            let neutrality = 1 - min(1, max(0, (lightest - darkest - 10) / 35))
+            let neutralWeight = brightness * neutrality
+            let shade = [0.18, 0.22, 0.27, 0.34, 0.45, 0.50, 0.59, 0.63]
+            let neutralShade = [0.015, 0.02, 0.05, 0.09, 0.17, 0.23, 0.34, 0.41]
+            return zip(shade, neutralShade).map { deeper, lighter in
+                deeper + (lighter - deeper) * neutralWeight
+            }
         }
     }
 
@@ -116,9 +122,10 @@ struct AppleMusicArtworkBackdropView: View {
 
     var body: some View {
         ZStack {
+            let backdrop = visible
             seedColor
-            mesh(visible)
-                .overlay { shade }
+            mesh(backdrop)
+                .overlay { shade(backdrop) }
         }
         .ignoresSafeArea()
         .allowsHitTesting(false)
@@ -142,7 +149,7 @@ struct AppleMusicArtworkBackdropView: View {
             guard !Task.isCancelled else { return }
             ArtworkBackdropCache.shared.store(result, for: cacheKey)
             report(result)
-            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.42)) {
+            withAnimation(reduceMotion ? nil : LumaAnimation.trackChange) {
                 analysed = result
             }
         }
@@ -157,9 +164,9 @@ struct AppleMusicArtworkBackdropView: View {
         MeshGradient(width: 3, height: 5, points: Self.points, colors: backdrop.colors)
     }
 
-    private var shade: some View {
+    private func shade(_ backdrop: AppleMusicArtworkBackdrop) -> some View {
         LinearGradient(
-            stops: zip(role.shadeStops, role.shadeLocations).map {
+            stops: zip(role.shadeStops(for: backdrop), role.shadeLocations).map {
                 .init(color: .black.opacity($0.0), location: $0.1)
             },
             startPoint: .top,
@@ -224,14 +231,6 @@ private nonisolated struct BackdropRGB {
         return BackdropRGB(min(1, r * factor), min(1, g * factor), min(1, b * factor))
     }
 
-    func desaturated(_ amount: Double) -> BackdropRGB {
-        let l = luma
-        return BackdropRGB(
-            l + (r - l) * amount,
-            l + (g - l) * amount,
-            l + (b - l) * amount
-        )
-    }
 }
 
 /// Perceptual colour used for averaging. Averaging sRGB directly mixes
@@ -311,14 +310,20 @@ nonisolated enum AppleMusicBackdropAnalyzer {
         var softened: [BackdropLab] = []
         softened.reserveCapacity(cellCount)
         for row in 0..<regionRows {
-            // The top row often contains a bright sky or a white margin. Music's
-            // backdrop follows the sleeve body, so it is pulled almost entirely
-            // toward the global identity colour. Lower rows keep a little more of
-            // their own hue for a natural vertical blend.
-            let pull = row == 0 ? 0.96 : (row == regionRows - 1 ? 0.82 : 0.75)
+            // Blend each region toward the album colour while retaining some
+            // variation in hue and luminance across the mesh.
+            let pull = row == 0 ? 0.92 : (row == regionRows - 1 ? 0.78 : 0.70)
             for column in 0..<regionColumns {
                 let cell = analysis.grid[row * regionColumns + column]
-                softened.append(cell.mixed(with: analysis.base, amount: pull))
+                var tone = cell.mixed(with: analysis.base, amount: pull)
+                // Keep near-neutral artwork colors distinct through the wash.
+                // Lower rows need more compensation as the shade darkens.
+                let chroma = hypot(tone.a, tone.b)
+                let depth = Double(row) / Double(regionRows - 1)
+                let retention = 1 + (0.42 + 1.25 * depth) * max(0, 1 - chroma / 0.16)
+                tone.a *= retention
+                tone.b *= retention
+                softened.append(tone)
             }
         }
 
@@ -328,9 +333,7 @@ nonisolated enum AppleMusicBackdropAnalyzer {
         let scale = targetLuma / mean
         let grid = softened.map { cell -> Int in
             let rgb = cell.rgb
-            let mapped = rgb
-                .scaled(to: max(0.025, min(0.78, rgb.luma * scale)))
-                .desaturated(0.98)
+            let mapped = rgb.scaled(to: max(0.025, min(0.78, rgb.luma * scale)))
             return AppleMusicArtworkBackdrop.packed(mapped.r, mapped.g, mapped.b)
         }
         let packedBase = AppleMusicArtworkBackdrop.packed(exposed.r, exposed.g, exposed.b)
@@ -354,6 +357,7 @@ nonisolated enum AppleMusicBackdropAnalyzer {
         var baseA = 0.0
         var baseB = 0.0
         var baseWeight = 0.0
+        var chromaWeight = 0.0
         var regionL = [Double](repeating: 0, count: cellCount)
         var regionA = [Double](repeating: 0, count: cellCount)
         var regionB = [Double](repeating: 0, count: cellCount)
@@ -369,9 +373,13 @@ nonisolated enum AppleMusicBackdropAnalyzer {
                 let center = 0.72 + 0.28 * (1 - abs(nx - 0.5) * 2)
                 let weight = vertical * center
                 baseL += lab.L * weight
-                baseA += lab.a * weight
-                baseB += lab.b * weight
+                // White and pale regions still determine brightness, but the
+                // pigmented pixels have more say in the album's hue.
+                let hueWeight = weight * (1 + min(2, hypot(lab.a, lab.b) * 34))
+                baseA += lab.a * hueWeight
+                baseB += lab.b * hueWeight
                 baseWeight += weight
+                chromaWeight += hueWeight
 
                 let region = (y * regionRows / rasterSize) * regionColumns
                     + (x * regionColumns / rasterSize)
@@ -388,8 +396,8 @@ nonisolated enum AppleMusicBackdropAnalyzer {
         guard baseWeight > 0.0005 else { return nil }
         let base = BackdropLab(
             L: baseL / baseWeight,
-            a: baseA / baseWeight,
-            b: baseB / baseWeight
+            a: baseA / chromaWeight,
+            b: baseB / chromaWeight
         )
         let grid = (0..<cellCount).map { index -> BackdropLab in
             guard regionWeight[index] > 0.0005 else { return base }
@@ -419,11 +427,7 @@ nonisolated enum AppleMusicBackdropAnalyzer {
     }
 
     private static func raster(from image: PlatformImage) -> [UInt8]? {
-        #if canImport(UIKit)
         guard let cgImage = image.cgImage else { return nil }
-        #elseif canImport(AppKit)
-        guard let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
-        #endif
         let size = rasterSize
         var pixels = [UInt8](repeating: 0, count: size * size * 4)
         guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }

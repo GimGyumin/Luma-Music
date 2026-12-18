@@ -6,14 +6,59 @@
 import Foundation
 import SwiftUI
 
-/// Process-local + UserDefaults cache for artwork palettes keyed by cover / album id.
+/// Process-local + on-disk cache for artwork palettes keyed by cover / album id.
 /// `DominantColorExtractor` remains the UI-facing store; this cache avoids re-running
 /// `AlbumColorAnalyzer` when a full `ArtworkPalette` is needed repeatedly.
 nonisolated enum ColorCache {
+    /// One definition for the persisted palette map. Tests and the migration cleanup must
+    /// use this instead of a literal, or a version bump silently leaves a test asserting
+    /// against a key the app no longer writes.
+    static let persistenceKey = "luma.artworkPalette.cache.v11"
+
     private static let cache = ArtworkPaletteCache(
-        load: { UserDefaults.standard.dictionary(forKey: "luma.artworkPalette.cache.v8") as? [String: Data] ?? [:] },
-        persist: { UserDefaults.standard.set($0, forKey: "luma.artworkPalette.cache.v8") }
+        load: { loadPersistedEntries() },
+        persist: { savePersistedEntries($0) }
     )
+
+    /// The palette map is library-sized, so it lives in its own file in Caches rather than in
+    /// UserDefaults. A defaults entry is read into memory at every launch and rewritten with the
+    /// whole preferences file whenever any setting changes; the palettes can always be analysed
+    /// again, so Caches (purgeable, not backed up) is the right home.
+    static let persistenceURL: URL = {
+        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        return caches.appendingPathComponent("ArtworkPalettes", isDirectory: true)
+            .appendingPathComponent("\(persistenceKey).plist")
+    }()
+
+    /// What the last persisted snapshot holds. Tests read it to check that palettes reach disk.
+    static func persistedEntries() -> [String: Data] { readPaletteFile() ?? [:] }
+
+    private static func loadPersistedEntries() -> [String: Data] {
+        if let entries = readPaletteFile() { return entries }
+        // One-time move from the previous home. The defaults key is dropped once the file exists.
+        return UserDefaults.standard.dictionary(forKey: persistenceKey) as? [String: Data] ?? [:]
+    }
+
+    private static func readPaletteFile() -> [String: Data]? {
+        guard let data = try? Data(contentsOf: persistenceURL) else { return nil }
+        return (try? PropertyListDecoder().decode([String: Data].self, from: data)) ?? [:]
+    }
+
+    private static func savePersistedEntries(_ entries: [String: Data]) {
+        let encoder = PropertyListEncoder()
+        encoder.outputFormat = .binary
+        guard let data = try? encoder.encode(entries) else { return }
+        do {
+            try FileManager.default.createDirectory(at: persistenceURL.deletingLastPathComponent(),
+                                                    withIntermediateDirectories: true)
+            try data.write(to: persistenceURL, options: .atomic)
+        } catch {
+            return
+        }
+        if UserDefaults.standard.object(forKey: persistenceKey) != nil {
+            UserDefaults.standard.removeObject(forKey: persistenceKey)
+        }
+    }
 
     struct CachedPalette: Codable, Sendable, Equatable {
         let packedBackground: Int
@@ -54,19 +99,31 @@ nonisolated enum ColorCache {
         }
     }
 
-    static func palette(for id: String) -> ArtworkPalette? {
-        cache.palette(for: id)?.asArtworkPalette()
+    /// Account scope is supplied by the caller that knows the server. A nil scope preserves
+    /// the legacy global key for process-wide callers and tests.
+    static func scopedID(_ id: String, scope: String?) -> String {
+        guard let scope, !scope.isEmpty else { return id }
+        return "\(scope)|\(id)"
     }
 
-    static func store(_ palette: ArtworkPalette, for id: String) {
+    static func palette(for id: String, scope: String? = nil) -> ArtworkPalette? {
+        cache.palette(for: scopedID(id, scope: scope))?.asArtworkPalette()
+    }
+
+    static func store(_ palette: ArtworkPalette, for id: String, scope: String? = nil) {
         guard !id.isEmpty, let cached = CachedPalette.from(palette) else { return }
-        cache.store(cached, for: id)
+        cache.store(cached, for: scopedID(id, scope: scope))
     }
 
     static func clear() { cache.clear() }
-    static func remove(for id: String) { cache.remove(for: id) }
+    static func remove(for id: String, scope: String? = nil) { cache.remove(for: scopedID(id, scope: scope)) }
 
     static func persistPreparedPalettes() async { await cache.flush() }
+
+    /// Loads the persisted palette map off the main thread. Otherwise the first
+    /// lookup — typically the player or an album page on the main actor — pays
+    /// for reading and bridging the whole library-sized dictionary.
+    static func prewarm() { _ = cache.palette(for: "") }
 
     private static func unpack(_ packed: Int) -> Color {
         Color(
@@ -77,20 +134,11 @@ nonisolated enum ColorCache {
     }
 
     private static func pack(_ color: Color) -> Int? {
-        #if canImport(UIKit)
         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
         guard UIColor(color).getRed(&r, green: &g, blue: &b, alpha: &a) else { return nil }
         return (Int(max(0, min(1, r)) * 255) << 16)
             | (Int(max(0, min(1, g)) * 255) << 8)
             | Int(max(0, min(1, b)) * 255)
-        #elseif canImport(AppKit)
-        guard let rgb = NSColor(color).usingColorSpace(.sRGB) else { return nil }
-        return (Int(max(0, min(1, rgb.redComponent)) * 255) << 16)
-            | (Int(max(0, min(1, rgb.greenComponent)) * 255) << 8)
-            | Int(max(0, min(1, rgb.blueComponent)) * 255)
-        #else
-        return nil
-        #endif
     }
 }
 
@@ -210,8 +258,4 @@ nonisolated final class ArtworkPaletteCache: @unchecked Sendable {
     }
 }
 
-#if canImport(UIKit)
 import UIKit
-#elseif canImport(AppKit)
-import AppKit
-#endif

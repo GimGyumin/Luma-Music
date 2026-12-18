@@ -6,15 +6,18 @@
 import WidgetKit
 import SwiftUI
 
+/// Entry point of the widget extension: registers the Home Screen widgets and the Live Activities.
+/// Keep the existing order when adding entries.
 @main
 struct LumaWidgetsBundle: WidgetBundle {
     var body: some Widget {
+        // Home Screen widgets
         NowPlayingWidget()
         RecentWidget()
         RecommendationsWidget()
         PinnedWidget()
-        #if os(iOS) && !targetEnvironment(macCatalyst)
+        // Live Activities
         LibraryPreparationLiveActivity()
-        #endif
+        QuickConnectLiveActivity()
     }
 }

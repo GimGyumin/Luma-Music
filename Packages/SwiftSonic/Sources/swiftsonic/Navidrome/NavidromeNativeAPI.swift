@@ -17,7 +17,7 @@ private let logger = Logger(subsystem: "swiftsonic", category: "NavidromeNativeA
 /// > Important: This type implements Navidrome-specific endpoints that are **not**
 /// > part of the Subsonic or OpenSubsonic specifications. It requires separate
 /// > JWT authentication via ``authenticate(baseURL:username:password:)``.
-public struct NavidromeNativeAPI: NavidromePlaylistCoverUploading {
+public struct NavidromeNativeAPI: NavidromePlaylistCoverUploading, NavidromeShareCreating {
 
     private let transport: any HTTPTransport
 
@@ -44,6 +44,40 @@ public struct NavidromeNativeAPI: NavidromePlaylistCoverUploading {
         guard data.count <= 2_000_000, let rows = try? JSONDecoder().decode([NavidromeScrobble].self, from: data),
               rows.count <= limit else { throw NavidromeNativeAPIError.invalidResponse }
         return rows
+    }
+
+    // MARK: - NavidromeShareCreating
+
+    public func createShare(
+        baseURL: URL,
+        token: String,
+        resourceIDs: [String],
+        description: String?,
+        downloadAllowed: Bool,
+        expires: Date?,
+        format: String,
+        maxBitRate: Int
+    ) async throws -> URL {
+        var request = URLRequest(url: baseURL.appendingPathComponent("api/share"))
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "x-nd-authorization")
+        request.httpBody = try JSONEncoder().encode(ShareRequestBody(
+            resourceIds: resourceIDs.joined(separator: ","),
+            description: description,
+            downloadable: downloadAllowed,
+            expiresAt: expires.map { ISO8601DateFormatter().string(from: $0) },
+            format: format,
+            maxBitRate: maxBitRate
+        ))
+        let (data, response) = try await transport.data(for: request)
+        guard response.statusCode == 200 else {
+            throw NavidromeNativeAPIError.metadataRequestFailed(statusCode: response.statusCode)
+        }
+        guard let created = try? JSONDecoder().decode(CreatedShare.self, from: data), !created.id.isEmpty else {
+            throw NavidromeNativeAPIError.invalidResponse
+        }
+        return baseURL.appendingPathComponent("share").appendingPathComponent(created.id)
     }
 
     // MARK: - NavidromePlaylistCoverUploading
@@ -194,6 +228,19 @@ public struct NavidromeNativeAPI: NavidromePlaylistCoverUploading {
 private struct LoginRequestBody: Encodable {
     let username: String
     let password: String
+}
+
+private struct ShareRequestBody: Encodable {
+    let resourceIds: String
+    let description: String?
+    let downloadable: Bool
+    let expiresAt: String?
+    let format: String
+    let maxBitRate: Int
+}
+
+private struct CreatedShare: Decodable {
+    let id: String
 }
 
 public struct NavidromeScrobble: Decodable, Sendable {

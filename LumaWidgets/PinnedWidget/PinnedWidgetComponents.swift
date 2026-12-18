@@ -4,6 +4,7 @@
 // See LICENSE file in the project root for full license information.
 
 import SwiftUI
+import WidgetKit
 
 /// Apple Music Pins–style tile: square art for albums/songs/playlists, circle for artists.
 struct PinnedTileView: View {
@@ -18,7 +19,7 @@ struct PinnedTileView: View {
                 .frame(width: coverSize, height: coverSize)
 
             Text(item.title)
-                .font(.system(size: titleSize, weight: .medium))
+                .font(.system(size: titleSize))
                 .foregroundStyle(.primary)
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
@@ -35,6 +36,7 @@ struct PinnedTileView: View {
             if let image {
                 Image(platformImage: image)
                     .resizable()
+                    .widgetAccentedRenderingMode(.accentedDesaturated)
                     .aspectRatio(contentMode: .fill)
             } else {
                 ZStack {
@@ -48,7 +50,7 @@ struct PinnedTileView: View {
         if item.kind == .artist {
             content.clipShape(Circle())
         } else {
-            content.clipShape(RoundedRectangle(cornerRadius: max(8, coverSize * 0.12), style: .continuous))
+            content.clipShape(RoundedRectangle(cornerRadius: max(6, coverSize * 0.09), style: .continuous))
         }
     }
 

@@ -5,58 +5,64 @@
 
 import Foundation
 
-/// A user-configured external service for looking up releases.
-/// The URL template uses `%s` as a placeholder for the search term (artist + album title).
+/// A web service the user added for finding a release elsewhere. `urlTemplate` contains one
+/// `%s`, which is replaced by the escaped search term "artist album".
 nonisolated struct ExternalReleaseProvider: Sendable, Codable, Identifiable, Equatable {
     var id: UUID
     var name: String
     var urlTemplate: String
 
-    init(id: UUID = UUID(), name: String, urlTemplate: String) {
-        self.id = id
-        self.name = name
-        self.urlTemplate = urlTemplate
+    init(id providerID: UUID = UUID(), name displayName: String, urlTemplate template: String) {
+        id = providerID
+        name = displayName
+        urlTemplate = template
     }
 
-    /// Builds a search URL by encoding `"\(artistName) \(albumTitle)"` and substituting `%s`.
-    /// Returns `nil` if encoding fails or the resulting string is not a valid URL.
+    /// Fills the template with the trimmed artist name and album title joined by a space.
+    /// Returns `nil` when the term cannot be escaped or the result does not parse as a URL.
     func buildURL(artistName: String, albumTitle: String) -> URL? {
-        let term = "\(artistName.trimmingCharacters(in: .whitespaces)) \(albumTitle.trimmingCharacters(in: .whitespaces))"
-        guard let encoded = term.addingPercentEncoding(withAllowedCharacters: Self.searchTermEncoding) else {
+        let searchTerm = [artistName, albumTitle]
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .joined(separator: " ")
+        guard let escapedTerm = searchTerm.addingPercentEncoding(withAllowedCharacters: Self.searchTermEncoding) else {
             return nil
         }
-        let urlString = urlTemplate.replacingOccurrences(of: "%s", with: encoded)
-        return URL(string: urlString)
+        return URL(string: urlTemplate.replacingOccurrences(of: Self.placeholder, with: escapedTerm))
     }
 
-    /// Validates a URL template. Returns `.valid` when safe to store.
+    /// Checks whether a template may be stored; anything other than `.valid` says why not.
     static func validate(urlTemplate: String) -> ValidationResult {
-        let lower = urlTemplate.trimmingCharacters(in: .whitespaces).lowercased()
-        // Security: explicitly block javascript: and any other non-http(s) scheme.
-        if lower.hasPrefix("javascript:") { return .invalidScheme }
-        guard lower.hasPrefix("http://") || lower.hasPrefix("https://") else {
-            return .invalidScheme
+        let normalized = urlTemplate.trimmingCharacters(in: .whitespaces).lowercased()
+
+        // Only web links are accepted. `javascript:` is rejected by name as well, so that
+        // this guarantee does not hinge on the generic scheme check that follows.
+        if normalized.hasPrefix("javascript:") { return .invalidScheme }
+        let webSchemes = ["http://", "https://"]
+        guard webSchemes.contains(where: { normalized.hasPrefix($0) }) else { return .invalidScheme }
+
+        switch urlTemplate.components(separatedBy: placeholder).count - 1 {
+        case 0:
+            return .missingPlaceholder
+        case 1:
+            break
+        default:
+            return .multiplePlaceholders
         }
-        // Exactly one %s placeholder required.
-        let placeholderCount = urlTemplate.components(separatedBy: "%s").count - 1
-        if placeholderCount == 0 { return .missingPlaceholder }
-        if placeholderCount > 1  { return .multiplePlaceholders }
-        // Ensure the final URL is parseable with a sample term injected.
-        // Use URLComponents.percentEncodedHost rather than URL(string:) alone, because
-        // Foundation is lenient with bracket notation (e.g. https://[invalid]/…) and does
-        // not return nil from URL(string:). A host containing "[" is never a valid domain.
-        let testString = urlTemplate.replacingOccurrences(of: "%s", with: "test")
-        guard let comps = URLComponents(string: testString),
-              let host = comps.percentEncodedHost,
+
+        // Try a filled-in template. `URL(string:)` alone is too forgiving here: it accepts
+        // hosts such as `[invalid]`, so the host is read through URLComponents instead, and a
+        // bracket in it is treated as malformed because no real domain contains one.
+        let sample = urlTemplate.replacingOccurrences(of: placeholder, with: "test")
+        guard let host = URLComponents(string: sample)?.percentEncodedHost,
               !host.isEmpty,
               !host.contains("[") else { return .malformed }
         return .valid
     }
 
-    /// Validates a provider name: non-empty after trimming and ≤ 50 characters.
+    /// A name must contain something other than spaces and be at most 50 characters long.
     static func validate(name: String) -> Bool {
-        let trimmed = name.trimmingCharacters(in: .whitespaces)
-        return !trimmed.isEmpty && name.count <= 50
+        guard name.count <= maximumNameLength else { return false }
+        return !name.trimmingCharacters(in: .whitespaces).isEmpty
     }
 
     enum ValidationResult: Equatable {
@@ -67,11 +73,11 @@ nonisolated struct ExternalReleaseProvider: Sendable, Codable, Identifiable, Equ
         case malformed
     }
 
-    // Derived from urlQueryAllowed but excludes query-string delimiters so they are
-    // percent-encoded when they appear inside a search term value (e.g. & → %26, / → %2F).
-    private static let searchTermEncoding: CharacterSet = {
-        var cs = CharacterSet.urlQueryAllowed
-        cs.remove(charactersIn: "&=+/?#%;,")
-        return cs
-    }()
+    private static let placeholder = "%s"
+    private static let maximumNameLength = 50
+
+    /// URL query characters minus the ones that delimit query parameters, so that `&`, `/`
+    /// and friends inside a search term are escaped (`&` becomes `%26`, `/` becomes `%2F`).
+    private static let searchTermEncoding = CharacterSet.urlQueryAllowed
+        .subtracting(CharacterSet(charactersIn: "&=+/?#%;,"))
 }

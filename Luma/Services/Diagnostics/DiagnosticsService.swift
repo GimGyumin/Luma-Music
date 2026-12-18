@@ -1,3 +1,10 @@
+// Luma — Music client for Subsonic/OpenSubsonic servers
+// Copyright holders: see COPYRIGHT and NOTICE in the project root.
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 import Foundation
 import OSLog
 
@@ -10,6 +17,7 @@ nonisolated enum DiagnosticsTraceName: String, CaseIterable, Sendable, Codable {
     case playerOpen = "luma_player_open", playerClose = "luma_player_close"
     case libraryRender = "luma_library_render", artworkDecode = "luma_artwork_decode"
     case playRequestToAudio = "luma_play_request_to_audio", audioPrepare = "luma_audio_prepare"
+    case sourceResolve = "luma_source_resolve"
     case firstAudio = "luma_first_audio", seek = "luma_seek", streamReconnect = "luma_stream_reconnect"
     case cacheRead = "luma_cache_read", cacheWrite = "luma_cache_write", prefetch = "luma_prefetch"
     case cacheMaintenance = "luma_cache_maintenance"
@@ -126,7 +134,6 @@ nonisolated final class PerformanceTrace: @unchecked Sendable {
         self.name = name; self.backend = backend; self.completion = completion
         started = .now; finished = false
     }
-    var isFinished: Bool { lock.withLock { finished } }
     func increment(_ metric: DiagnosticsMetric, by amount: Int64 = 1) {
         guard amount > 0 else { return }
         lock.withLock {

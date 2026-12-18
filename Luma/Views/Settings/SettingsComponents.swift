@@ -23,10 +23,7 @@ struct SettingsSectionHeader: View {
     }
 
     var body: some View {
-        content
-            .font(.lumaSettingsHeader)
-            .foregroundStyle(.secondary)
-            .textCase(nil)
+        content.settingsSecondaryCaption(.lumaSettingsHeader)
     }
 }
 
@@ -40,10 +37,8 @@ struct SettingsSectionFooter: View {
 
     var body: some View {
         Text(text)
-            .font(.lumaFootnote)
-            .foregroundStyle(.secondary)
-            .textCase(nil)
-            .fixedSize(horizontal: false, vertical: true)
+            .settingsSecondaryCaption(.lumaFootnote)
+            .growsVertically()
     }
 }
 
@@ -54,22 +49,30 @@ struct SettingsSectionFooter: View {
 struct SettingsRowTitle: View {
     let title: LocalizedStringKey
     var subtitle: LocalizedStringKey?
+    var icon: SettingsRowIcon?
 
-    init(_ title: LocalizedStringKey, subtitle: LocalizedStringKey? = nil) {
-        self.title = title
-        self.subtitle = subtitle
+    init(_ titleKey: LocalizedStringKey, subtitle subtitleKey: LocalizedStringKey? = nil, icon rowIcon: SettingsRowIcon? = nil) {
+        title = titleKey
+        subtitle = subtitleKey
+        icon = rowIcon
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: LumaSpacing.xs) {
-            Text(title)
-                .font(.lumaBody)
-            if let subtitle {
-                Text(subtitle)
-                    .font(.lumaCellSubtitle)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+        if let icon {
+            HStack(spacing: LumaSpacing.s) {
+                SettingsIcon(systemImage: icon.systemImage, color: icon.color)
+                titleStack
             }
+        } else {
+            titleStack
+        }
+    }
+
+    /// The title with its optional wrapping subtitle underneath.
+    private var titleStack: some View {
+        VStack(alignment: .leading, spacing: LumaSpacing.xs) {
+            Text(title).font(.lumaBody)
+            subtitle.map { Text($0).settingsSubtitleStyle() }
         }
     }
 }
@@ -79,25 +82,28 @@ struct SettingsNavigationRow<Destination: View>: View {
     let title: LocalizedStringKey
     var subtitle: LocalizedStringKey?
     var value: String?
+    var icon: SettingsRowIcon?
     @ViewBuilder let destination: () -> Destination
 
     init(
-        _ title: LocalizedStringKey,
-        subtitle: LocalizedStringKey? = nil,
-        value: String? = nil,
-        @ViewBuilder destination: @escaping () -> Destination
+        _ titleKey: LocalizedStringKey,
+        subtitle subtitleKey: LocalizedStringKey? = nil,
+        value trailingValue: String? = nil,
+        icon rowIcon: SettingsRowIcon? = nil,
+        @ViewBuilder destination makeDestination: @escaping () -> Destination
     ) {
-        self.title = title
-        self.subtitle = subtitle
-        self.value = value
-        self.destination = destination
+        title = titleKey
+        subtitle = subtitleKey
+        value = trailingValue
+        icon = rowIcon
+        destination = makeDestination
     }
 
     var body: some View {
         NavigationLink {
             destination()
         } label: {
-            SettingsValueRow(title, subtitle: subtitle, value: value)
+            SettingsValueRow(title, subtitle: subtitle, value: value, icon: icon)
         }
     }
 }
@@ -107,22 +113,21 @@ struct SettingsValueRow: View {
     let title: LocalizedStringKey
     var subtitle: LocalizedStringKey?
     var value: String?
+    var icon: SettingsRowIcon?
 
-    init(_ title: LocalizedStringKey, subtitle: LocalizedStringKey? = nil, value: String? = nil) {
-        self.title = title
-        self.subtitle = subtitle
-        self.value = value
+    init(_ titleKey: LocalizedStringKey, subtitle subtitleKey: LocalizedStringKey? = nil, value trailingValue: String? = nil,
+         icon rowIcon: SettingsRowIcon? = nil) {
+        title = titleKey
+        subtitle = subtitleKey
+        value = trailingValue
+        icon = rowIcon
     }
 
     var body: some View {
-        LabeledContent {
-            if let value {
-                Text(value)
-            }
-        } label: {
-            SettingsRowTitle(title, subtitle: subtitle)
+        LabeledContent(content: { value.map { Text($0) } }, label: {
+            SettingsRowTitle(title, subtitle: subtitle, icon: icon)
                 .foregroundStyle(.primary)
-        }
+        })
     }
 }
 
@@ -132,30 +137,35 @@ struct SettingsActionRow: View {
     var subtitle: LocalizedStringKey?
     var isDestructive = false
     var isBusy = false
+    var icon: SettingsRowIcon?
     let action: () -> Void
 
     init(
-        _ title: LocalizedStringKey,
-        subtitle: LocalizedStringKey? = nil,
-        isDestructive: Bool = false,
-        isBusy: Bool = false,
-        action: @escaping () -> Void
+        _ titleKey: LocalizedStringKey,
+        subtitle subtitleKey: LocalizedStringKey? = nil,
+        isDestructive destructive: Bool = false,
+        isBusy busy: Bool = false,
+        icon rowIcon: SettingsRowIcon? = nil,
+        action perform: @escaping () -> Void
     ) {
-        self.title = title
-        self.subtitle = subtitle
-        self.isDestructive = isDestructive
-        self.isBusy = isBusy
-        self.action = action
+        title = titleKey
+        subtitle = subtitleKey
+        isDestructive = destructive
+        isBusy = busy
+        icon = rowIcon
+        action = perform
     }
 
     var body: some View {
+        let gap = LumaSpacing.s
         Button(role: isDestructive ? .destructive : nil, action: action) {
-            HStack(spacing: LumaSpacing.s) {
-                SettingsRowTitle(title, subtitle: subtitle)
+            HStack(spacing: gap) {
+                SettingsRowTitle(title, subtitle: subtitle, icon: icon)
                     .foregroundStyle(isDestructive ? Color.red : LumaColors.controlAccent)
-                Spacer(minLength: LumaSpacing.s)
+                Spacer(minLength: gap)
                 if isBusy {
-                    ProgressView().controlSize(.small)
+                    ProgressView()
+                        .controlSize(.small)
                 }
             }
         }
@@ -179,138 +189,150 @@ extension SettingsChoiceItem {
 struct SettingsChoiceList<Item: SettingsChoiceItem>: View {
     let navigationTitle: LocalizedStringKey
     var footer: LocalizedStringKey?
+    /// A second footer paragraph, for a condition that applies only sometimes.
+    var note: LocalizedStringKey?
     let items: [Item]
     @Binding var selection: Item
     var subtitle: ((Item) -> String?)?
+    var isDisabled: ((Item) -> Bool)?
 
     init(
         navigationTitle: LocalizedStringKey,
         footer: LocalizedStringKey? = nil,
+        note: LocalizedStringKey? = nil,
         items: [Item],
         selection: Binding<Item>,
-        subtitle: ((Item) -> String?)? = nil
+        subtitle: ((Item) -> String?)? = nil,
+        isDisabled: ((Item) -> Bool)? = nil
     ) {
         self.navigationTitle = navigationTitle
         self.footer = footer
+        self.note = note
         self.items = items
         self._selection = selection
         self.subtitle = subtitle
+        self.isDisabled = isDisabled
     }
 
     var body: some View {
         Form {
             Section {
-                ForEach(items, id: \.self) { item in
-                    Button {
-                        selection = item
-                    } label: {
-                        HStack(spacing: LumaSpacing.l) {
-                            VStack(alignment: .leading, spacing: LumaSpacing.xs) {
-                                Text(item.choiceTitle)
-                                    .font(.lumaBody)
-                                    .foregroundStyle(Color.primary)
-                                if let detail = subtitle?(item) ?? item.choiceSubtitle {
-                                    Text(detail)
-                                        .font(.lumaCellSubtitle)
-                                        .foregroundStyle(Color.secondary)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                }
-                            }
-                            Spacer(minLength: LumaSpacing.s)
-                            Image(systemName: "checkmark")
-                                .font(.lumaSettingsHeader)
-                                .foregroundStyle(LumaColors.controlAccent)
-                                .opacity(selection == item ? 1 : 0)
-                                .accessibilityHidden(true)
-                        }
-                        .frame(minHeight: 42)
-                        .padding(.vertical, 6)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityElement(children: .combine)
-                    .accessibilityAddTraits(selection == item ? [.isSelected] : [])
-                }
+                SettingsChoiceRows(items: items, selection: $selection, subtitle: subtitle, isDisabled: isDisabled)
             } footer: {
-                if let footer {
-                    SettingsSectionFooter(footer)
+                VStack(alignment: .leading, spacing: LumaSpacing.s) {
+                    if let note {
+                        SettingsSectionFooter(note)
+                    }
+                    if let footer {
+                        SettingsSectionFooter(footer)
+                    }
                 }
             }
         }
         .modifier(SettingsSubpageStyle())
         .navigationTitle(navigationTitle)
-        #if os(iOS)
         .listStyle(.insetGrouped)
         .navigationBarTitleDisplayMode(.inline)
-        #endif
+    }
+}
+
+/// Single-choice rows as a native inline `Picker`: the system draws the
+/// checkmark (in the accent colour, as in Settings), the selection traits and
+/// the VoiceOver "selected" state. Rows can carry a secondary line.
+struct SettingsChoiceRows<Item: SettingsChoiceItem>: View {
+    let items: [Item]
+    @Binding var selection: Item
+    var subtitle: ((Item) -> String?)?
+    var isDisabled: ((Item) -> Bool)?
+
+    var body: some View {
+        Picker(selection: filteredSelection) {
+            ForEach(items, id: \.self) { item in
+                choiceRow(item)
+            }
+        } label: {
+            EmptyView()
+        }
+        .pickerStyle(InlinePickerStyle())
+        .labelsHidden()
+    }
+
+    /// The setter also refuses a disabled row, whatever the picker style allows.
+    private var filteredSelection: Binding<Item> {
+        Binding(
+            get: { selection },
+            set: { candidate in
+                guard isDisabled?(candidate) != true else { return }
+                selection = candidate
+            }
+        )
+    }
+
+    private func choiceRow(_ item: Item) -> some View {
+        let unavailable = isDisabled?(item) ?? false
+        return VStack(alignment: .leading, spacing: LumaSpacing.xs) {
+            Text(item.choiceTitle)
+            if let secondLine = subtitle?(item) ?? item.choiceSubtitle {
+                Text(secondLine).settingsSubtitleStyle()
+            }
+        }
+        .opacity(unavailable ? 0.4 : 1)
+        .selectionDisabled(unavailable)
+        .tag(item)
     }
 }
 
 // MARK: - Shared icon component
 
-/// Fixed-size setting tiles keep symbols and row labels aligned across subpages.
+/// A white symbol on a coloured square, as in the Settings app.
 struct SettingsIcon: View {
     let systemImage: String
     let color: Color
-    @Environment(\.settingsSubduedIcons) private var subdued
-
-    private let side: CGFloat = 30
 
     var body: some View {
+        let tile = RoundedRectangle(cornerRadius: 7, style: .continuous)
         Image(systemName: systemImage)
             .symbolRenderingMode(.monochrome)
-            .font(.system(size: 17, weight: .medium))
-            .foregroundStyle(subdued ? Color.secondary : Color.white)
-            .frame(width: subdued ? 28 : side, height: subdued ? 28 : side)
-            .background(subdued ? Color.secondary.opacity(0.10) : color, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .strokeBorder(.black.opacity(subdued ? 0 : 0.08), lineWidth: 0.5)
-            }
+            .font(Font.system(size: 16, weight: .medium))
+            .foregroundStyle(.white)
+            .frame(width: 29, height: 29)
+            .background(color.gradient, in: tile)
             .accessibilityHidden(true)
     }
 }
 
-private struct SettingsSubduedIconsKey: EnvironmentKey {
-    static let defaultValue = true
-}
+/// The symbol and tile colour of a settings row.
+struct SettingsRowIcon: Equatable {
+    let systemImage: String
+    let color: Color
 
-extension EnvironmentValues {
-    var settingsSubduedIcons: Bool {
-        get { self[SettingsSubduedIconsKey.self] }
-        set { self[SettingsSubduedIconsKey.self] = newValue }
+    init(_ systemImage: String, _ color: Color) {
+        self.systemImage = systemImage
+        self.color = color
     }
 }
 
 // MARK: - Shared subpage chrome
 
 struct SettingsSubpageStyle: ViewModifier {
+    /// The settings root and the account home use a large title; pushed
+    /// subpages use the compact inline title.
+    var usesLargeTitle = false
+
     func body(content: Content) -> some View {
         content
-            // One restrained icon treatment everywhere: no per-row rainbow.
-            .environment(\.settingsSubduedIcons, true)
             .font(.lumaBody)
-            .tint(LumaColors.controlAccent)
-            .toggleStyle(SettingsToggleStyle())
+            // No container tint and no custom ToggleStyle: switches stay the
+            // system green, checkmarks/links/action rows use the app accent,
+            // and toolbar glyphs stay monochrome — as in the Settings app.
             .headerProminence(.standard)
-            #if os(iOS)
             .environment(\.defaultMinListRowHeight, LumaSettingsLayout.minimumRowHeight)
             .listStyle(.insetGrouped)
             .listRowInsets(LumaSettingsLayout.rowInsets)
             .listSectionSpacing(LumaSpacing.xxl)
             .scrollContentBackground(.hidden)
             .background(Color(uiColor: .systemGroupedBackground))
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
-    }
-}
-
-/// Settings use the system green switch independently of the blue links/checkmarks.
-private struct SettingsToggleStyle: ToggleStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        Toggle(isOn: configuration.$isOn) { configuration.label }
-            .toggleStyle(.switch)
-            .tint(.green)
+            .navigationBarTitleDisplayMode(usesLargeTitle ? .large : .inline)
     }
 }
 
@@ -335,11 +357,35 @@ struct SettingsTextFieldRow<Field: View>: View {
     @ViewBuilder let field: () -> Field
 
     var body: some View {
-        LabeledContent {
+        LabeledContent(content: {
             field()
                 .multilineTextAlignment(.trailing)
-        } label: {
+        }, label: {
             SettingsRowLabel(title: title, systemImage: systemImage, color: color)
-        }
+        })
+    }
+}
+
+// MARK: - Shared text styling
+
+private extension View {
+    /// Secondary caption look of section headers and footers, with the list's
+    /// automatic uppercasing switched off.
+    func settingsSecondaryCaption(_ captionFont: Font) -> some View {
+        font(captionFont)
+            .foregroundStyle(.secondary)
+            .textCase(nil)
+    }
+
+    /// Secondary second line of a row, allowed to wrap onto several lines.
+    func settingsSubtitleStyle() -> some View {
+        font(.lumaCellSubtitle)
+            .foregroundStyle(.secondary)
+            .growsVertically()
+    }
+
+    /// Keeps the natural height so long text wraps instead of truncating.
+    func growsVertically() -> some View {
+        fixedSize(horizontal: false, vertical: true)
     }
 }

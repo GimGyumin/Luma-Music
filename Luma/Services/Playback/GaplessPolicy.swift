@@ -27,12 +27,33 @@ nonisolated enum GaplessDecision: String, Equatable, Sendable {
     case deviceConstrained
 }
 
+/// Whether two neighbouring tracks share the decoded format.
+///
+/// Apple (WWDC21 "What's new in AVFoundation" / AVQueuePlayer) only promises a gapless join for
+/// matching codec, channel layout and sample rate. A mismatch still bridges — restarting the
+/// engine would be a longer gap — but it is logged so an audible gap can be traced to it.
+nonisolated enum GaplessFormatContinuity: String, Equatable, Sendable {
+    case matching
+    case sampleRateChange
+    case channelLayoutChange
+    case codecChange
+    /// The server did not report enough metadata to compare.
+    case unknown
+}
+
 /// Pure gapless policy.
 ///
 /// `PlayerService` owns the engine and the queue; this type owns the *decision* of whether the
 /// engine may be given the next track ahead of time, and it is unit-tested
 /// (`GaplessPolicyTests`).
 nonisolated enum GaplessPolicy {
+    /// A single repeated entry keeps the existing restart/seek semantics.
+    static func nextIndex(current: Int, count: Int, repeatMode: RepeatMode) -> Int? {
+        guard count > 1, current >= 0, current < count, repeatMode != .one else { return nil }
+        if current < count - 1 { return current + 1 }
+        return repeatMode == .all ? 0 : nil
+    }
+
     /// The classic "album gapless" pair: same album, consecutive track numbers.
     ///
     /// Used for two things: arming the bridge, and the crossfade exemption ("Disable for gapless
@@ -45,7 +66,32 @@ nonisolated enum GaplessPolicy {
     ) -> Bool {
         guard let currentAlbumId, let nextAlbumId,
               let currentTrackNumber, let nextTrackNumber else { return false }
-        return currentAlbumId == nextAlbumId && nextTrackNumber == currentTrackNumber + 1
+        return !currentAlbumId.isEmpty && currentAlbumId == nextAlbumId && currentTrackNumber > 0
+            && nextTrackNumber > currentTrackNumber && nextTrackNumber - currentTrackNumber == 1
+    }
+
+    /// Compares the reported format of two tracks. Channel layout is checked before sample
+    /// rate because a layout change also changes the engine's output path.
+    static func formatContinuity(
+        currentSampleRate: Int?, currentChannels: Int?, currentCodec: String?,
+        nextSampleRate: Int?, nextChannels: Int?, nextCodec: String?
+    ) -> GaplessFormatContinuity {
+        guard let currentSampleRate, let nextSampleRate, currentSampleRate > 0, nextSampleRate > 0,
+              let currentCodec = normalizedCodec(currentCodec), let nextCodec = normalizedCodec(nextCodec)
+        else { return .unknown }
+        // Subsonic omits the channel count for ordinary stereo files.
+        if (currentChannels ?? 2) != (nextChannels ?? 2) { return .channelLayoutChange }
+        if currentSampleRate != nextSampleRate { return .sampleRateChange }
+        if currentCodec != nextCodec { return .codecChange }
+        return .matching
+    }
+
+    /// `audio/flac`, `flac` and `.FLAC` compare equal; an empty value is unknown.
+    static func normalizedCodec(_ value: String?) -> String? {
+        guard let value else { return nil }
+        let trimmed = value.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ". "))
+        let codec = trimmed.split(separator: "/").last.map(String.init) ?? trimmed
+        return codec.isEmpty ? nil : codec
     }
 
     /// Arbitration for one transition.

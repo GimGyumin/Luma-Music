@@ -64,13 +64,19 @@ Value types that only support one owner sit beside it: `JellyfinModels.swift`,
 Sharing in the app uses the system share sheet and drag and drop, and both go
 through `ShareService`. On Navidrome it creates the share with the native
 `POST /api/share` (Subsonic `createShare` ignores audio quality and downloads);
-other servers get a Subsonic share. For now the link handed out is the server's
-own share page (`ShareService.usesSharePage` is off). When on, it points to Luma's static
+other servers get a Subsonic share. The link handed out (`ShareService.usesSharePage`
+is on) points to Luma's static
 share page (`web/share/index.html`), with the server share URL in the fragment;
 the page reads Navidrome's public share document in the browser and plays the
 tracks on a page built around the artwork, with details and, once playing, a
 mini player that opens a Now Playing screen. Year, quality and credits are not in
 the share document, so the app adds them to the fragment (`ShareSongDetails`).
+Every song's credits (album and playlist shares) and the server's lyrics (song
+shares) travel as deflated JSON (`SharePageExtras`), left out when they would make
+the link too long (6,000 characters). Lyrics from other sources are not sent.
+Each listed song has a menu with its credits and, when the share allows downloads,
+a download of that song in the share's quality; a whole album downloads as the
+server's ZIP.
 An `https` page cannot read an `http` server, so for those it shows the title
 carried in the fragment and a button to the server. The page is deployed by copying it to
 `luma-share/` in the personal Pages repository, never to Luma-Music.
@@ -315,6 +321,12 @@ button instead of a generic error.
 required by this design.
 
 ## Artwork priority and launch preparation
+
+**The playing cover has its own lane.** The player, mini player and
+lock screen load through their own session and fetch gate (`playbackPriority`,
+`CoverArtView.isPlaybackCover`), so covers on a scrolling page cannot hold them up. New
+artwork bytes never use cellular (`ArtworkNetworkPolicy`), playing cover included. When a
+full-size original fails for a temporary reason, the resized cover is fetched instead.
 
 **Downloaded cover first.** A downloaded album stores its cover on disk under the id recorded
 during library preparation, which is not always the song's own media-file cover id. Every playback

@@ -18,7 +18,7 @@ struct ImmersiveNowPlayingArtwork: View {
                 Image(platformImage: initialImage).resizable().scaledToFit()
             } else {
                 CoverArtView(id: coverArtId, size: ArtworkTier.hero.decodePixels, tier: .hero,
-                             contentMode: .fit)
+                             contentMode: .fit, isPlaybackCover: true)
             }
         }
         .frame(width: width, height: width)
@@ -146,7 +146,7 @@ struct ImmersiveNowPlayingBackground: View {
             if let initialImage {
                 Image(platformImage: initialImage).resizable().scaledToFit()
             } else {
-                CoverArtView(id: coverArtId, size: ArtworkTier.hero.decodePixels, tier: .hero, contentMode: .fit)
+                CoverArtView(id: coverArtId, size: ArtworkTier.hero.decodePixels, tier: .hero, contentMode: .fit, isPlaybackCover: true)
             }
         }
         .frame(width: width, height: width * artworkHeightRatio)

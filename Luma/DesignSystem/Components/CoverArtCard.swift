@@ -24,6 +24,7 @@ struct CoverArtCard: View {
     var placeholderSystemImage: String = "music.note"
     var initialImage: PlatformImage? = nil
     var placeholderTint: Color? = nil
+    var isPlaybackCover = false
 
     /// Pixels requested from the server: twice the point size, so the image stays sharp on @2x screens.
     private var requestedPixels: Int {
@@ -38,7 +39,8 @@ struct CoverArtCard: View {
             cornerRadius: cornerRadius,
             placeholderSystemImage: placeholderSystemImage,
             initialImage: initialImage,
-            placeholderTint: placeholderTint
+            placeholderTint: placeholderTint,
+            isPlaybackCover: isPlaybackCover
         )
         .frame(width: size, height: size)
         .lumaCoverStyle(cornerRadius: cornerRadius)

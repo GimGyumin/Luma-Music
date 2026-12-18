@@ -356,6 +356,12 @@ struct AlbumDetailContentView: View {
 
     var relatedShelfBaseColor: Color { atmosphere.isThemed ? atmosphere.pageColor : plainPageBackground }
 
+    /// Set when the album could not load and no downloaded copy stands in for it.
+    var albumLoadFailure: UserFacingError? {
+        guard mode != .downloadedOnly, let failure = viewModel?.loadFailure, displaySongs().isEmpty else { return nil }
+        return failure
+    }
+
     var albumPage: some View {
         // Keep the themed background and scroll layout mounted throughout the reveal
         // so the native navigation transition and its return snapshot use the same page.
@@ -400,6 +406,18 @@ struct AlbumDetailContentView: View {
         .overlay {
             if !albumContentVisible {
                 AlbumDetailLoadingIndicator(tint: headerSecondaryColor)
+            }
+        }
+        .overlay {
+            // A page that could not load says so on its own, like the artist page,
+            // instead of showing an empty header with a notice under it.
+            if let model = viewModel, let loadError = albumLoadFailure {
+                ZStack {
+                    pageCoverColor.ignoresSafeArea()
+                    LoadFailureView(
+                        title: String(localized: "Unable to Load Album", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
+                        error: loadError) { await model.load() }
+                }
             }
         }
         .refreshable { await viewModel?.load() }
@@ -460,7 +478,7 @@ struct AlbumDetailContentView: View {
         .navigationBarBackButtonHidden(false)
         .toolbarColorScheme(albumNavigationBarColorScheme, for: .navigationBar)
         .toolbar {
-            if albumContentVisible {
+            if albumContentVisible, albumLoadFailure == nil {
                 // Two standard toolbar items in one group: on iOS 26 they share
                 // a single system glass capsule (no hand-built HStack/frames).
                 ToolbarItemGroup(placement: .primaryAction) {

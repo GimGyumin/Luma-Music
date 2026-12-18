@@ -316,7 +316,7 @@ open class AudioPlayer {
             let remaining = playing.lock.withLock {
                 playing.framesState.lastFrameQueued - playing.framesState.played
             }
-            guard Double(remaining) / outputAudioFormat.sampleRate > transition.duration else { return false }
+            guard Double(remaining) / outputAudioFormat.sampleRate > transition.duration + transition.outgoingTrim else { return false }
             next.setTransition(transition)
             return true
         }

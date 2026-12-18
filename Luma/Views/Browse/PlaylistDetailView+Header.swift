@@ -182,7 +182,7 @@ extension PlaylistDetailView {
 
     private func playFromStart(_ queue: [DisplayableSong]) async {
         guard !queue.isEmpty else { return }
-        try? await container?.playerService.play(tracks: queue, startIndex: 0)
+        try? await container?.playAvailable(queue)
     }
 
     /// Round glass control used for every icon button of the hero action bar.

@@ -141,7 +141,7 @@ actor MediaResolver: MediaResolverProtocol {
         }
     }
 
-    /// With the Lossless tier, a stored lossless file above 24-bit/48 kHz is
+    /// With the Lossless tier, a stored lossless file above 24-bit/44.1 kHz is
     /// played by Luma's engine, which renders it at 44.1 kHz. A lossy copy is
     /// left alone.
     private func applyingCDLossless(to source: MediaSource, song: DisplayableSong?) async -> MediaSource {
@@ -151,7 +151,7 @@ actor MediaResolver: MediaResolverProtocol {
         return source.withPlaybackSong(song.convertedToCDLossless(deliveredFormat: nil))
     }
 
-    /// Lossless tier for an original above 24-bit/48 kHz. The server converts
+    /// Lossless tier for an original above 24-bit/44.1 kHz. The server converts
     /// it when it offers the OpenSubsonic `transcoding` extension; otherwise
     /// the original is streamed and Luma's engine converts it.
     private func resolveCDLossless(songID: String, song: DisplayableSong, serverId: UUID,

@@ -5,6 +5,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+import AudioStreaming
 import Foundation
 import Testing
 @testable import Luma
@@ -45,6 +46,7 @@ struct AutoMixPlannerTests {
         autoMix: Bool = true,
         gapless: Bool = false,
         pair: Bool = false,
+        albumPair: Bool = false,
         wired: Bool = true,
         local: Bool = true,
         trackDuration: Double? = nil,
@@ -64,6 +66,7 @@ struct AutoMixPlannerTests {
             isWireless: !wired,
             gaplessEnabled: gapless,
             isGaplessAlbumPair: pair,
+            isAlbumPair: albumPair,
             outgoingWindowStart: windowStart
         )
     }
@@ -76,6 +79,53 @@ struct AutoMixPlannerTests {
         #expect(plan.kind == .gapless)
         #expect(plan.overlapDuration == 0)
         #expect(plan.fallback == nil)
+    }
+
+    /// Frames are 0.5 s: `quietHead`/`quietTail` seconds of -80 dB around a -20 dB body.
+    private func withSilence(_ base: AutoMixAnalysis, head: Double = 0, tail: Double = 0) -> AutoMixAnalysis {
+        var energy = base.energyDB
+        for index in 0..<min(energy.count, Int(head / 0.5)) { energy[index] = -80 }
+        for index in 0..<min(energy.count, Int(tail / 0.5)) { energy[energy.count - 1 - index] = -80 }
+        return AutoMixAnalysis(duration: base.duration, analyzedSeconds: base.analyzedSeconds,
+                               sampleRate: base.sampleRate, tempo: base.tempo, downbeat: base.downbeat,
+                               key: base.key, energyDB: energy, vocalLikelihood: base.vocalLikelihood,
+                               sections: base.sections)
+    }
+
+    @Test func albumPairSeparatedByAGapIsMixed() {
+        let plan = AutoMixPlanner.plan(request(
+            outgoing: withSilence(analysis(bpm: 120), tail: 3), incoming: analysis(bpm: 122),
+            remaining: 12, gapless: true, albumPair: true))
+        #expect(plan.kind == .overlap)
+    }
+
+    @Test func continuousAlbumJoinStaysGaplessWhenThereIsNothingToRemove() {
+        let plan = AutoMixPlanner.plan(request(
+            outgoing: analysis(bpm: 90), incoming: analysis(bpm: 140), gapless: true, albumPair: true))
+        #expect(plan.kind == .gapless)
+        #expect(plan.reason == "album-continuous")
+    }
+
+    @Test func albumJoinWithSilenceIsNotLeftGapless() {
+        let outgoing = withSilence(analysis(bpm: 90), tail: 3)
+        let incoming = withSilence(analysis(bpm: 140), head: 2)
+        let plan = AutoMixPlanner.plan(request(
+            outgoing: outgoing, incoming: incoming, gapless: true, albumPair: true))
+        #expect(plan.kind != .gapless)
+        #expect(AutoMixPlanner.trailingSilence(outgoing) == 3)
+        #expect(AutoMixPlanner.leadingSilence(incoming) == 2)
+    }
+
+    @Test func silentIncomingHeadIsSkippedEvenWithoutABlend() {
+        let hardCut = AutoMixPlan(kind: .hardCut, startRemaining: 0, overlapDuration: 0, incomingStart: 0,
+                                  tempoRate: 1, confidence: 0, reason: "short-track", fallback: nil)
+        let skipped = AutoMixPlanner.execution(for: hardCut, trackDurations: [200, 200], incomingLeadingSilence: 2.5)
+        #expect(skipped.transition?.incomingOffset == 2.5)
+        #expect(skipped.transition?.duration == AutoMixPlanner.silenceHandoverSeconds)
+        #expect(AutoMixPlanner.execution(for: hardCut, trackDurations: [200, 200]).transition == nil)
+        // The engine cannot skip more than six seconds.
+        #expect(AutoMixPlanner.execution(for: hardCut, trackDurations: [200, 200],
+                                         incomingLeadingSilence: 30).transition?.incomingOffset == 6)
     }
 
     @Test func compatibleTracksProduceAnOverlapPlan() throws {
@@ -200,5 +250,160 @@ struct AutoMixPlannerTests {
         #expect(plan.kind == .overlap)
         #expect(abs(plan.startRemaining - 8) < 0.001)
         #expect(plan.reason == "overlap")
+    }
+
+    // MARK: - Music edges, recipes and the final check
+
+    /// A grid of beats at `bpm`, with every second interval off by `jitter` seconds.
+    private func gridded(_ base: AutoMixAnalysis, bpm: Double, jitter: Double = 0, phase: Double = 0) -> AutoMixAnalysis {
+        var result = base
+        let period = 60 / bpm
+        let beats = stride(from: phase, to: base.analyzedSeconds, by: period).enumerated()
+            .map { $1 + ($0.isMultiple(of: 2) ? 0 : jitter) }
+        result.beatGrid = beats
+        result.barGrid = beats.enumerated().filter { $0.offset.isMultiple(of: 4) }.map(\.element)
+        return result
+    }
+
+    private func fadingOut(_ base: AutoMixAnalysis, seconds: Double, to floor: Float) -> AutoMixAnalysis {
+        var energy = base.energyDB
+        let windows = Int(seconds / 0.5)
+        for index in 0..<windows {
+            energy[energy.count - windows + index] = -20 + (floor + 20) * Float(index + 1) / Float(windows)
+        }
+        return AutoMixAnalysis(duration: base.duration, analyzedSeconds: base.analyzedSeconds,
+                               sampleRate: base.sampleRate, tempo: base.tempo, downbeat: base.downbeat,
+                               key: base.key, energyDB: energy, vocalLikelihood: base.vocalLikelihood,
+                               sections: base.sections)
+    }
+
+    @Test func silenceBetweenCompatibleSongsIsRemovedAndTheMusicIsMixed() throws {
+        let plan = AutoMixPlanner.plan(request(
+            outgoing: withSilence(analysis(bpm: 120), tail: 4), incoming: withSilence(analysis(bpm: 120), head: 2),
+            remaining: 12))
+        #expect(plan.kind == .overlap)
+        #expect(plan.outgoingTrim == 4)
+        #expect(plan.incomingStart >= 2)
+        let transition = try #require(AutoMixPlanner.execution(for: plan, trackDurations: [200, 200]).transition)
+        #expect(transition.outgoingTrim == 4)
+        #expect(transition.duration >= 4)
+    }
+
+    /// The trimmed plan is the plan for the same song without the silence.
+    @Test func trimmingMatchesATrackThatNeverHadTheSilence() {
+        let trimmed = AutoMixPlanner.plan(request(
+            outgoing: withSilence(analysis(bpm: 120, analyzeSeconds: 200), tail: 4), incoming: analysis(bpm: 122),
+            remaining: 12))
+        let clean = AutoMixPlanner.plan(request(
+            outgoing: analysis(bpm: 120, analyzeSeconds: 196), incoming: analysis(bpm: 122)))
+        #expect(abs(trimmed.overlapDuration - clean.overlapDuration) < 0.001)
+        #expect(trimmed.reason == clean.reason)
+    }
+
+    @Test func onlyAFallingTailCountsAsAFadeOut() {
+        let fading = fadingOut(analysis(bpm: 120), seconds: 10, to: -48)
+        #expect(AutoMixPlanner.outgoingTrim(fading) > 4)
+        var held = analysis(bpm: 120).energyDB
+        for index in held.indices.suffix(12) { held[index] = -36 }
+        let quietEnding = AutoMixAnalysis(duration: 200, analyzedSeconds: 200, sampleRate: 44_100, tempo: nil,
+                                          downbeat: nil, key: nil, energyDB: held, vocalLikelihood: nil, sections: [])
+        #expect(AutoMixPlanner.outgoingTrim(quietEnding) == 0)
+    }
+
+    /// The blend, the trimmed tail and the skipped head share a 30 s reservoir.
+    @Test func everyTransitionFitsTheReservoir() {
+        for tail in stride(from: 0.0, through: 12, by: 1) {
+            for head in stride(from: 0.0, through: 8, by: 1) {
+                for bpm in [72.0, 120, 170] {
+                    let plan = AutoMixPlanner.plan(request(
+                        outgoing: withSilence(analysis(bpm: bpm), tail: tail),
+                        incoming: withSilence(analysis(bpm: bpm * 1.05), head: head), fade: 12, remaining: 60))
+                    guard let mix = AutoMixPlanner.execution(for: plan, trackDurations: [200, 200],
+                        incomingLeadingSilence: head).transition else { continue }
+                    let held = mix.duration * (1 + max(1, mix.incomingRate)) + mix.outgoingTrim + mix.incomingOffset
+                    #expect(held <= 28.5, "tail \(tail) head \(head) bpm \(bpm): \(held)")
+                }
+            }
+        }
+    }
+
+    @Test func halfTimePairsAreBeatMatched() {
+        let plan = AutoMixPlanner.plan(request(
+            outgoing: gridded(analysis(bpm: 174), bpm: 174), incoming: gridded(analysis(bpm: 87), bpm: 87)))
+        #expect(plan.kind == .overlap)
+        #expect(abs(plan.tempoRate - 1) < 0.001)
+    }
+
+    @Test func aVoiceOverAnInstrumentalIsBrieflyMixed() {
+        let plan = AutoMixPlanner.plan(request(
+            outgoing: analysis(bpm: 120, vocal: 0.95), incoming: analysis(bpm: 120, vocal: 0.05)))
+        #expect(plan.kind == .overlap)
+        #expect(plan.overlapDuration <= AutoMixPlanner.oneVoiceOverlap + 1)
+    }
+
+    @Test func beatsThatMissEachOtherAreNotBeatMatched() {
+        // The tracked grid runs at 126 BPM although the estimate says 120.
+        let plan = AutoMixPlanner.plan(request(
+            outgoing: gridded(analysis(bpm: 120), bpm: 120), incoming: gridded(analysis(bpm: 120), bpm: 138)))
+        #expect(plan.kind == .sequentialFade)
+        #expect(plan.reason == "phase-drift")
+        let steady = AutoMixPlanner.plan(request(
+            outgoing: gridded(analysis(bpm: 120), bpm: 120), incoming: gridded(analysis(bpm: 126), bpm: 126)))
+        #expect(steady.kind == .overlap)
+    }
+
+    private func features(spread: Double = 0.01, energy: Double = 1, quieter: Float = -14, sungOut: Bool = false,
+                          sungIn: Bool = false, tempo: Double = 0.01, key: Int? = 0, bars: Double = 60) -> AutoMixRecipe.Features {
+        .init(beatSpread: spread, energyDifference: energy, quieterSide: quieter, outgoingSung: sungOut,
+              incomingSung: sungIn, tempoDifference: tempo, keyDistance: key, bars: bars)
+    }
+
+    @Test func aPairAlwaysGetsTheSameRecipeAndPairsDiffer() {
+        let seeds = (0..<400).map { AutoMixRecipe.seed(outgoing: "song-\($0)", incoming: "song-\($0 + 1)") }
+        let first = seeds.map { AutoMixRecipe.choose(features(), seed: $0) }
+        #expect(first == seeds.map { AutoMixRecipe.choose(features(), seed: $0) })
+        #expect(Set(first).isSuperset(of: [.bassSwap, .longBlend, .quickSwap, .filterSweep]))
+        #expect(AutoMixRecipe.seed(outgoing: "a", incoming: "b") != AutoMixRecipe.seed(outgoing: "b", incoming: "a"))
+        #expect(AutoMixRecipe.choose(features(), seed: nil) == .bassSwap)
+    }
+
+    @Test func recipesThatDoNotFitAreNeverChosen() {
+        for seed in UInt64(0)..<300 {
+            // No steady beat: nothing that relies on one.
+            #expect(AutoMixRecipe.choose(features(spread: 0.2), seed: seed) == .smooth)
+            // Too few bars, or a voice: no long blend.
+            #expect(AutoMixRecipe.choose(features(bars: 5), seed: seed) != .longBlend)
+            #expect(AutoMixRecipe.choose(features(sungIn: true), seed: seed) != .longBlend)
+            // Quiet passages are not cut across quickly.
+            #expect(AutoMixRecipe.choose(features(quieter: -26), seed: seed) != .quickSwap)
+        }
+    }
+
+    @Test func everyRecipeReachesTheEngineWithItsOwnTreatment() throws {
+        for recipe in AutoMixRecipe.allCases {
+            let plan = AutoMixPlan(kind: .overlap, startRemaining: 8, overlapDuration: 8, incomingStart: 0, tempoRate: 1,
+                                   confidence: 1, reason: "overlap-downbeat", fallback: nil, recipe: recipe)
+            let mix = try #require(AutoMixPlanner.execution(for: plan, trackDurations: [200, 200]).transition)
+            #expect(mix.outgoingSweep == (recipe == .filterSweep))
+            #expect(mix.bassHandover == (recipe != .smooth && recipe != .filterSweep))
+        }
+    }
+
+    @Test func musicRunningThroughAnAlbumJoinStaysGaplessEvenWhenItCouldBeMixed() {
+        let joined = AutoMixPlanner.plan(request(outgoing: analysis(bpm: 120), incoming: analysis(bpm: 120),
+                                                 gapless: true, albumPair: true))
+        #expect(joined.kind == .gapless && joined.reason == "album-continuous")
+        let fading = AutoMixPlanner.plan(request(
+            outgoing: fadingOut(analysis(bpm: 120), seconds: 10, to: -48), incoming: analysis(bpm: 120),
+            remaining: 20, gapless: true, albumPair: true))
+        #expect(fading.kind != .gapless)
+    }
+
+    /// An analysis that stops before the end of the song cannot shorten its end.
+    @Test func aPartialAnalysisNeverTrims() {
+        let partial = withSilence(analysis(bpm: 120, analyzeSeconds: 150), tail: 4)
+        #expect(AutoMixPlanner.outgoingTrim(partial) > 0)
+        #expect(AutoMixPlanner.plan(request(outgoing: partial, incoming: analysis(bpm: 120), remaining: 60,
+                                            trackDuration: 200)).outgoingTrim == 0)
     }
 }

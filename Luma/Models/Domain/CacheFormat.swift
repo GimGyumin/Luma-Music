@@ -12,7 +12,7 @@ nonisolated enum CacheFormat: String, CaseIterable, Identifiable, Sendable, Coda
     case matchStream
     /// "Hi-Res Lossless": the original file, at its own resolution.
     case flacOriginal
-    /// "Lossless": up to 24-bit/48 kHz, as Apple Music's Lossless setting. Streaming only (see `CDLosslessPolicy`).
+    /// "Lossless": up to 24-bit/44.1 kHz. Streaming only (see `CDLosslessPolicy`).
     case losslessCD
     case aac256
     case aac128
@@ -57,7 +57,7 @@ nonisolated enum CacheFormat: String, CaseIterable, Identifiable, Sendable, Coda
         switch self {
         case .matchStream:  return String(localized: "Uses your server's default setting", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
         case .flacOriginal: return String(localized: "Original file without conversion", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
-        case .losslessCD:   return String(localized: "Up to 24-bit/48 kHz", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
+        case .losslessCD:   return String(localized: "Up to 24-bit/44.1 kHz", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
         case .aac256:       return "AAC (256 kbps)"
         case .aac128:       return "AAC (128 kbps)"
         case .opus_128:     return "Opus 128 kbps"

@@ -209,12 +209,13 @@ extension PlayerService {
             if capture, engineCapabilities.supportsOverlappingCrossfade, let source = currentSource,
                !source.isLiveStream, streamTimeOffset == 0,
                !source.isLocal || !nextSource.isLocal,
-               !isAlbumPair, !Self.prefersIntactTransition(current), !Self.prefersIntactTransition(next),
+               !Self.prefersIntactTransition(current), !Self.prefersIntactTransition(next),
                current.duration.isFinite, current.duration > 8 {
                 streaming.setTransitionAnalysisEnabled(true, expectedURL: source.url)
                 pendingStreamAutoMix = PendingStreamAutoMix(outgoingURL: source.url, incomingURL: nextSource.url,
                     expectedDuration: current.duration, incomingDuration: next.duration,
-                    epoch: epoch, accountRevision: accountRevision)
+                    epoch: epoch, accountRevision: accountRevision, isAlbumPair: isAlbumPair,
+                    recipeSeed: AutoMixRecipe.seed(outgoing: current.id, incoming: next.id))
             }
             streaming.queue(url: nextSource.url, headers: nextSource.customHeaders,
                             transition: selectedTransition, gain: pow(10, nextGain / 20),
@@ -242,7 +243,7 @@ extension PlayerService {
 
         // Already-local tracks can use whole-track features. A streamed pair
         // stays queued gaplessly while its ordinary decoders supply the PCM.
-        guard !isAlbumPair, !Self.prefersIntactTransition(current), !Self.prefersIntactTransition(next),
+        guard !Self.prefersIntactTransition(current), !Self.prefersIntactTransition(next),
               currentSource.isLocal, nextSource.isLocal,
               let budget = AutoMixPlanner.analysisBudget(remaining: current.duration - engineProgress()),
               let pair = await Self.analyses(within: budget, current: (currentSource.url, current.id),
@@ -252,8 +253,10 @@ extension PlayerService {
         let plan = AutoMixPlanner.plan(AutoMixRequest(outgoing: outgoing, incoming: incoming,
             fadeDuration: AutoMixPlanner.preferredDuration(outgoing: outgoing), remaining: remaining, trackDuration: outgoing.duration,
             hasNext: true, repeatOne: false, autoMixEnabled: true, supportsOverlap: true,
-            isLocal: true, isWireless: false, gaplessEnabled: true, isGaplessAlbumPair: false))
-        let execution = AutoMixPlanner.execution(for: plan, trackDurations: [current.duration, next.duration])
+            isLocal: true, isWireless: false, gaplessEnabled: true, isGaplessAlbumPair: false,
+            isAlbumPair: isAlbumPair, recipeSeed: AutoMixRecipe.seed(outgoing: current.id, incoming: next.id)))
+        let execution = AutoMixPlanner.execution(for: plan, trackDurations: [current.duration, next.duration],
+                                                 incomingLeadingSilence: AutoMixPlanner.leadingSilence(incoming))
         lastAutoMixDecision = AutoMixPlanner.decision(for: plan, execution: execution)
         Logger.player.info("[AUTOMIX] local style=\(execution.style.rawValue, privacy: .public) reason=\(plan.reason, privacy: .public) duration=\(execution.transition?.duration ?? 0)")
         return execution.transition
@@ -321,13 +324,16 @@ extension PlayerService {
             fadeDuration: AutoMixPlanner.preferredDuration(outgoing: analysis.outgoing), remaining: max(0, input.outgoingDuration - streaming.progress),
             trackDuration: input.outgoingDuration, hasNext: true, repeatOne: false, autoMixEnabled: true,
             supportsOverlap: true, isLocal: false, isWireless: false, gaplessEnabled: true,
-            isGaplessAlbumPair: false, outgoingWindowStart: input.outgoingTailStart))
+            isGaplessAlbumPair: false, isAlbumPair: pending.isAlbumPair, outgoingWindowStart: input.outgoingTailStart,
+            recipeSeed: pending.recipeSeed))
         let execution = AutoMixPlanner.execution(for: plan,
-            trackDurations: [input.outgoingDuration, pending.incomingDuration])
+            trackDurations: [input.outgoingDuration, pending.incomingDuration],
+            incomingLeadingSilence: AutoMixPlanner.leadingSilence(analysis.incoming))
         Logger.player.info("[AUTOMIX] stream style=\(execution.style.rawValue, privacy: .public) reason=\(plan.reason, privacy: .public) duration=\(execution.transition?.duration ?? 0)")
         let applied = execution.transition.map {
             streaming.applyAnalyzedTransition($0, outgoingID: input.outgoingID, incomingID: input.incomingID)
         }
+        if applied == false { Logger.player.info("[AUTOMIX] stream mix arrived too late; gapless join kept") }
         // Diagnostics report a mix only when the renderer accepted it.
         lastAutoMixDecision = applied == false ? nil : AutoMixPlanner.decision(for: plan, execution: execution)
     }

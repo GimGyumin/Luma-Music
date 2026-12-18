@@ -266,6 +266,12 @@ struct PlaylistDetailView: View {
         sortCache.songs(resolvedSongs(vm), sortedBy: songSort)
     }
 
+    /// Set when the playlist could not load and no downloaded copy stands in for it.
+    var playlistLoadFailure: UserFacingError? {
+        guard let failure = viewModel?.loadFailure, resolvedSongs(viewModel).isEmpty else { return nil }
+        return failure
+    }
+
     /// Any copy of this playlist on the device, as rows or as a download record.
     private var hasAnyDownloads: Bool {
         if !downloadRecords.isEmpty { return true }
@@ -290,6 +296,7 @@ struct PlaylistDetailView: View {
             }
         }
         .lumaContentReveal(isReady: !isLoadingSkeleton)
+        .overlay { playlistFailurePage }
         .onAppear { songSort = PlaylistSongSort.load(playlistID: playlistId) }
         .lumaSoftTopScrollEdge()
         .lumaStatusBarScrim(isLightPage: atmosphere.isLight)

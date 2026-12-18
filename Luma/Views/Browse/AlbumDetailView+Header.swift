@@ -239,7 +239,7 @@ extension AlbumDetailContentView {
 
     private func play(_ songs: [DisplayableSong]) {
         guard !songs.isEmpty else { return }
-        Task { try? await container?.playerService.play(tracks: songs, startIndex: 0) }
+        Task { try? await container?.playAvailable(songs) }
     }
 
     /// Remove on the Downloaded page, otherwise the download button; a disabled glyph until the

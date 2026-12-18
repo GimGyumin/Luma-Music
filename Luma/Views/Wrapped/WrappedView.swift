@@ -41,14 +41,9 @@ struct WrappedView: View {
                         .controlSize(.large)
                         .frame(maxWidth: .infinity)
                         .padding(.top, Self.statusTopInset)
-                } else if model.failed {
-                    LoadFailureView(
-                        title: String(localized: "Unable to Load Recap", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
-                        message: String(localized: "Something went wrong. Pull to refresh.", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
-                        isPage: false) { await reload() }
                 } else if let data = model.data, data.totalTracksPlayed > 0 {
                     sections(data)
-                } else {
+                } else if !model.failed {
                     noListensPlaceholder
                 }
                 footnote
@@ -62,6 +57,14 @@ struct WrappedView: View {
         }
         .refreshable { await synchronize(force: true) }
         .miniPlayerBottomMargin()
+        .overlay {
+            if model.failed {
+                LoadFailureView(
+                    title: String(localized: "Unable to Load Recap", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
+                    message: String(localized: "Something went wrong. Pull to refresh.", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)) { await reload() }
+                    .background { PlatformColors.systemBackground.ignoresSafeArea() }
+            }
+        }
         .navigationTitle(screenTitle)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { replayToolbar }

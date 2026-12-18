@@ -22,9 +22,15 @@ nonisolated struct AutoMixRequest: Sendable, Equatable {
     let isWireless: Bool
     let gaplessEnabled: Bool
     let isGaplessAlbumPair: Bool
+    /// The two songs are consecutive tracks of one album. AutoMix still mixes them, but
+    /// keeps the album's own join when it is continuous (no silence to remove, no mix
+    /// worth making).
+    var isAlbumPair: Bool = false
     /// Absolute origin of decoded tail features. Nil denotes whole-track
     /// analysis, whose beat and section coordinates already start at zero.
     var outgoingWindowStart: Double? = nil
+    /// Picks one of the fitting recipes (`AutoMixRecipe.seed`). Nil keeps the standard one.
+    var recipeSeed: UInt64? = nil
 }
 
 /// The planner's decision, with the sequential plan it fell back to.
@@ -53,6 +59,10 @@ nonisolated struct AutoMixPlan: Sendable, Equatable {
     let reason: String
     /// Sequential plan computed from the same request. Never nil for an enabled transition.
     let fallback: CrossfadePlan?
+    /// Seconds left out at the end of the outgoing track. Every other time in the plan is
+    /// relative to where the music ends after that.
+    var outgoingTrim: Double = 0
+    var recipe: AutoMixRecipe = .bassSwap
 
     var isOverlap: Bool { kind == .overlap }
 }
@@ -85,7 +95,87 @@ nonisolated enum AutoMixPlanner {
         return min(12, max(4, beats * tempo.beatPeriod))
     }
 
+    /// Below this a 0.5 s analysis frame counts as silence.
+    static let silenceDB: Float = -50
+    /// An outgoing tail or incoming head must hold this much silence before an
+    /// album join is worth treating as a gap.
+    static let albumSilenceThreshold: Double = 0.5
+    /// The engine skips at most this much of the incoming head (`PCMTransition`).
+    static let maximumIncomingSkip: Double = 6
+    /// The engine drops at most this much of the outgoing tail.
+    static let maximumOutgoingTrim: Double = PCMTransition.maximumOutgoingTrim
+    /// Head silence removed before planning a blend. Beat alignment may skip up to 2 s more.
+    static let maximumPlannedSkip: Double = maximumIncomingSkip - 2
+    /// A streamed pair is analysed with under 25 s left. Blend and trimmed tail together
+    /// stay below this, so the analysis still finishes in time.
+    static let maximumStreamedLead: Double = 16
+    /// Length of the short hand-over used to skip silence when no blend is planned.
+    static let silenceHandoverSeconds: Double = 0.25
+
+    /// Seconds of digital or near silence at the end of the track.
+    static func trailingSilence(_ analysis: AutoMixAnalysis?) -> Double {
+        guard let analysis else { return 0 }
+        let silent = silentTailWindows(analysis)
+        guard silent > 0 else { return 0 }
+        // The last window can be shorter than 0.5 s.
+        return max(0, analysis.analyzedSeconds - Double(analysis.energyDB.count - silent) * 0.5)
+    }
+
+    /// Seconds of silence at the start of the track, capped at what the engine can skip.
+    static func leadingSilence(_ analysis: AutoMixAnalysis?) -> Double {
+        guard let analysis else { return 0 }
+        let seconds = Double(analysis.energyDB.prefix(while: { $0 < silenceDB }).count) * 0.5
+        return min(maximumIncomingSkip, seconds)
+    }
+
     static func plan(_ request: AutoMixRequest) -> AutoMixPlan {
+        let result = trimmedPlan(request)
+        // Music that runs straight through an album join was made that way: segues, live
+        // sets and medleys. Only a gap or a fade-out between the songs is mixed over.
+        guard request.isAlbumPair, request.gaplessEnabled, request.hasNext, !request.repeatOne,
+              result.kind != .gapless else { return result }
+        if outgoingTrim(request.outgoing) >= albumSilenceThreshold
+            || leadingSilence(request.incoming) >= albumSilenceThreshold { return result }
+        return AutoMixPlan(kind: .gapless, startRemaining: 0, overlapDuration: 0,
+                           incomingStart: 0, tempoRate: 1, confidence: 1,
+                           reason: "album-continuous", fallback: nil)
+    }
+
+    /// Plans on the music alone: silence at the join and the faint end of a fade-out are
+    /// taken out first, so the blend meets two sounding passages instead of a gap.
+    private static func trimmedPlan(_ request: AutoMixRequest) -> AutoMixPlan {
+        let mixes = request.autoMixEnabled && request.supportsOverlap && !request.isWireless
+            && request.hasNext && !request.repeatOne && !(request.gaplessEnabled && request.isGaplessAlbumPair)
+        // Silence at the end of a partial analysis says nothing about the end of the song.
+        let covered = (request.outgoingWindowStart ?? 0) + (request.outgoing?.analyzedSeconds ?? 0)
+        let reachesEnd = abs(request.trackDuration - covered) <= 1
+        let trim = mixes && reachesEnd ? min(outgoingTrim(request.outgoing), max(0, request.remaining - minimumOverlap)) : 0
+        let skip = mixes ? min(maximumPlannedSkip, leadingSilence(request.incoming)) : 0
+        let music = AutoMixRequest(
+            outgoing: request.outgoing?.trimmed(tail: trim), incoming: request.incoming?.trimmed(head: skip),
+            fadeDuration: request.fadeDuration, remaining: request.remaining - trim,
+            trackDuration: request.trackDuration - trim, hasNext: request.hasNext, repeatOne: request.repeatOne,
+            autoMixEnabled: request.autoMixEnabled, supportsOverlap: request.supportsOverlap,
+            isLocal: request.isLocal, isWireless: request.isWireless, gaplessEnabled: request.gaplessEnabled,
+            isGaplessAlbumPair: request.isGaplessAlbumPair, isAlbumPair: request.isAlbumPair,
+            outgoingWindowStart: request.outgoingWindowStart, recipeSeed: request.recipeSeed)
+        var limit = longestOverlap(trim: trim, skip: skip + 2)
+        if !request.isLocal { limit = min(limit, maximumStreamedLead - trim) }
+        let plan = basePlan(music, overlapLimit: limit)
+        return AutoMixPlan(
+            kind: plan.kind, startRemaining: plan.startRemaining, overlapDuration: plan.overlapDuration,
+            incomingStart: plan.isOverlap ? plan.incomingStart + skip : plan.incomingStart,
+            tempoRate: plan.tempoRate, confidence: plan.confidence, reason: plan.reason, fallback: plan.fallback,
+            outgoingTrim: plan.kind == .gapless ? 0 : trim, recipe: plan.recipe)
+    }
+
+    /// The incoming tempo as the listener would count it against the outgoing one: half and
+    /// double time share every beat (87 and 174 BPM).
+    static func foldedTempo(_ incoming: Double, against outgoing: Double) -> Double {
+        [incoming, incoming * 2, incoming / 2].min { abs($0 / outgoing - 1) < abs($1 / outgoing - 1) } ?? incoming
+    }
+
+    private static func basePlan(_ request: AutoMixRequest, overlapLimit: Double) -> AutoMixPlan {
         let sequentialRequest = CrossfadeRequest(
             fadeDuration: request.fadeDuration,
             remaining: request.remaining,
@@ -129,18 +219,19 @@ nonisolated enum AutoMixPlanner {
             return plan(from: fallback, reason: "tempo-unreliable")
         }
 
-        let ratio = incomingTempo.bpm / outgoingTempo.bpm
+        let incomingBPM = foldedTempo(incomingTempo.bpm, against: outgoingTempo.bpm)
+        let ratio = incomingBPM / outgoingTempo.bpm
         /// Incoming source frames per output frame while matched.
-        let stretchRate = outgoingTempo.bpm / incomingTempo.bpm
+        let stretchRate = outgoingTempo.bpm / incomingBPM
         guard ratio.isFinite, ratio >= 1 - maximumTempoDifference,
               ratio <= 1 + maximumTempoDifference else {
             return plan(from: fallback, reason: "tempo-mismatch")
         }
 
-        if let distance = AutoMixKey.camelotDistance(
+        let keyDistance = AutoMixKey.camelotDistance(
             outgoing.key ?? AutoMixKey(tonic: 0, isMinor: false, confidence: 0),
-            incoming.key ?? AutoMixKey(tonic: 0, isMinor: false, confidence: 0)
-        ), distance > 2 {
+            incoming.key ?? AutoMixKey(tonic: 0, isMinor: false, confidence: 0))
+        if let keyDistance, keyDistance > 2 {
             return plan(from: fallback, reason: "key-clash")
         }
 
@@ -153,22 +244,42 @@ nonisolated enum AutoMixPlanner {
         guard tailEnergy > -55, headEnergy > -55, abs(tailEnergy - headEnergy) <= 20 else {
             return plan(from: fallback, reason: "energy-incompatible")
         }
+        let barSeconds = outgoingTempo.beatPeriod * Double(max(2, outgoing.downbeat?.beatsPerBar ?? 4))
+        let recipe = AutoMixRecipe.choose(.init(
+            beatSpread: max(outgoing.beatSpread(seconds: maximumOverlap, atEnd: true) ?? 0,
+                            incoming.beatSpread(seconds: maximumOverlap, atEnd: false) ?? 0),
+            energyDifference: Double(abs(tailEnergy - headEnergy)), quieterSide: min(tailEnergy, headEnergy),
+            outgoingSung: sungLevels(outgoing: outgoing, incoming: incoming, overlap: request.fadeDuration)
+                .map { $0.tail >= AutoMixRecipe.sungLikelihood } ?? false,
+            incomingSung: sungLevels(outgoing: outgoing, incoming: incoming, overlap: request.fadeDuration)
+                .map { $0.head >= AutoMixRecipe.sungLikelihood } ?? false,
+            tempoDifference: abs(ratio - 1), keyDistance: keyDistance,
+            bars: min(outgoing.analyzedSeconds, incoming.analyzedSeconds) / barSeconds), seed: request.recipeSeed)
+        let blend = recipe.duration(standard: request.fadeDuration, barSeconds: barSeconds)
+
         // A vocal at the boundary used to reject the overlap outright. A shorter blend that
         // ends before the outgoing vocal tail (or before the incoming vocal starts) is still a
         // clean mix, so search the beat grid downwards for the longest clear window first.
+        // Failing that, one voice over an instrumental passage still works when it is brief;
+        // two voices never do.
         var vocalCap: Double?
-        if vocalCollides(outgoing: outgoing, incoming: incoming, overlap: request.fadeDuration) {
-            guard let clear = longestVocalClearOverlap(
+        var oneVoice = false
+        if vocalCollides(outgoing: outgoing, incoming: incoming, overlap: blend) {
+            if let clear = longestVocalClearOverlap(
                 outgoing: outgoing, incoming: incoming,
-                upperBound: min(maximumOverlap, request.fadeDuration),
+                upperBound: min(maximumOverlap, blend),
                 step: outgoingTempo.beatPeriod
-            ) else {
+            ) {
+                vocalCap = clear
+            } else if !bothSung(outgoing: outgoing, incoming: incoming, overlap: oneVoiceOverlap) {
+                vocalCap = oneVoiceOverlap
+                oneVoice = true
+            } else {
                 return plan(from: fallback, reason: "vocal-overlap")
             }
-            vocalCap = clear
         }
 
-        var overlap = min(maximumOverlap, max(minimumOverlap, request.fadeDuration))
+        var overlap = min(overlapLimit, max(minimumOverlap, blend))
         if let vocalCap { overlap = min(overlap, vocalCap) }
         if let outro = outgoing.sections.last, outro.kind == .outro {
             overlap = min(overlap, max(minimumOverlap, outro.end - outro.start))
@@ -210,7 +321,7 @@ nonisolated enum AutoMixPlanner {
             guard blendStart >= windowStart,
                   abs(remainingCandidate - startRemaining) <= period / 2,
                   remainingCandidate >= max(minimumOverlap, lead + 0.25),
-                  remainingCandidate <= min(request.remaining, maximumOverlap, driftLimit),
+                  remainingCandidate <= min(request.remaining, overlapLimit, driftLimit),
                   trim + remainingCandidate * stretchRate <= incoming.analyzedSeconds else { return false }
             startRemaining = remainingCandidate
             offset = trim
@@ -235,8 +346,19 @@ nonisolated enum AutoMixPlanner {
         }
         // Grid alignment may lengthen the blend by up to half a period; re-check the window
         // that will actually play so alignment cannot reintroduce a vocal collision.
-        if vocalCap != nil, vocalCollides(outgoing: outgoing, incoming: incoming, overlap: startRemaining) {
+        if vocalCap != nil, oneVoice
+            ? bothSung(outgoing: outgoing, incoming: incoming, overlap: startRemaining)
+            : vocalCollides(outgoing: outgoing, incoming: incoming, overlap: startRemaining) {
             return plan(from: fallback, reason: "vocal-overlap")
+        }
+        // Last check on the blend as it will play: beats that miss each other sound worse
+        // than a plain fade.
+        if alignment != "overlap", let outgoingBeats = outgoing.beatGrid, let incomingBeats = incoming.beatGrid,
+           let error = phaseError(outgoingBeats: outgoingBeats, incomingBeats: incomingBeats,
+                                  blendStart: request.trackDuration - startRemaining - windowStart,
+                                  overlap: startRemaining, incomingStart: offset, rate: stretchRate),
+           error > maximumPhaseError {
+            return plan(from: fallback, reason: "phase-drift")
         }
 
         let keyConfidence = min(outgoing.key?.confidence ?? 0.5, incoming.key?.confidence ?? 0.5)
@@ -255,7 +377,8 @@ nonisolated enum AutoMixPlanner {
             tempoRate: rate.isFinite ? rate : 1,
             confidence: confidence,
             reason: alignment,
-            fallback: fallback
+            fallback: fallback,
+            recipe: recipe
         )
     }
 
@@ -276,6 +399,10 @@ nonisolated enum AutoMixPlanner {
         case beatMatched
         /// F: overlap that starts on a bar (downbeat) boundary, with a bass handover.
         case phraseAligned
+        /// Beat-matched variants chosen by `AutoMixRecipe`.
+        case longBlend
+        case quickMix
+        case filterMix
 
         /// Localization key shown in Current Playback.
         var displayKey: String {
@@ -286,6 +413,9 @@ nonisolated enum AutoMixPlanner {
             case .adaptiveCrossfade: "Adaptive crossfade"
             case .beatMatched: "Beat-matched mix"
             case .phraseAligned: "Phrase-aligned mix"
+            case .longBlend: "Long mix"
+            case .quickMix: "Quick mix"
+            case .filterMix: "Filter mix"
             }
         }
     }
@@ -312,32 +442,46 @@ nonisolated enum AutoMixPlanner {
         return max(1, remaining - queueLead)
     }
 
-    static func execution(for plan: AutoMixPlan, trackDurations: [Double]) -> (style: Style, transition: PCMTransition?) {
+    static func execution(for plan: AutoMixPlan, trackDurations: [Double],
+                          incomingLeadingSilence: Double = 0) -> (style: Style, transition: PCMTransition?) {
+        let skip = min(maximumIncomingSkip, max(0, incomingLeadingSilence.isFinite ? incomingLeadingSilence : 0))
+        // A hand-over with no blend would play the incoming track's silent head; a short
+        // blend that starts the song at its first sound takes it out.
+        func direct() -> (style: Style, transition: PCMTransition?) {
+            guard max(skip, plan.outgoingTrim) >= albumSilenceThreshold else { return (.direct, nil) }
+            return (.direct, PCMTransition(duration: silenceHandoverSeconds, incomingOffset: skip,
+                                           allowsShorterOverlap: true, outgoingTrim: plan.outgoingTrim))
+        }
         let trackLimit = trackDurations.filter { $0.isFinite && $0 > 0 }.map { $0 * 0.4 }.min() ?? maximumOverlap
         switch plan.kind {
         case .gapless:
             return (.gapless, nil)
         case .disabled, .hardCut:
-            return (.direct, nil)
+            return direct()
         case .overlap:
-            switch plan.reason {
-            case "overlap-downbeat":
-                return (.phraseAligned, PCMTransition(duration: plan.overlapDuration, incomingOffset: plan.incomingStart,
-                                                      bassHandover: true, incomingRate: plan.tempoRate))
-            case "overlap-beat":
-                return (.beatMatched, PCMTransition(duration: plan.overlapDuration, incomingOffset: plan.incomingStart,
-                                                    bassHandover: true, incomingRate: plan.tempoRate))
-            default:
-                return (.adaptiveCrossfade, PCMTransition(duration: plan.overlapDuration, incomingOffset: plan.incomingStart))
+            guard plan.reason != "overlap" else {
+                return (.adaptiveCrossfade, PCMTransition(duration: plan.overlapDuration, incomingOffset: plan.incomingStart,
+                                                          outgoingTrim: plan.outgoingTrim))
             }
+            let style: Style = switch plan.recipe {
+            case .longBlend: .longBlend
+            case .quickSwap: .quickMix
+            case .filterSweep: .filterMix
+            case .bassSwap, .smooth: plan.reason == "overlap-downbeat" ? .phraseAligned : .beatMatched
+            }
+            return (style, PCMTransition(
+                duration: plan.overlapDuration, incomingOffset: plan.incomingStart,
+                bassHandover: plan.recipe != .smooth && plan.recipe != .filterSweep, incomingRate: plan.tempoRate,
+                outgoingTrim: plan.outgoingTrim, outgoingSweep: plan.recipe == .filterSweep))
         case .sequentialFade:
-            if directReasons.contains(plan.reason) { return (.direct, nil) }
-            guard let fallback = plan.fallback, fallback.kind == .fade else { return (.direct, nil) }
-            var duration = min(fallback.fadeOutDuration, trackLimit, maximumOverlap)
+            if directReasons.contains(plan.reason) { return direct() }
+            guard let fallback = plan.fallback, fallback.kind == .fade else { return direct() }
+            var duration = min(fallback.fadeOutDuration, trackLimit, longestOverlap(trim: plan.outgoingTrim, skip: skip))
             if shortBlendReasons.contains(plan.reason) { duration = min(duration, shortBlendSeconds) }
-            guard duration >= CrossfadePlanner.minimumFadeDuration else { return (.direct, nil) }
+            guard duration >= CrossfadePlanner.minimumFadeDuration else { return direct() }
             let style: Style = fallback.reason == "quiet-tail" ? .silenceAware : .adaptiveCrossfade
-            return (style, PCMTransition(duration: duration, allowsShorterOverlap: true))
+            return (style, PCMTransition(duration: duration, incomingOffset: skip, allowsShorterOverlap: true,
+                                         outgoingTrim: plan.outgoingTrim))
         }
     }
 
@@ -358,10 +502,26 @@ nonisolated enum AutoMixPlanner {
     /// Whether either side of an `overlap`-second blend is likely sung. The analysis frames
     /// are 0.5 s; this is the same test the planner always applied, for a given length.
     static func vocalCollides(outgoing: AutoMixAnalysis, incoming: AutoMixAnalysis, overlap: Double) -> Bool {
+        guard let sung = sungLevels(outgoing: outgoing, incoming: incoming, overlap: overlap) else { return false }
+        return max(sung.tail, sung.head) >= highVocalLikelihood
+    }
+
+    /// Longest blend of one voice over an instrumental passage.
+    static let oneVoiceOverlap: Double = 4
+
+    /// Whether both tracks are likely sung during an `overlap`-second blend.
+    static func bothSung(outgoing: AutoMixAnalysis, incoming: AutoMixAnalysis, overlap: Double) -> Bool {
+        guard let sung = sungLevels(outgoing: outgoing, incoming: incoming, overlap: overlap) else { return false }
+        return min(sung.tail, sung.head) >= AutoMixRecipe.sungLikelihood
+    }
+
+    /// Mean vocal likelihood on each side of an `overlap`-second blend.
+    static func sungLevels(outgoing: AutoMixAnalysis, incoming: AutoMixAnalysis,
+                           overlap: Double) -> (tail: Float, head: Float)? {
         let frames = Int(max(1, (overlap / 0.5).rounded(.up)))
         guard let tail = outgoing.vocalLikelihood.flatMap({ mean($0.suffix(frames)) }),
-              let head = incoming.vocalLikelihood.flatMap({ mean($0.prefix(frames)) }) else { return false }
-        return max(tail, head) >= highVocalLikelihood
+              let head = incoming.vocalLikelihood.flatMap({ mean($0.prefix(frames)) }) else { return nil }
+        return (tail, head)
     }
 
     /// Longest blend, stepping down the outgoing beat grid from `upperBound`, whose window

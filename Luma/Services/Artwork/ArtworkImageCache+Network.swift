@@ -17,7 +17,8 @@ extension ArtworkImageCache {
     /// quality — no server-side `size` downscale and no JPEG re-encode.
     @discardableResult
     func downloadOriginalAndCacheAsHero(
-        coverArtId: String, cacheHero: Bool = true, preparationDirectory: URL? = nil) async -> Bool {
+        coverArtId: String, cacheHero: Bool = true, preparationDirectory: URL? = nil,
+        playbackPriority: Bool = false) async -> Bool {
         guard !Task.isCancelled else { return false }
         let id = coverArtId.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !id.isEmpty else { return false }
@@ -27,7 +28,8 @@ extension ArtworkImageCache {
             _ = await draining.task.value
             guard isCurrent(generation), !Task.isCancelled else { return false }
             return await downloadOriginalAndCacheAsHero(coverArtId: id, cacheHero: cacheHero,
-                                                       preparationDirectory: preparationDirectory)
+                                                       preparationDirectory: preparationDirectory,
+                                                       playbackPriority: playbackPriority)
         }
         let consumer = UUID()
         if originalFlights[key] == nil {
@@ -38,7 +40,8 @@ extension ArtworkImageCache {
                     if owner.originalFlights[key]?.id == flightID { owner.originalFlights[key] = nil }
                 }
                 return await owner.performOriginalDownload(coverArtId: id, cacheHero: cacheHero,
-                                                          preparationDirectory: preparationDirectory)
+                                                          preparationDirectory: preparationDirectory,
+                                                          playbackPriority: playbackPriority)
             }
             originalFlights[key] = OriginalFlight(id: flightID, task: producer, consumers: [])
         }
@@ -85,7 +88,8 @@ extension ArtworkImageCache {
         }
     }
 
-    private func performOriginalDownload(coverArtId: String, cacheHero: Bool, preparationDirectory: URL?) async -> Bool {
+    private func performOriginalDownload(coverArtId: String, cacheHero: Bool, preparationDirectory: URL?,
+                                         playbackPriority: Bool) async -> Bool {
         let key = memoryKey(id: coverArtId, tier: .hero)
         let generation = cacheGeneration
 
@@ -125,14 +129,15 @@ extension ArtworkImageCache {
             }
         }
 
-        let gate = cacheHero ? fetchGate : preparationFetchGate
+        let gate = playbackPriority ? playbackFetchGate : cacheHero ? fetchGate : preparationFetchGate
         guard await gate.acquire() else { return false }
         defer { await gate.release() }
         guard isCurrent(generation), !Task.isCancelled, allowsNetworkDownloads else { return false }
 
         let data: Data
         do {
-            let (bytes, response) = try await artworkSession.data(for: try await artworkRequest(url: serverURL, generation: generation))
+            let session = playbackPriority ? playbackArtworkSession : artworkSession
+            let (bytes, response) = try await session.data(for: try await artworkRequest(url: serverURL, generation: generation))
             if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
                 rememberNetworkFailure(forKey: key, generation: generation, status: http.statusCode)
                 return false
@@ -344,6 +349,8 @@ extension ArtworkImageCache {
             return nil
         }
 
+        // A retry after a temporary failure goes straight to the resized cover below.
+        let originalFailedBefore = failedNetworkLoadUntil[key]?.transient == true
         if shouldSkipNetworkFetch(forKey: key) {
             if tier != .thumb {
                 if let thumb = cached(for: coverArtId, tier: .thumb) { return thumb }
@@ -352,19 +359,25 @@ extension ArtworkImageCache {
             return nil
         }
 
-        if tier == .hero {
+        if tier == .hero, !originalFailedBefore {
             // The first large-surface request joins the same original flight as
             // explicit downloads/library preparation. Store untouched bytes once;
             // only the RAM decode is bounded to the display tier.
-            if await downloadOriginalAndCacheAsHero(coverArtId: coverArtId, cacheHero: true) {
+            if await downloadOriginalAndCacheAsHero(coverArtId: coverArtId, cacheHero: true,
+                                                    playbackPriority: playbackPriority) {
                 return await loadPlainDiskCover(coverArtId: coverArtId, tier: .hero)
             }
             if let hero = cached(for: coverArtId, tier: .hero) { return hero }
-            if let thumb = cached(for: coverArtId, tier: .thumb) { return thumb }
-            return await load(coverArtId: coverArtId, tier: .thumb, allowNetwork: false)
+            // A multi-megabyte original can time out on a slow link every time it is tried.
+            // The server's resized copy is a fraction of that size.
+            guard !Task.isCancelled, isCurrent(generation), failedNetworkLoadUntil[key]?.transient == true else {
+                if let thumb = cached(for: coverArtId, tier: .thumb) { return thumb }
+                return await load(coverArtId: coverArtId, tier: .thumb, allowNetwork: false)
+            }
         }
 
-        guard await fetchGate.acquire() else { return nil }
+        let gate = playbackPriority ? playbackFetchGate : fetchGate
+        guard await gate.acquire() else { return nil }
         // Every path below hands the fetch slot back exactly once.
         let outcome: PlatformImage?
         if !isCurrent(generation) || Task.isCancelled || !allowsNetworkDownloads {
@@ -373,13 +386,18 @@ extension ArtworkImageCache {
             outcome = hit
         } else {
             Logger.artworkCache.debug("[NET-COVER] start id=\(coverArtId, privacy: .public) tier=\(tier.rawValue, privacy: .public) size=\(pixelLimit)px")
-            outcome = await serverFetch(coverArtId: coverArtId, key: key, tier: tier, generation: generation)
+            outcome = await serverFetch(coverArtId: coverArtId, key: key, tier: tier, generation: generation,
+                                        playbackPriority: playbackPriority)
         }
-        await fetchGate.release()
+        await gate.release()
+        if outcome == nil, tier == .hero, isCurrent(generation), !Task.isCancelled {
+            return await load(coverArtId: coverArtId, tier: .thumb, allowNetwork: false)
+        }
         return outcome
     }
 
-    private func serverFetch(coverArtId: String, key: String, tier: ArtworkTier, generation: Int) async -> PlatformImage? {
+    private func serverFetch(coverArtId: String, key: String, tier: ArtworkTier, generation: Int,
+                             playbackPriority: Bool) async -> PlatformImage? {
         guard isCurrent(generation), !Task.isCancelled, allowsNetworkDownloads else { return nil }
         let pixelLimit = tier.decodePixels
         guard let serverURL = await libraryService.coverArtURL(id: coverArtId, size: pixelLimit) else {
@@ -389,7 +407,8 @@ extension ArtworkImageCache {
         let t0 = Date()
         let data: Data
         do {
-            let (bytes, response) = try await artworkSession.data(for: try await artworkRequest(url: serverURL, generation: generation))
+            let session = playbackPriority ? playbackArtworkSession : artworkSession
+            let (bytes, response) = try await session.data(for: try await artworkRequest(url: serverURL, generation: generation))
             if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
                 Logger.artworkCache.warning(
                     "[NET-COVER] failed id=\(coverArtId, privacy: .public) status=\(http.statusCode) duration=\(Int(Date().timeIntervalSince(t0) * 1000))ms"

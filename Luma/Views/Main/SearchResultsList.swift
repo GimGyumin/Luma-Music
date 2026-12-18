@@ -81,6 +81,8 @@ struct SearchResultsList: View {
             }
             if viewModel.isSearching {
                 progressRow
+            } else if showsFailurePage(rows) {
+                EmptyView()
             } else if let error = viewModel.searchError {
                 VStack(spacing: 10) {
                     Text(error.localizedDescription).font(.footnote).foregroundStyle(.secondary)
@@ -117,10 +119,25 @@ struct SearchResultsList: View {
             }
         }
         .listStyle(.plain)
+        .overlay {
+            if showsFailurePage(rows), let error = viewModel.searchError {
+                LoadFailureView(
+                    title: String(localized: "Unable to Load", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
+                    error: error) { await onRetry() }
+                    .background { PlatformColors.systemBackground }
+            }
+        }
         .tint(.primary)
         .scrollDismissesKeyboard(.immediately)
         .sheet(item: $songToAdd) { AddToPlaylistSheet(song: $0) }
         .songCreditsSheet($creditsSong)
+    }
+
+    /// A search that returned nothing but an error takes the whole page; an error while
+    /// loading more keeps the results and its own Retry row.
+    private func showsFailurePage(_ rows: [SearchResultItem]) -> Bool {
+        viewModel.searchError != nil && !viewModel.isSearching && rows.isEmpty
+            && (!showsSuggestions || viewModel.suggestions.isEmpty)
     }
 
     private var progressRow: some View {

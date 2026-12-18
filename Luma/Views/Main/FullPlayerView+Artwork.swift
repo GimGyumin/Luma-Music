@@ -102,7 +102,8 @@ extension FullPlayerView {
     @ViewBuilder
     func fullPlayerCover(id: String, size: Int, tier: ArtworkTier? = nil, showsMotion: Bool = false) -> some View {
         if hasPlaybackItem {
-            CoverArtView(id: id, size: size, tier: tier, initialImage: playerCoverImage(for: id), contentMode: .fill)
+            CoverArtView(id: id, size: size, tier: tier, initialImage: playerCoverImage(for: id), contentMode: .fill,
+                         isPlaybackCover: true)
                 .overlay {
                     if showsMotion, let motion = playerMotion(immersive: false) {
                         MotionArtworkLayer(selection: motion, allowNetwork: motionAllowsNetwork)

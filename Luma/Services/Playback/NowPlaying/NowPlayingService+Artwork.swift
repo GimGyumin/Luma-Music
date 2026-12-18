@@ -304,6 +304,7 @@ extension NowPlayingService {
         // A thumbnail is a useful first frame, not the final full-screen artwork.
         // The grid tier (480 px) is what shelves and grids already decoded, so it is often on disk when the
         // 1200 px hero is not, and it is sharper than the thumbnail.
+        var showsLocalPreview = false
         for coverArtId in candidateIds {
             var sleeve = await artworkImageCache.load(coverArtId: coverArtId, tier: .grid, allowNetwork: false)
             if sleeve == nil { sleeve = await artworkImageCache.load(coverArtId: coverArtId, tier: .thumb, allowNetwork: false) }
@@ -313,6 +314,7 @@ extension NowPlayingService {
                                                      generation: generation, isPreview: true)
                 guard generation == artworkGeneration, isCurrent(snapshot) else { return }
                 if installed { hasArtwork = true }
+                showsLocalPreview = installed
                 // Keep upgrade retries bounded; preview publication must not reset
                 // the failure count each time the same thumbnail is found again.
                 pendingArtwork = (snapshot, snapshot.artworkHeaders)
@@ -322,11 +324,12 @@ extension NowPlayingService {
 
         // Nothing local matched. Only now is a server request justified: each candidate through the
         // shared authenticated pipeline, then the snapshot's own URL below. The 1200 px hero can take
-        // seconds on a slow link, so a 480 px sleeve is fetched beside it and shown as soon as it lands.
-        let earlyPreview = Task { [weak self] in
+        // seconds on a slow link, so a 480 px sleeve is fetched beside it and shown as soon as it lands,
+        // unless a saved copy is already on screen.
+        let earlyPreview = showsLocalPreview ? nil : Task { [weak self] in
             await self?.installEarlyPreview(candidateIds, snapshot: snapshot, generation: generation)
         }
-        defer { earlyPreview.cancel() }
+        defer { earlyPreview?.cancel() }
         for coverArtId in candidateIds {
             guard generation == artworkGeneration, isCurrent(snapshot) else { return }
             guard let fetched = await artworkImageCache.load(

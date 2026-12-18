@@ -294,6 +294,16 @@ struct PlaylistDetailOfflineTests {
         #expect(page.isOffline == true)
     }
 
+    @Test("a playlist with nothing to show says why")
+    func missingPlaylistNamesTheFailure() async {
+        let offline = await loaded(playlistData: nil, isOnline: false)
+        #expect(offline.loadFailure?.id == UserFacingError.noNetwork.id)
+        let failed = await loaded(playlistData: nil, isOnline: true)
+        #expect(failed.loadFailure != nil && failed.loadFailure?.id == failed.error?.id)
+        let saved = await loaded(playlistData: downloadedPlaylist, isOnline: false)
+        #expect(saved.loadFailure == nil)
+    }
+
     // MARK: - Empty success from an edge network (WARP / Cloudflare), which stubs that only throw never exercised
 
     @Test("empty-success playlist response with a downloaded copy loads local, not Empty")

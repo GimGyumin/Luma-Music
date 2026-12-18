@@ -20,6 +20,11 @@ final class PlaylistDetailViewModel {
     var isOffline: Bool = false
     var isLoading = false
     var error: UserFacingError?
+    /// Why the page has nothing to show. Set when a load ends, and kept while the next one
+    /// runs, so a retry does not flash an empty playlist.
+    private(set) var loadFailure: UserFacingError?
+    /// The server that supplied the shown songs. Nil for a downloaded copy.
+    @ObservationIgnored private var liveContentServerID: UUID?
     var isDownloadingPlaylist: Bool = false
     var downloadingIds = Set<String>()
 
@@ -109,6 +114,14 @@ final class PlaylistDetailViewModel {
         return server.canUseServer ? .remote : .downloadedOnly
     }
 
+    private var offlineReason: UserFacingError { server.isOnline ? .serverUnreachable : .noNetwork }
+
+    /// The whole list is already on screen. When the connection drops it stays, with the
+    /// songs the device cannot play dimmed.
+    private var showsLiveContent: Bool {
+        !songs.isEmpty && liveContentServerID != nil && liveContentServerID == server.activeServer?.id
+    }
+
     private func isLive(_ ticket: Int) -> Bool {
         ticket == loadTicket && !Task.isCancelled
     }
@@ -136,11 +149,14 @@ final class PlaylistDetailViewModel {
             await loadServerPlaylist(ticket: ticket)
         case .downloadedOnly:
             isOffline = true
-            await adoptDownloadedCopy(ticket: ticket)
+            if !showsLiveContent { await adoptDownloadedCopy(ticket: ticket) }
         }
 
         if ticket != loadTicket { return }
         isLoading = false
+        if !Task.isCancelled {
+            loadFailure = songs.isEmpty ? error ?? (isOffline ? offlineReason : nil) : nil
+        }
         let stillDownloading = await downloads.isDownloadingPlaylist(sourcePlaylistID)
         if isLive(ticket) { isDownloadingPlaylist = stillDownloading }
     }
@@ -152,13 +168,14 @@ final class PlaylistDetailViewModel {
         guard server.canUseServer else {
             owner = server.activeServer?.username
             isOffline = true
-            await adoptDownloadedCopy(ticket: ticket)
+            if !showsLiveContent { await adoptDownloadedCopy(ticket: ticket) }
             return
         }
 
         let result = await generatedLoader?(forceRefresh)
         guard isLive(ticket, for: identity) else { return }
         guard let built = result else {
+            if showsLiveContent { return }
             let restored = await adoptDownloadedCopy(ticket: ticket)
             if !restored { error = .unexpected }
             return
@@ -170,6 +187,7 @@ final class PlaylistDetailViewModel {
         owner = built.owner
         generatedUpdatedAt = built.updatedAt
         songs = built.tracks.map { track in track.withDownloaded(storedIDs.contains(track.id)) }
+        liveContentServerID = serverID
         rebuildRowTokens()
         isOffline = false
     }
@@ -193,6 +211,7 @@ final class PlaylistDetailViewModel {
             owner = remote.owner
             coverArtId = remote.coverArt
             songs = rows
+            liveContentServerID = serverID
             rebuildRowTokens()
             isOffline = false
 
@@ -209,7 +228,7 @@ final class PlaylistDetailViewModel {
             guard isLive(ticket) else { return }
             // The server could not be reached even though the app believed it was
             // online: show the downloaded copy, if any, before reporting a failure.
-            if await adoptDownloadedCopy(ticket: ticket) { return }
+            if !showsLiveContent, await adoptDownloadedCopy(ticket: ticket) { return }
             guard isLive(ticket) else { return }
             self.error = UserFacingError.from(error)
         }
@@ -227,6 +246,7 @@ final class PlaylistDetailViewModel {
         name = stored.name
         coverArtId = stored.coverArtId
         songs = stored.songs
+        liveContentServerID = nil
         rebuildRowTokens()
         isOffline = true
         return true

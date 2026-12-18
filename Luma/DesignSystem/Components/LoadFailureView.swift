@@ -4,20 +4,38 @@
 import SwiftUI
 import UIKit
 
-/// The title and explanation of an unavailable screen: no symbol, no button.
+/// The title and explanation of an unavailable screen, without a symbol. Offline, a
+/// Settings link follows, as in Music.
 /// Shared by the offline Home screen and every page that fails to load.
 struct LumaUnavailableText: View {
-    let title: String
-    let message: String
+    let copy: LoadFailureCopy
+    var retry: (() async -> Void)? = nil
 
     var body: some View {
-        VStack(spacing: 4) {
-            Text(title)
-                .font(.title3.weight(.semibold))
-                .accessibilityAddTraits(.isHeader)
-            Text(message)
+        VStack(spacing: LumaSpacing.l) {
+            VStack(spacing: 4) {
+                Text(copy.title)
+                    .font(.title3.weight(.semibold))
+                    .accessibilityAddTraits(.isHeader)
+                Text(copy.message)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityActions {
+                if let retry {
+                    Button(String(localized: "Retry", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)) {
+                        Task { await retry() }
+                    }
+                }
+            }
+            if copy.offersSettings {
+                Button(String(localized: "Settings", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)) {
+                    LumaSystemSettings.openAppSettings()
+                }
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .buttonStyle(.borderless)
+            }
         }
         .multilineTextAlignment(.center)
         .frame(maxWidth: 325)
@@ -30,6 +48,8 @@ struct LumaUnavailableText: View {
 nonisolated struct LoadFailureCopy: Equatable {
     let title: String
     let message: String
+    /// The device itself has no connection, which is fixed in Settings.
+    var offersSettings = false
 
     @MainActor
     static func resolve(error: UserFacingError?, isOnline: Bool, isServerReachable: Bool,
@@ -45,11 +65,11 @@ nonisolated struct LoadFailureCopy: Equatable {
         if UIDevice.current.userInterfaceIdiom == .phone {
             return LoadFailureCopy(title: title, message: String(
                 localized: "Your iPhone is not connected to the internet. To connect, turn off Airplane Mode or join a Wi-Fi network.",
-                bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
+                bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale), offersSettings: true)
         }
         return LoadFailureCopy(title: title, message: String(
             localized: "This device is not connected to the internet. To connect, join a Wi-Fi network.",
-            bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
+            bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale), offersSettings: true)
     }
 
     @MainActor
@@ -72,7 +92,7 @@ struct LoadFailureView: View {
     /// A page fills the screen and can be pulled. A section sits inside a
     /// scrolling page that already can.
     var isPage = true
-    var retry: (@MainActor () async -> Void)? = nil
+    var retry: (() async -> Void)? = nil
 
     @Environment(\.appContainer) private var container
 
@@ -82,15 +102,7 @@ struct LoadFailureView: View {
     var body: some View {
         let copy = LoadFailureCopy.resolve(error: error, isOnline: isOnline, isServerReachable: isServerReachable,
                                            title: title, message: message)
-        let text = LumaUnavailableText(title: copy.title, message: copy.message)
-            .accessibilityElement(children: .combine)
-            .accessibilityActions {
-                if let retry {
-                    Button(String(localized: "Retry", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)) {
-                        Task { await retry() }
-                    }
-                }
-            }
+        let text = LumaUnavailableText(copy: copy, retry: retry)
         Group {
             if !isPage {
                 text.frame(maxWidth: .infinity).padding(.vertical, 64)
@@ -100,7 +112,9 @@ struct LoadFailureView: View {
                         text.frame(width: proxy.size.width)
                             .frame(minHeight: proxy.size.height)
                     }
-                    .refreshable { await retry() }
+                    // Its own task: a retry that succeeds removes this view, which
+                    // cancels the refresh action but must not cancel the load.
+                    .refreshable { await Task { await retry() }.value }
                 }
             } else {
                 text.frame(maxWidth: .infinity, maxHeight: .infinity)

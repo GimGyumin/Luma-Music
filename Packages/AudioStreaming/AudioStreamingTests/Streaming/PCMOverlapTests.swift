@@ -119,9 +119,11 @@ final class PCMOverlapTests: XCTestCase {
     }
 
     private func render(_ ring: [Float], outgoing: Int, incoming: Int, frames: Int,
-                        gains: (Float, Float) = (1, 1), blockSize: Int = 256, bassHandover: Bool = false) -> [Float] {
+                        gains: (Float, Float) = (1, 1), blockSize: Int = 256, bassHandover: Bool = false,
+                        sweep: Bool = false) -> [Float] {
         var overlap = PCMOverlap(outgoing: AudioEntryId(id: "outgoing"), incoming: AudioEntryId(id: "incoming"),
-                                 frames: frames, incomingOffset: 0, sampleRate: sampleRate, bassHandover: bassHandover)
+                                 frames: frames, incomingOffset: 0, sampleRate: sampleRate, bassHandover: bassHandover,
+                                 outgoingSweep: sweep)
         let capacity = ring.count / 2
         var output = [Float](repeating: 0, count: frames * 2)
         ring.withUnsafeBufferPointer { samples in
@@ -173,6 +175,27 @@ final class PCMOverlapTests: XCTestCase {
         let odd = render(ring, outgoing: 0, incoming: frames, frames: frames, blockSize: 97, bassHandover: true)
         let difference = zip(large, odd).map { abs($0 - $1) }.max() ?? 0
         XCTAssertLessThan(difference, 1e-4)
+    }
+
+    /// The sweep takes the outgoing bass out early, keeps its treble, and never touches the
+    /// incoming track.
+    func testOutgoingSweepThinsOnlyTheOutgoingTrack() {
+        let frames = Int(sampleRate * 4)
+        let ring = handoverRing(frames: frames)
+        let plain = render(ring, outgoing: 0, incoming: frames, frames: frames)
+        let swept = render(ring, outgoing: 0, incoming: frames, frames: frames, sweep: true)
+        let window = Int(sampleRate * 0.5)
+        func ratio(_ hz: Double, at position: Double) -> Double {
+            let from = Int(Double(frames) * position)
+            return power(swept, frequency: hz, from: from, count: window)
+                / power(plain, frequency: hz, from: from, count: window)
+        }
+        XCTAssertLessThan(ratio(55, at: 0.55), 0.2)
+        XCTAssertGreaterThan(ratio(3000, at: 0.55), 0.6)
+        XCTAssertEqual(ratio(82, at: 0.55), 1, accuracy: 0.1)
+        XCTAssertEqual(ratio(2000, at: 0.55), 1, accuracy: 0.1)
+        let odd = render(ring, outgoing: 0, incoming: frames, frames: frames, blockSize: 97, sweep: true)
+        XCTAssertLessThan(zip(swept, odd).map { abs($0 - $1) }.max() ?? 0, 1e-4)
     }
 
     /// Before the midpoint the incoming bass is held back; after it, the outgoing bass is.

@@ -114,6 +114,11 @@ final class AlbumDetailViewModel {
     /// Core album metadata and tracks are ready to render. Secondary description,
     /// label and "more by" enrichment may continue after this becomes true.
     var isPrimaryContentReady = false
+    /// Why the page has nothing to show. Set when a load ends, and kept while the next one
+    /// runs, so a retry does not flash an empty album.
+    private(set) var loadFailure: UserFacingError?
+    /// The account whose server supplied the shown tracks. Nil for a downloaded copy.
+    @ObservationIgnored private var serverContentIdentity: ServerRequestIdentity?
     var error: UserFacingError?
     var isDownloadingAlbum: Bool = false
     private(set) var submittedAlbumDownload = false
@@ -210,6 +215,7 @@ final class AlbumDetailViewModel {
             if generation == loadGeneration {
                 activeLoadKey = nil
                 isLoading = false
+                if !Task.isCancelled { loadFailure = currentLoadFailure(key) }
                 if !Task.isCancelled, key == LoadKey(serverState), isPrimaryContentReady, error == nil,
                    !key.networkAvailable || !key.isReachable || !isOffline {
                     completedLoadKey = key
@@ -221,8 +227,14 @@ final class AlbumDetailViewModel {
             await loadFromAPI(generation: generation, key: key)
         } else {
             isOffline = true
-            // No download while offline is an empty library result, not an API failure.
-            await loadFromLocal(generation: generation, key: key)
+            if showsServerContent(for: key), let serverID = key.identity?.serverID {
+                // The album is already open: keep its track list and only dim what the
+                // device cannot play, instead of dropping those rows.
+                await refreshDownloadBadges(serverId: serverID, generation: generation, key: key)
+            } else {
+                // No download while offline is an empty library result, not an API failure.
+                await loadFromLocal(generation: generation, key: key)
+            }
         }
 
         guard isCurrentLoad(generation, key: key) else { return }
@@ -231,6 +243,17 @@ final class AlbumDetailViewModel {
         let downloading = await downloadService.isDownloadingAlbum(displayAlbumID)
         guard isCurrentLoad(generation, key: key), badgeRevision == downloadBadgeRevision else { return }
         isDownloadingAlbum = downloading
+    }
+
+    private func showsServerContent(for key: LoadKey) -> Bool {
+        !songs.isEmpty && serverContentIdentity != nil && serverContentIdentity == key.identity
+    }
+
+    private func currentLoadFailure(_ key: LoadKey) -> UserFacingError? {
+        guard songs.isEmpty, !isPrimaryContentReady else { return nil }
+        if let error { return error }
+        guard isOffline else { return nil }
+        return key.networkAvailable ? .serverUnreachable : .noNetwork
     }
 
     private func isCurrentLoad(_ generation: Int, key: LoadKey) -> Bool {
@@ -298,8 +321,9 @@ final class AlbumDetailViewModel {
                 return
             }
             // Server unreachable (airplane mode with stale isOnline, VPN-satisfied path,
-            // server down): fall back to the downloaded copy before surfacing an error.
-            if await loadFromLocal(generation: generation, key: key) { return }
+            // server down): fall back to the downloaded copy before surfacing an error,
+            // unless the whole album is already on screen.
+            if !showsServerContent(for: key), await loadFromLocal(generation: generation, key: key) { return }
             guard isCurrentLoad(generation, key: key) else { return }
             self.error = UserFacingError.from(error)
         }
@@ -346,6 +370,7 @@ final class AlbumDetailViewModel {
         coverArtId = album.coverArt
         artistId = album.artistId
         songs = displayedSongs
+        serverContentIdentity = key.identity
         invalidateAtmosAlternatives()
         isOffline = false
         isPrimaryContentReady = true
@@ -538,6 +563,7 @@ final class AlbumDetailViewModel {
               isCurrentLoad(generation, key: key), !offlineCopy.songs.isEmpty else { return false }
         let offlineTracks = offlineCopy.songs
         songs = offlineTracks
+        serverContentIdentity = nil
         songCount = offlineTracks.count
         albumName = offlineCopy.albumName
         artistName = offlineCopy.artistName

@@ -4,15 +4,15 @@ import XCTest
 @testable import AudioStreaming
 
 final class RenderedCrossfadeTests: XCTestCase {
-    private func fixture(rate: Double, hz: Double, channels: AVAudioChannelCount) throws -> URL {
+    private func fixture(rate: Double, hz: Double, channels: AVAudioChannelCount, silentTail: Double = 0) throws -> URL {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".wav")
         let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: rate, channels: channels))
-        let length = AVAudioFrameCount(rate * 3)
+        let length = AVAudioFrameCount(rate * (3 + silentTail))
         let pcm = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: length))
         pcm.frameLength = length
         let samples = try XCTUnwrap(pcm.floatChannelData)
         for frame in 0..<Int(length) {
-            let value = Float(0.0003 * sin(2 * .pi * hz * Double(frame) / rate))
+            let value = Double(frame) < rate * 3 ? Float(0.0003 * sin(2 * .pi * hz * Double(frame) / rate)) : 0
             for channel in 0..<Int(channels) { samples[channel][frame] = value }
         }
         let file = try AVAudioFile(forWriting: url, settings: format.settings)
@@ -80,6 +80,50 @@ final class RenderedCrossfadeTests: XCTestCase {
         XCTAssertLessThan(before.1, after.1 * 0.05)
         XCTAssertLessThan(after.0, before.0 * 0.05)
         print("Overlap at \(rate) Hz: duration \(Double(end - start) / rate) s, amplitudes before=\(before), mix=\(mixed), after=\(after)")
+    }
+
+    /// A silent tail is not played: the blend ends where the music does, the next track
+    /// follows at once, and its head is consumed exactly once.
+    func testTrimmedOutgoingTailIsNeverHeard() async throws {
+        let first = try fixture(rate: 44_100, hz: 400, channels: 2, silentTail: 1.5)
+        let second = try fixture(rate: 44_100, hz: 800, channels: 2)
+        defer { for url in [first, second] { try? FileManager.default.removeItem(at: url) } }
+        let player = AudioPlayer()
+        let lock = NSLock()
+        var capture: [Float] = []
+        capture.reserveCapacity(500_000)
+        var sampleRate = 44_100.0
+        player.frameFiltering.add(entry: "trim-test") { pcm, _ in
+            guard let samples = pcm.floatChannelData?[0] else { return }
+            lock.withLock {
+                guard capture.count + Int(pcm.frameLength) <= 500_000 else { return }
+                sampleRate = pcm.format.sampleRate
+                capture.append(contentsOf: UnsafeBufferPointer(start: samples, count: Int(pcm.frameLength)))
+            }
+        }
+        defer { player.stop(); player.frameFiltering.remove(entry: "trim-test") }
+        player.play(url: first)
+        let ready = ContinuousClock.now.advanced(by: .seconds(5))
+        while player.progress < 0.1 && ContinuousClock.now < ready {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        player.queue(url: second, headers: [:], transition: PCMTransition(duration: 1, outgoingTrim: 1.5))
+        let deadline = ContinuousClock.now.advanced(by: .seconds(12))
+        while ContinuousClock.now < deadline, player.state != .stopped {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertEqual(player.state, .stopped)
+        let (pcm, rate) = lock.withLock { (capture, sampleRate) }
+        let start = try XCTUnwrap(pcm.firstIndex { abs($0) > 0.000015 })
+        let end = try XCTUnwrap(pcm.lastIndex { abs($0) > 0.000015 })
+        // 3 s of music, then 3 s of the next song, overlapping by 1 s. Without the trim: 6.5 s.
+        XCTAssertEqual(Double(end - start) / rate, 5, accuracy: Double(maxFramesPerSlice) / rate + 0.02)
+        // No gap anywhere: every 20 ms between the two ends carries signal.
+        let step = Int(rate * 0.02)
+        for from in stride(from: start, to: end - step, by: step) {
+            XCTAssertGreaterThan(pcm[from..<(from + step)].map(abs).max() ?? 0, 0.000015,
+                                 "silence at \(Double(from - start) / rate) s")
+        }
     }
 
     func testRemovingBufferedSuccessorWhileOverlappingDoesNotPromoteIt() async throws {

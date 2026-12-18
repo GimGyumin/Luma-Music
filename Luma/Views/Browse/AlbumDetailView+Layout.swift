@@ -272,11 +272,9 @@ extension AlbumDetailContentView {
                 title: String(localized: "No Downloaded Tracks", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
                 subtitle: String(localized: "No tracks from this album have been downloaded.", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
             )
-        } else if let loadError = model.error {
-            LoadFailureView(
-                title: String(localized: "Unable to Load Album", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
-                error: loadError,
-                isPage: false) { await model.load() }
+        } else if albumLoadFailure != nil {
+            // The whole page says so (see `albumPage`).
+            EmptyView()
         } else {
             EmptyStateView(
                 systemImage: "music.note",
@@ -309,7 +307,7 @@ extension AlbumDetailContentView {
             onTap: { index in
                 Task {
                     do {
-                        try await container?.playerService.play(tracks: tracks, startIndex: index)
+                        try await container?.playAvailable(tracks, startIndex: index)
                     } catch {
                         Logger.player.error("[PLAYBACK] play failed: \(error.logSummary, privacy: .public)")
                     }

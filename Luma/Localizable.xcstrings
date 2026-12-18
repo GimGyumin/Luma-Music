@@ -16666,22 +16666,6 @@
         }
       }
     },
-    "Lossless streaming uses more data. Lossless plays up to 24-bit/48 kHz. Hi-Res Lossless plays the original file, including high-resolution audio, and turns off AutoMix and Crossfade. Availability depends on your server, connection, and audio device." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lossless streaming uses more data. Lossless plays up to 24-bit/48 kHz. Hi-Res Lossless plays the original file, including high-resolution audio, and turns off AutoMix and Crossfade. Availability depends on your server, connection, and audio device."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "무손실 스트리밍은 더 많은 데이터를 사용합니다. 무손실은 최대 24비트/48kHz로 재생합니다. 고해상도 무손실은 고해상도 음원을 포함한 원본 파일을 그대로 재생하며, 이때는 AutoMix와 크로스페이드를 사용할 수 없습니다. 지원 여부는 서버, 연결 상태, 오디오 기기에 따라 다릅니다."
-          }
-        }
-      }
-    },
     "Lossless streaming uses more data. The original file determines the format, bit depth, and sample rate, including high-resolution audio. Availability depends on your server, connection, and audio device." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -33930,22 +33914,6 @@
         }
       }
     },
-    "Up to 24-bit/48 kHz" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Up to 24-bit/48 kHz"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "최대 24비트/48kHz"
-          }
-        }
-      }
-    },
     "Updated %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -36726,6 +36694,138 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "피드백 보내기"
+          }
+        }
+      }
+    },
+    "Unable to Play" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unable to Play"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "재생할 수 없음"
+          }
+        }
+      }
+    },
+    "There was a problem playing this song. Try again later." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "There was a problem playing this song. Try again later."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 노래를 재생하는 도중 문제가 발생했습니다. 나중에 다시 시도하십시오."
+          }
+        }
+      }
+    },
+    "Up to 24-bit/44.1 kHz" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Up to 24-bit/44.1 kHz"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "최대 24비트/44.1kHz"
+          }
+        }
+      }
+    },
+    "Lossless streaming uses more data. Lossless plays up to 24-bit/44.1 kHz. Hi-Res Lossless plays the original file, including high-resolution audio, and turns off AutoMix and Crossfade. Availability depends on your server, connection, and audio device." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lossless streaming uses more data. Lossless plays up to 24-bit/44.1 kHz. Hi-Res Lossless plays the original file, including high-resolution audio, and turns off AutoMix and Crossfade. Availability depends on your server, connection, and audio device."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "무손실 스트리밍은 더 많은 데이터를 사용합니다. 무손실은 최대 24비트/44.1kHz로 재생합니다. 고해상도 무손실은 고해상도 음원을 포함한 원본 파일을 그대로 재생하며, 이때는 AutoMix와 크로스페이드를 사용할 수 없습니다. 지원 여부는 서버, 연결 상태, 오디오 기기에 따라 다릅니다."
+          }
+        }
+      }
+    },
+    "Long mix" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Long mix"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "긴 믹스"
+          }
+        }
+      }
+    },
+    "Quick mix" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quick mix"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "짧은 믹스"
+          }
+        }
+      }
+    },
+    "Filter mix" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filter mix"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "필터 믹스"
+          }
+        }
+      }
+    },
+    "Not available offline" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not available offline"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "오프라인에서 재생할 수 없음"
           }
         }
       }

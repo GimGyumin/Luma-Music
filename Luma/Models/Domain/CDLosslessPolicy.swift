@@ -11,9 +11,8 @@ nonisolated struct LosslessConversionSource: Hashable, Codable, Sendable {
     let audioFormat: String?
 }
 
-/// The streaming "Lossless" tier: lossless audio up to 24-bit/48 kHz, the
-/// ceiling Apple Music gives its Lossless setting (MusicKit `AudioVariant.lossless`;
-/// Hi-Res Lossless goes to 24-bit/192 kHz).
+/// The streaming "Lossless" tier: lossless audio up to 24-bit/44.1 kHz, the
+/// rate Luma's own engine renders at (Hi-Res Lossless goes to 24-bit/192 kHz).
 ///
 /// A lossless original above that is converted, by the server when it supports
 /// the OpenSubsonic `transcoding` extension, otherwise by Luma's own audio
@@ -21,13 +20,13 @@ nonisolated struct LosslessConversionSource: Hashable, Codable, Sendable {
 /// then blend with AutoMix or Crossfade. "Hi-Res Lossless"
 /// (`CacheFormat.flacOriginal`) keeps the original instead.
 nonisolated enum CDLosslessPolicy {
-    static let sampleRate = 48_000
+    static let sampleRate = 44_100
     static let bitDepth = 24
     /// The rate Luma's own engine (AudioStreaming) renders every song at, so the
     /// rate an on-device conversion actually delivers.
     static let deviceRenderSampleRate = 44_100
 
-    /// A stereo lossless original above 24-bit/48 kHz. Spatial, Dolby and
+    /// A stereo lossless original above 24-bit/44.1 kHz. Spatial, Dolby and
     /// multichannel audio are never converted.
     static func needsConversion(_ song: DisplayableSong?) -> Bool {
         guard let song, song.conversionSource == nil, !AudioQualityClassifier.shouldSkipTranscoding(song) else { return false }

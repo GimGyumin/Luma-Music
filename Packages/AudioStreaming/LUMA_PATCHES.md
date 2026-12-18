@@ -65,3 +65,14 @@ iTunSMPB files. Only a single non-empty edit is used, total trim is capped at
 10% of the track, and the fallback is never used when a packet table exists, so
 a file carrying both is not trimmed twice (TN2258, QuickTime appendix G).
 `FileAudioSource.fileURL` and `AudioEntry.localFileURL` expose the local path.
+
+AudioPlayerRenderProcessor / PCMTransition (2026-12-19): `PCMTransition.outgoingTrim`
+(0–8 s) ends the outgoing entry early. The overlap is anchored to the last frame less the
+trim, the trimmed frames are released from the ring with the hand-over and count as
+played, so the entry finishes normally. `applyAnalyzedTransition` needs `duration +
+outgoingTrim` of audio left. `PCMTransition.outgoingSweep` replaces the bass handover with a
+one-pole high-pass on the outgoing track whose coefficient depends only on the frame
+position, so the output does not depend on the block size. As with the bass handover, the
+peak look-ahead starts from the current filter state and is an estimate. Tests:
+`RenderedCrossfadeTests.testTrimmedOutgoingTailIsNeverHeard`,
+`PCMOverlapTests.testOutgoingSweepThinsOnlyTheOutgoingTrack`.

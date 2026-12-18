@@ -579,7 +579,8 @@ struct TrackInfoSection: View {
                 CoverArtView(
                     id: artworkID,
                     size: 160,
-                    contentMode: .fill
+                    contentMode: .fill,
+                    isPlaybackCover: true
                 )
             } else {
                 MusicPlaceholderArtwork()

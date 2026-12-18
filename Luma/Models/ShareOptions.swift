@@ -6,7 +6,7 @@
 import Foundation
 
 /// What visitors of a share link stream. Raw values are persisted.
-enum ShareQuality: String, CaseIterable, Sendable {
+nonisolated enum ShareQuality: String, CaseIterable, Sendable {
     case original
     case kbps320
     case kbps192

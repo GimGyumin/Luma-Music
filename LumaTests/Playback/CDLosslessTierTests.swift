@@ -13,14 +13,14 @@ struct CDLosslessTierTests {
                         samplingRate: rate, channelCount: channels)
     }
 
-    /// The Lossless tier follows Apple Music's Lossless ceiling, 24-bit/48 kHz.
-    @Test func onlyLosslessAbove24Bit48kIsConverted() {
+    /// The Lossless tier follows Apple Music's ceiling, 24-bit/44.1 kHz.
+    @Test func onlyLosslessAbove24Bit441kIsConverted() {
         #expect(CDLosslessPolicy.needsConversion(song("flac", depth: 24, rate: 96_000)))
         #expect(CDLosslessPolicy.needsConversion(song("flac", depth: 24, rate: 88_200)))
         #expect(CDLosslessPolicy.needsConversion(song("wav", depth: 32, rate: 48_000)))
-        #expect(!CDLosslessPolicy.needsConversion(song("flac", depth: 24, rate: 48_000)))
+        #expect(CDLosslessPolicy.needsConversion(song("flac", depth: 24, rate: 48_000)))
         #expect(!CDLosslessPolicy.needsConversion(song("flac", depth: 24, rate: 44_100)))
-        #expect(!CDLosslessPolicy.needsConversion(song("alac", depth: 16, rate: 48_000)))
+        #expect(CDLosslessPolicy.needsConversion(song("alac", depth: 16, rate: 48_000)))
         #expect(!CDLosslessPolicy.needsConversion(song("flac", depth: 16, rate: 44_100)))
         #expect(!CDLosslessPolicy.needsConversion(song("mp3", depth: nil, rate: 44_100)))
         #expect(!CDLosslessPolicy.needsConversion(song("flac", depth: 24, rate: 96_000, channels: 6)))
@@ -40,13 +40,13 @@ struct CDLosslessTierTests {
 
     @Test func serverConversionReportsWhatTheServerDelivers() {
         let original = song("flac", depth: 24, rate: 96_000)
-        let played = original.convertedToCDLossless(deliveredFormat: "flac", deliveredSampleRate: 48_000,
+        let played = original.convertedToCDLossless(deliveredFormat: "flac", deliveredSampleRate: 44_100,
                                                     deliveredBitDepth: 24)
-        #expect(played.samplingRate == 48_000 && played.bitDepth == 24)
+        #expect(played.samplingRate == 44_100 && played.bitDepth == 24)
         // A server claiming more than the tier is clamped to the tier.
         let clamped = original.convertedToCDLossless(deliveredFormat: "flac", deliveredSampleRate: 96_000,
                                                      deliveredBitDepth: 32)
-        #expect(clamped.samplingRate == 48_000 && clamped.bitDepth == 24)
+        #expect(clamped.samplingRate == 44_100 && clamped.bitDepth == 24)
     }
 
     @Test func convertedStreamCanBlendButTheHiResOriginalCannot() {
@@ -70,10 +70,11 @@ struct CDLosslessTierTests {
         }
         #expect(CDLosslessPolicy.accepts(try decision("flac", rate: 44_100, depth: 16)))
         #expect(CDLosslessPolicy.accepts(try decision("alac", rate: 44_100, depth: 16)))
-        #expect(CDLosslessPolicy.accepts(try decision("flac", rate: 48_000, depth: 24)))
+        #expect(CDLosslessPolicy.accepts(try decision("flac", rate: 44_100, depth: 24)))
+        #expect(!CDLosslessPolicy.accepts(try decision("flac", rate: 48_000, depth: 24)))
         #expect(!CDLosslessPolicy.accepts(try decision("aac", rate: 44_100, depth: 16)))
         #expect(!CDLosslessPolicy.accepts(try decision("flac", rate: 96_000, depth: 24)))
-        #expect(!CDLosslessPolicy.accepts(try decision("flac", rate: 48_000, depth: 32)))
+        #expect(!CDLosslessPolicy.accepts(try decision("flac", rate: 44_100, depth: 32)))
         #expect(!CDLosslessPolicy.accepts(try decision("flac", rate: 44_100, depth: 16, proto: "hls")))
         #expect(!CDLosslessPolicy.accepts(try decision("flac", rate: 44_100, depth: 16, params: nil)))
     }

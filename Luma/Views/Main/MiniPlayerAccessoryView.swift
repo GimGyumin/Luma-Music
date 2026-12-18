@@ -15,6 +15,7 @@ struct MiniPlayerAccessoryView: View {
     var usesSystemAccessory = false
     @Environment(\.appContainer) private var container
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     /// What one pass over the bar needs to know about the current item, resolved once
     /// and handed to every layout.
@@ -36,8 +37,9 @@ struct MiniPlayerAccessoryView: View {
     // System semantic colours, so the accessory's own appearance and contrast settings apply.
     private var primaryInk: Color { .primary }
     private var secondaryInk: Color { .secondary }
+    /// The inner display of iPhone Duo gets the same bar, so its buttons keep 44 pt.
     private var usesIPadLayout: Bool {
-        LumaDashboardLayout.usesIPadLayout(for: sizeClass)
+        LumaDashboardLayout.usesRegularCanvas(horizontal: sizeClass, vertical: verticalSizeClass)
     }
 
     /// The system tab accessory supplies its own chrome; otherwise the bar draws a capsule.
@@ -613,7 +615,7 @@ struct MiniPlayerAccessoryView: View {
                 .frame(width: side, height: side)
                 .clipShape(RoundedRectangle(cornerRadius: side * 0.22, style: .continuous))
         } else {
-            CoverArtCard(id: coverID, size: side, cornerRadius: side * 0.22)
+            CoverArtCard(id: coverID, size: side, cornerRadius: side * 0.22, isPlaybackCover: true)
                 .opacity(isActive ? 1.0 : 0.5)
         }
     }

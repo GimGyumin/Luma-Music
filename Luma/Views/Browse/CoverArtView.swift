@@ -53,6 +53,8 @@ struct CoverArtView: View {
     var placeholderTint: Color? = nil
     /// A verified external image that must replace the server cover for this surface.
     var overrideImage: PlatformImage? = nil
+    /// The cover of the playing song: it does not wait behind other covers.
+    var isPlaybackCover = false
 
     var body: some View {
         if let overrideImage {
@@ -92,6 +94,7 @@ private struct CoverArtLoadingSurface: View {
     let fillsFrame: Bool
     let reveal: CoverArtReveal?
     let placeholderTint: Color?
+    let isPlaybackCover: Bool
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.appContainer) private var container
@@ -122,6 +125,7 @@ private struct CoverArtLoadingSurface: View {
         fillsFrame = spec.fillsFrame
         reveal = spec.reveal
         placeholderTint = spec.placeholderTint
+        isPlaybackCover = spec.isPlaybackCover
         _shownImage = State(initialValue: spec.initialImage)
         // A caller-provided image is its best guess for THIS id, so mark it displayed for `id`:
         // it is upgraded by the load step online, but kept (not cleared) when offline.
@@ -207,9 +211,19 @@ private struct CoverArtLoadingSurface: View {
             // left full-width album pages permanently enlarged from the 240px tier.
             if wanted == .thumb, shownImageId == id, shownImage != nil { return }
 
+            // The player shows a mid-size cover while the full one downloads. The lock screen
+            // asks for the same one, so both share a single request.
+            if isPlaybackCover, wanted == .hero, shownImageId != id || shownImage == nil,
+               let preview = await artworkCache.load(coverArtId: id, tier: .grid, allowNetwork: mayUseNetwork,
+                                                     playbackPriority: true) {
+                guard !Task.isCancelled else { return }
+                show(preview, for: id, animated: true)
+            }
+
             // 3. Tiered load (RAM → disk `{id}@{tier}` → optional network). Always go through the
             //    cache so disk decode is gated — never ungated ImageIO from this view.
-            if let fetched = await artworkCache.loadVisibleArtwork(coverArtId: id, tier: wanted, allowNetwork: mayUseNetwork) {
+            if let fetched = await artworkCache.loadVisibleArtwork(coverArtId: id, tier: wanted, allowNetwork: mayUseNetwork,
+                                                                     playbackPriority: isPlaybackCover) {
                 guard !Task.isCancelled else { return }
                 show(fetched, for: id, animated: true)
                 // A thumbnail standing in for a large cover is upgraded later.

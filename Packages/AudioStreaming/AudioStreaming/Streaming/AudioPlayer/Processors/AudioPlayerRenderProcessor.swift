@@ -108,6 +108,7 @@ final class AudioPlayerRenderProcessor: NSObject {
         var totalFramesCopied: UInt32 = 0
         var consumedHeadFrames = 0
         var overlappedHeadFrames = 0
+        var trimmedTailFrames = 0
         let cancellingNext = nextEntry?.cancelled.value == true
         if used > 0, !waitForBuffer, let playingEntry, state.contains(.running), state != .paused {
             let capacity = Int(bufferContext.totalFrameCount)
@@ -116,7 +117,7 @@ final class AudioPlayerRenderProcessor: NSObject {
             }
             let available = Int(used)
             let requested = Int(inNumberFrames)
-            let currentFrames = min(requested, available, boundary ?? available)
+            var currentFrames = min(requested, available, boundary ?? available)
             var overlap = rendererContext.overlap
             if cancellingNext || overlap?.outgoing != playingEntry.id || overlap?.incoming != nextEntry?.id {
                 overlap = nil
@@ -127,23 +128,30 @@ final class AudioPlayerRenderProcessor: NSObject {
                 // The fixed fade may enter late if a complete shorter head is
                 // ready. Keep the original beat-aligned start for an AutoMix plan.
                 var frames = desired
-                if spec.allowsShorterOverlap, boundary < desired,
-                   boundary >= Int(outputAudioFormat.mSampleRate.rounded(.up)) {
-                    frames = boundary
+                // Luma: the outgoing track ends `trim` frames before its last one.
+                let trim = min(Int((spec.outgoingTrim * outputAudioFormat.mSampleRate).rounded()), boundary)
+                let audible = boundary - trim
+                if spec.allowsShorterOverlap, audible < desired,
+                   audible >= Int(outputAudioFormat.mSampleRate.rounded(.up)) {
+                    frames = audible
                 }
                 // A stretched head reads further ahead in the incoming track.
                 let headNeeded = spec.incomingRate == 1 ? frames
                     : TempoStretch.requiredSourceFrames(outputFrames: frames, rate: spec.incomingRate)
-                if frames > 1, boundary >= frames, boundary - frames < currentFrames,
+                if frames > 1, audible >= frames, audible - frames < currentFrames,
                    available - boundary >= offset + headNeeded {
                     overlap = PCMOverlap(outgoing: playingEntry.id, incoming: nextEntry.id,
                                          frames: frames, incomingOffset: offset, sampleRate: outputAudioFormat.mSampleRate,
                                          bassHandover: spec.bassHandover, incomingRate: spec.incomingRate,
-                                         incomingBase: (Int(start) + boundary + offset) % capacity, capacity: capacity)
+                                         incomingBase: (Int(start) + boundary + offset) % capacity, capacity: capacity,
+                                         outgoingTrim: trim, outgoingSweep: spec.outgoingSweep)
                 }
             }
             let ringStart = Int(start)
-            let mixStart = overlap.flatMap { active in boundary.map { max(0, $0 - active.frames) } } ?? currentFrames
+            // Where the outgoing track is heard to end: its last frame, less the trimmed tail.
+            let audibleEnd = overlap.flatMap { active in boundary.map { max(0, $0 - active.outgoingTrim) } }
+            if let audibleEnd { currentFrames = min(currentFrames, audibleEnd) }
+            let mixStart = overlap.flatMap { active in audibleEnd.map { max(0, $0 - active.frames) } } ?? currentFrames
             if !isMuted {
                 copyFrames(destination, from: audioBuffer, start: ringStart, count: min(mixStart, currentFrames),
                            capacity: capacity, gain: outgoingGain)
@@ -166,7 +174,8 @@ final class AudioPlayerRenderProcessor: NSObject {
                                start: (ringStart + tailStart) % capacity, count: currentFrames - tailStart,
                                capacity: capacity, gain: outgoingGain)
                 }
-                if currentFrames == boundary {
+                if currentFrames == audibleEnd {
+                    trimmedTailFrames = boundary - currentFrames
                     overlappedHeadFrames = active.consumed
                     consumedHeadFrames = active.incomingOffset + active.sourceConsumed
                     overlap = nil
@@ -175,15 +184,16 @@ final class AudioPlayerRenderProcessor: NSObject {
                 }
             }
             rendererContext.overlap = overlap
+            let skippedFrames = trimmedTailFrames + consumedHeadFrames
             let nextFrames = cancellingNext ? 0 : min(requested - currentFrames,
-                                                        available - currentFrames - consumedHeadFrames)
+                                                        available - currentFrames - skippedFrames)
             if nextFrames > 0, !isMuted {
                 copyFrames(destination + currentFrames * Int(frameSizeInBytes), from: audioBuffer,
-                           start: (ringStart + currentFrames + consumedHeadFrames) % capacity,
+                           start: (ringStart + currentFrames + skippedFrames) % capacity,
                            count: nextFrames, capacity: capacity, gain: incomingGain)
             }
             totalFramesCopied = UInt32(currentFrames + nextFrames)
-            let released = totalFramesCopied + UInt32(consumedHeadFrames)
+            let released = totalFramesCopied + UInt32(skippedFrames)
             bufferContext.frameStartIndex = (start + released) % bufferContext.totalFrameCount
             bufferContext.frameUsedCount -= released
         }
@@ -244,7 +254,10 @@ final class AudioPlayerRenderProcessor: NSObject {
         currentPlayingEntry.lock.lock()
 
         var extraFramesPlayedNotAssigned = 0
-        var framesPlayedForCurrent = Int(totalFramesCopied)
+        // A trimmed tail counts as played, so the entry finishes exactly as it would
+        // have at its last frame.
+        let accountedFrames = Int(totalFramesCopied) + trimmedTailFrames
+        var framesPlayedForCurrent = accountedFrames
 
         if currentPlayingEntry.framesState.lastFrameQueued >= 0 {
             let playedFrames = currentPlayingEntry.framesState.lastFrameQueued - currentPlayingEntry.framesState.played
@@ -252,7 +265,7 @@ final class AudioPlayerRenderProcessor: NSObject {
         }
 
         currentPlayingEntry.framesState.played += Int(framesPlayedForCurrent)
-        extraFramesPlayedNotAssigned = Int(totalFramesCopied) - framesPlayedForCurrent + consumedHeadFrames
+        extraFramesPlayedNotAssigned = accountedFrames - framesPlayedForCurrent + consumedHeadFrames
 
         let lastFramePlayed = !cancellingNext
             && currentPlayingEntry.framesState.played == currentPlayingEntry.framesState.lastFrameQueued

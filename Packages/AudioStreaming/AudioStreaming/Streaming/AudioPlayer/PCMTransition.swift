@@ -12,9 +12,21 @@ public struct PCMTransition: Sendable {
     /// Luma: playback rate of the incoming track during the overlap (pitch
     /// preserved, see `TempoStretch`). 1 = untouched. Clamped to 0.9…1.1.
     public let incomingRate: Double
+    /// Luma: seconds at the end of the outgoing track that are never heard. The overlap
+    /// ends that much earlier, so a silent or faded-out tail does not hold the mix back.
+    public let outgoingTrim: Double
+    /// Luma: thin the outgoing track from the bottom up (a rising high-pass) while it
+    /// fades. Replaces the bass handover for this overlap.
+    public let outgoingSweep: Bool
+
+    /// Longest tail that can be dropped: it has to fit in the reservoir with the blend.
+    public static let maximumOutgoingTrim: Double = 8
 
     public init(duration: Double, incomingOffset: Double = 0, allowsShorterOverlap: Bool = false,
-                bassHandover: Bool = false, incomingRate: Double = 1) {
+                bassHandover: Bool = false, incomingRate: Double = 1, outgoingTrim: Double = 0,
+                outgoingSweep: Bool = false) {
+        self.outgoingTrim = outgoingTrim.isFinite ? min(Self.maximumOutgoingTrim, max(0, outgoingTrim)) : 0
+        self.outgoingSweep = outgoingSweep
         self.allowsShorterOverlap = allowsShorterOverlap
         self.bassHandover = bassHandover
         let rate = incomingRate.isFinite ? incomingRate : 1
@@ -35,6 +47,8 @@ struct PCMOverlap {
     let incoming: AudioEntryId
     let frames: Int
     let incomingOffset: Int
+    /// Outgoing frames after the overlap that are discarded instead of played.
+    let outgoingTrim: Int
     private let segmentFrames: Int
     private let releaseFrames: Float
     var consumed = 0
@@ -48,6 +62,8 @@ struct PCMOverlap {
     /// render callbacks so the filter never restarts mid-overlap.
     private let bassHandover: Bool
     private let bassCoefficient: Float
+    /// Final one-pole coefficient of the outgoing high-pass sweep; 0 = no sweep.
+    private let sweepCoefficient: Float
     private var lowOut = SIMD2<Float>.zero
     private var lowIn = SIMD2<Float>.zero
     /// Pitch-preserving stretch of the incoming head (nil = rate 1, bit-exact path).
@@ -57,7 +73,8 @@ struct PCMOverlap {
     var sourceConsumed: Int { stretch?.sourcePosition ?? consumed }
 
     init(outgoing: AudioEntryId, incoming: AudioEntryId, frames: Int, incomingOffset: Int, sampleRate: Double,
-         bassHandover: Bool = false, incomingRate: Double = 1, incomingBase: Int = 0, capacity: Int = 1) {
+         bassHandover: Bool = false, incomingRate: Double = 1, incomingBase: Int = 0, capacity: Int = 1,
+         outgoingTrim: Int = 0, outgoingSweep: Bool = false) {
         if incomingRate != 1 {
             stretch = TempoStretch(base: incomingBase, capacity: capacity, total: frames, targetRate: incomingRate)
         }
@@ -65,7 +82,11 @@ struct PCMOverlap {
         self.incoming = incoming
         self.frames = frames
         self.incomingOffset = incomingOffset
-        self.bassHandover = bassHandover
+        self.outgoingTrim = max(0, outgoingTrim)
+        self.bassHandover = bassHandover && !outgoingSweep
+        // The sweep ends at 1.2 kHz: thin, but the track's attacks and voice stay
+        // recognisable. A falling low-pass would give the muffled "underwater" sound.
+        sweepCoefficient = outgoingSweep ? Float(1 - exp(-2 * Double.pi * 1_200 / max(1, sampleRate))) : 0
         // One-pole corner at 180 Hz (6 dB/oct): removes ~80–90 % of the power of
         // kick fundamentals and bass lines (50–90 Hz) while costing the low mids
         // under 2 dB at 250 Hz. A steeper crossover is a documented follow-up.
@@ -91,7 +112,8 @@ struct PCMOverlap {
         var signal = Signal(ring: ring, capacity: capacity,
                             outgoing: outgoingStart, incoming: incomingStart,
                             gains: gains, phase: consumed, total: frames,
-                            handover: bassHandover ? bassCoefficient : 0, lowOut: lowOut, lowIn: lowIn,
+                            handover: bassHandover ? bassCoefficient : 0, sweep: sweepCoefficient,
+                            lowOut: lowOut, lowIn: lowIn,
                             stretch: stretch)
         var frame = 0
         while frame < count {
@@ -147,6 +169,8 @@ struct PCMOverlap {
         var b: Double
         /// Bass handover: 0 disables it; otherwise the one-pole coefficient.
         let handover: Float
+        /// Outgoing high-pass sweep: 0 disables it; otherwise its final coefficient.
+        let sweep: Float
         var lowOut: SIMD2<Float>
         var lowIn: SIMD2<Float>
         var position: Int
@@ -155,7 +179,7 @@ struct PCMOverlap {
 
         init(ring: UnsafePointer<Float>, capacity: Int, outgoing: Int, incoming: Int,
              gains: SIMD2<Float>, phase: Int, total: Int,
-             handover: Float = 0, lowOut: SIMD2<Float> = .zero, lowIn: SIMD2<Float> = .zero,
+             handover: Float = 0, sweep: Float = 0, lowOut: SIMD2<Float> = .zero, lowIn: SIMD2<Float> = .zero,
              stretch: TempoStretch? = nil) {
             self.stretch = stretch
             self.ring = ring
@@ -164,6 +188,7 @@ struct PCMOverlap {
             self.incoming = incoming
             self.gains = gains
             self.handover = handover
+            self.sweep = sweep
             self.lowOut = lowOut
             self.lowIn = lowIn
             position = phase
@@ -187,6 +212,14 @@ struct PCMOverlap {
                 let w = x * x * (3 - 2 * x)
                 out -= w * lowOut          // outgoing gives up its bass after the midpoint
                 inc -= (1 - w) * lowIn     // incoming keeps its bass out until then
+                position += 1
+            } else if sweep > 0 {
+                // The corner rises with the square of the phase, so the first bars keep
+                // their weight. The coefficient depends only on the position, so the
+                // result does not depend on the block size.
+                let phase = Float(position) * inverseTotal
+                lowOut += sweep * phase * phase * (out - lowOut)
+                out -= lowOut * min(1, phase * 4)
                 position += 1
             }
             let left = out.x * (Float(a) * gains.x) + inc.x * (Float(b) * gains.y)

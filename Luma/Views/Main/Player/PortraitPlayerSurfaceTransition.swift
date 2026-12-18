@@ -93,7 +93,8 @@ struct PortraitPlayerMovingCover: View {
             } else {
                 CoverArtView(id: coverArtID, size: ArtworkTier.hero.decodePixels, tier: .hero,
                              initialImage: initialImage, contentMode: sleeve ? .fit : .fill,
-                             loadingEnabled: loadingEnabled && artwork == nil, overrideImage: artwork?.image)
+                             loadingEnabled: loadingEnabled && artwork == nil, overrideImage: artwork?.image,
+                             isPlaybackCover: true)
             }
         }
             .frame(width: rect.width, height: rect.height)

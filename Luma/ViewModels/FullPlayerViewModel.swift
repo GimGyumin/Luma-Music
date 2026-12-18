@@ -132,7 +132,7 @@ final class FullPlayerViewModel {
             cachedImage = await container?.artworkImageCache.load(coverArtId: coverArtId, tier: .thumb, allowNetwork: false)
         }
         if cachedImage == nil {
-            cachedImage = await container?.artworkImageCache.load(coverArtId: coverArtId, tier: .hero)
+            cachedImage = await container?.artworkImageCache.load(coverArtId: coverArtId, tier: .hero, playbackPriority: true)
         }
         if let image = cachedImage {
             guard generation == colorUpdateGeneration else { return }

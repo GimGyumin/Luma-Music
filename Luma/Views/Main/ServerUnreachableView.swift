@@ -11,7 +11,7 @@ struct DeviceOfflineView: View {
 
     var body: some View {
         let copy: LoadFailureCopy = serverUnavailable ? .serverUnreachable : .offline
-        LumaUnavailableText(title: copy.title, message: copy.message)
+        LumaUnavailableText(copy: copy)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background { PlatformColors.systemBackground.ignoresSafeArea() }
         .contentShape(Rectangle())

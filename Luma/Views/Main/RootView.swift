@@ -12,6 +12,7 @@ struct RootView: View {
     @AppStorage(AppIntroductionVersion.storageKey) private var seenIntroductionVersion = ""
     @State private var needsLibraryIndexPreparation = LibraryIndexSchema.needsPreparation
     @State private var quickConnectPresented = false
+    @State private var playbackFailureShown = false
 
     var body: some View {
         Group {
@@ -39,6 +40,22 @@ struct RootView: View {
                 LumaServerSignInSheet(container: container)
                     .presentationSizing(.form)
             }
+        }
+        .onChange(of: container?.playerState.playbackState) { old, new in
+            // Say so once when a song cannot be played, then stay out of the way:
+            // the player keeps the track and its position.
+            guard case .error(let failure)? = new else { return }
+            if case .error? = old { return }
+            if case .playbackFailed(let detail) = failure, detail.kind == .cancelled { return }
+            playbackFailureShown = true
+        }
+        .alert(
+            String(localized: "Unable to Play", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
+            isPresented: $playbackFailureShown
+        ) {
+            Button(String(localized: "OK", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale), role: .cancel) {}
+        } message: {
+            Text("There was a problem playing this song. Try again later.", bundle: AppUILanguage.localizationBundle)
         }
         .onChange(of: container?.libraryIndexService.hasUsableIndex) { _, ready in
             if ready == true { needsLibraryIndexPreparation = LibraryIndexSchema.needsPreparation }

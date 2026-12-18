@@ -126,10 +126,14 @@ final class ArtworkImageCache {
     let accountService: (any ServerServiceProtocol)?
     let serverState: ServerState?
     let artworkSession: URLSession
+    /// Carries the playing song's cover only, so covers on a scrolling page cannot hold
+    /// its connections.
+    let playbackArtworkSession: URLSession
     let usesBackgroundArtworkSession: Bool
     private let presentationDefaults: UserDefaults
     // Caps in-flight server cover fetches to prevent saturating the TCP connection pool.
     let fetchGate = CoverFetchGate(limit: 2)
+    let playbackFetchGate = CoverFetchGate(limit: 2)
     let preparationFetchGate = CoverFetchGate(limit: 4)
     let decodeGate = CoverDecodeGate(limit: 2)
 
@@ -146,6 +150,7 @@ final class ArtworkImageCache {
         configuration.timeoutIntervalForResource = 30
         configuration.httpMaximumConnectionsPerHost = 2
         self.artworkSession = session ?? URLSession(configuration: configuration)
+        self.playbackArtworkSession = session ?? URLSession(configuration: configuration)
         // An injected transport owns all its requests, including bulk originals.
         usesBackgroundArtworkSession = session == nil
     }
@@ -304,20 +309,25 @@ final class ArtworkImageCache {
     }
 
     /// Visible artwork retries transient failures without requiring a new view instance.
-    func loadVisibleArtwork(coverArtId: String, tier: ArtworkTier, allowNetwork: Bool = true) async -> PlatformImage? {
+    func loadVisibleArtwork(coverArtId: String, tier: ArtworkTier, allowNetwork: Bool = true,
+                            playbackPriority: Bool = false) async -> PlatformImage? {
         let failureKey = memoryKey(id: coverArtId, tier: tier)
         let generation = cacheGeneration
         var bestImage: PlatformImage?
-        // Waits at least 2 s, then 8 s, between attempts at a temporary failure.
-        let backoff: [Double] = [2, 8]
-        for attempt in 0..<3 {
+        // A temporary failure (a cold start, a Siri launch, a weak signal) is tried
+        // again after 2, 8, 20 and 45 seconds instead of leaving the cover blank;
+        // leaving the screen cancels the wait. With a smaller copy to show, two retries do.
+        let backoff: [Double] = [0, 2, 8, 20, 45]
+        for attempt in 0..<backoff.count {
             guard !Task.isCancelled, isCurrent(generation) else { return nil }
-            let image = await load(coverArtId: coverArtId, tier: tier, allowNetwork: allowNetwork)
+            let image = await load(coverArtId: coverArtId, tier: tier, allowNetwork: allowNetwork,
+                                   playbackPriority: playbackPriority)
             guard !Task.isCancelled, isCurrent(generation) else { return nil }
+            // A smaller copy can stand in after a failure; keep trying for the requested one.
             if let image { bestImage = image }
-            guard attempt < 2, allowNetwork, allowsNetworkDownloads,
+            guard attempt + 1 < (bestImage == nil ? backoff.count : 3), allowNetwork, allowsNetworkDownloads,
                   let failure = failedNetworkLoadUntil[failureKey], failure.transient else { break }
-            let delay = max(failure.retryDate.timeIntervalSinceNow, attempt == 0 ? 0 : backoff[attempt])
+            let delay = max(failure.retryDate.timeIntervalSinceNow, backoff[attempt + 1])
             do { try await Task.sleep(for: .seconds(delay)) }
             catch { return nil }
         }

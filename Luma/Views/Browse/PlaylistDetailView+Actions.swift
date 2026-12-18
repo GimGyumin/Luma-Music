@@ -10,15 +10,18 @@ extension PlaylistDetailView {
 
     @ToolbarContentBuilder
     var toolbarContent: some ToolbarContent {
-        if generatedSource != nil {
-            ToolbarItem(placement: .primaryAction) { generatedMixMenu }
-        } else {
-            // Music groups Share with More in one capsule over the cover.
-            ToolbarItem(placement: .primaryAction) {
-                shareButton(style: .circle(foreground: headerTextColor))
-                    .disabled(viewModel == nil || !isOnline)
+        // A failed page keeps only the back button.
+        if playlistLoadFailure == nil {
+            if generatedSource != nil {
+                ToolbarItem(placement: .primaryAction) { generatedMixMenu }
+            } else {
+                // Music groups Share with More in one capsule over the cover.
+                ToolbarItem(placement: .primaryAction) {
+                    shareButton(style: .circle(foreground: headerTextColor))
+                        .disabled(viewModel == nil || !isOnline)
+                }
+                ToolbarItem(placement: .primaryAction) { playlistMoreMenu }
             }
-            ToolbarItem(placement: .primaryAction) { playlistMoreMenu }
         }
     }
 

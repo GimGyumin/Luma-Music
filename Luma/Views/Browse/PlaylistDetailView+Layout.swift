@@ -78,17 +78,14 @@ extension PlaylistDetailView {
         }
     }
 
-    /// Why there is nothing to list: no search match, a failed load, or a playlist without songs.
+    /// Why there is nothing to list: no search match or a playlist without songs. A failed
+    /// load fills the page instead (see `playlistLoadFailure`).
     @ViewBuilder
     private func playlistPlaceholder(_ vm: PlaylistDetailViewModel) -> some View {
         if search.isFiltering {
             ContentUnavailableView.search(text: search.text)
-        } else if let error = vm.error {
-            LoadFailureView(
-                title: String(localized: "Unable to Load Playlist", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
-                message: vm.isGenerated ? String(localized: "Couldn’t build this mix right now.", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale) : nil,
-                error: error,
-                isPage: false) { await vm.load() }
+        } else if playlistLoadFailure != nil {
+            EmptyView()
         } else {
             let canAddMusic = !vm.isOffline && !vm.isGenerated && vm.playlistDetail != nil
             EmptyStateView(
@@ -97,6 +94,20 @@ extension PlaylistDetailView {
                 subtitle: "This playlist doesn't have any tracks yet.",
                 action: canAddMusic ? .init(label: String(localized: "Add Music", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)) { showAddMusic = true } : nil
             )
+        }
+    }
+
+    /// Covers the page when the playlist could not load, whichever layout is in use.
+    @ViewBuilder
+    var playlistFailurePage: some View {
+        if let vm = viewModel, let failure = playlistLoadFailure {
+            ZStack {
+                bodyColor.ignoresSafeArea()
+                LoadFailureView(
+                    title: String(localized: "Unable to Load Playlist", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
+                    message: vm.isGenerated ? String(localized: "Couldn’t build this mix right now.", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale) : nil,
+                    error: failure) { await vm.load() }
+            }
         }
     }
 
@@ -138,7 +149,7 @@ extension PlaylistDetailView {
     private func play(_ songs: [DisplayableSong], from index: Int) {
         Task {
             do {
-                try await container?.playerService.play(tracks: songs, startIndex: index)
+                try await container?.playAvailable(songs, startIndex: index)
             } catch {
                 Logger.player.error("[PLAYBACK] play failed: \(error.logSummary, privacy: .public)")
             }

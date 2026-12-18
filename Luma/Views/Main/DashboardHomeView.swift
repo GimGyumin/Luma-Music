@@ -85,13 +85,7 @@ struct DashboardHomeView: View {
                     }
                 }
                 if let vm {
-                    if vm.isErrorState {
-                        LoadFailureView(
-                            title: String(localized: "Unable to Load", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
-                            message: String(localized: "Check your connection and try again.", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
-                            error: vm.loadError.map(UserFacingError.from),
-                            isPage: false) { await reload(forceRefresh: true) }
-                    } else if vm.isInitialLoading {
+                    if vm.isErrorState || vm.isInitialLoading {
                         EmptyView()
                     } else {
                         albumShelf("In Heavy Rotation", albums: vm.mostPlayed)
@@ -116,6 +110,16 @@ struct DashboardHomeView: View {
         .navigationTitle(String(localized: "Home", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
         .accessibilityIdentifier("luma.home.dashboard")
         .lumaScrollingRootHeader(isScrolled: $isHeaderScrolled, enabled: isOnline)
+        .overlay {
+            // Shelves that did load stay in view; only an empty Home becomes a failed page.
+            if let vm, vm.isErrorState, container?.homeDiscoveryFeed.recentlyAdded.isEmpty != false {
+                LoadFailureView(
+                    title: String(localized: "Unable to Load", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
+                    message: String(localized: "Check your connection and try again.", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale),
+                    error: vm.loadError.map(UserFacingError.from)) { await reload(forceRefresh: true) }
+                    .background { PlatformColors.systemBackground.ignoresSafeArea() }
+            }
+        }
         .lumaServerReachability()
         .lumaContentWidth(.fill)
         .task(id: "\(container?.serverState.activeServer?.id.uuidString ?? ""):\(isOnline)") {

@@ -164,6 +164,8 @@ actor PlayerService: PlayerServiceProtocol {
         let incomingDuration: Double
         let epoch: UInt64
         let accountRevision: UInt64
+        var isAlbumPair = false
+        var recipeSeed: UInt64?
     }
     var pendingStreamAutoMix: PendingStreamAutoMix?
     /// Last AutoMix decision, for Current Playback diagnostics.

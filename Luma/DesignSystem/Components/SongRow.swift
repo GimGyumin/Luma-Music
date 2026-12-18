@@ -38,6 +38,16 @@ struct SongRow: View {
     var onPlay: (() -> Void)? = nil
     @State private var isPinLimitAlertShown = false
     @State private var creditsSong: DisplayableSong?
+    /// The server cannot be used and the device holds no copy: the row stays, dimmed.
+    @State private var isUnplayable = false
+
+    /// Below full strength enough to read as unavailable, as in Music.
+    private static let unplayableOpacity = 0.35
+
+    /// Looked up only for rows that would need the server while it cannot be used.
+    private var needsMissingServer: Bool {
+        !song.isDownloaded && container?.serverState.canUseServer == false
+    }
 
     init(song: DisplayableSong, index: Int, showCoverArt: Bool = false, showArtist: Bool = true, isFavorite: Bool = false, titleColor: Color = .primary, secondaryColor: Color = .secondary, onDownload: (() -> Void)? = nil, onRemoveDownload: (() -> Void)? = nil, isDownloading: Bool = false, onRemoveFromPlaylist: (() -> Void)? = nil, onAddToPlaylist: ((DisplayableSong) -> Void)? = nil, showsEllipsisInsteadOfDuration: Bool = false, coverPlaceholderTint: Color? = nil, accessoryColor: Color? = nil, onPlay: (() -> Void)? = nil) {
         self.onPlay = onPlay
@@ -72,6 +82,8 @@ struct SongRow: View {
         return row
     }
 
+    private var contentOpacity: Double { isUnplayable ? Self.unplayableOpacity : 1 }
+
     private var showsMoreMenu: Bool {
         showsEllipsisInsteadOfDuration
     }
@@ -102,16 +114,19 @@ struct SongRow: View {
         HStack(alignment: rowAlignment, spacing: LumaSpacing.s) {
             if let onPlay {
                 leadingContent
+                    .opacity(contentOpacity)
                     .contentShape(Rectangle())
                     .onTapGesture(perform: onPlay)
                     .accessibilityHidden(true)
-                Button(action: onPlay) { trackContent }
+                Button(action: onPlay) { trackContent.opacity(contentOpacity) }
                     .buttonStyle(.plain)
                     .modifier(SongRowNowPlayingAccessibilityValue(song: song, matchesAlbumVariants: reservesArtistSpace))
-                    .accessibilityHint(String(localized: "Play", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
+                    .accessibilityHint(isUnplayable
+                        ? String(localized: "Not available offline", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale)
+                        : String(localized: "Play", bundle: AppUILanguage.localizationBundle, locale: AppUILanguage.locale))
             } else {
-                leadingContent
-                trackContent
+                leadingContent.opacity(contentOpacity)
+                trackContent.opacity(contentOpacity)
             }
 
             HStack(spacing: LumaSpacing.s) {
@@ -158,6 +173,9 @@ struct SongRow: View {
         .homePinLimitAlert(isPresented: $isPinLimitAlertShown)
         .songCreditsSheet($creditsSong)
         .appEntityIdentifier(songEntityIdentifier)
+        .task(id: needsMissingServer) {
+            isUnplayable = needsMissingServer && container?.isUnplayable(song) == true
+        }
     }
 
     /// Keep the live indicator outside the playback button's label hierarchy.

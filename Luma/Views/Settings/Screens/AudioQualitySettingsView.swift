@@ -95,7 +95,7 @@ struct AudioQualitySelectionView: View {
         SettingsChoiceList(
             navigationTitle: title,
             footer: isStreaming
-                ? "Lossless streaming uses more data. Lossless plays up to 24-bit/48 kHz. Hi-Res Lossless plays the original file, including high-resolution audio, and turns off AutoMix and Crossfade. Availability depends on your server, connection, and audio device."
+                ? "Lossless streaming uses more data. Lossless plays up to 24-bit/44.1 kHz. Hi-Res Lossless plays the original file, including high-resolution audio, and turns off AutoMix and Crossfade. Availability depends on your server, connection, and audio device."
                 : "Lossless files use more storage on your device. Downloads preserve the original file's resolution when available. Previously downloaded songs keep their existing quality.",
             items: items,
             selection: Binding(

@@ -1086,7 +1086,12 @@ struct AlbumDetailOfflineTests {
 
     /// Produces a real, empty `AlbumID3` (200 OK, no songs) by running SwiftSonic's own
     /// decoder over a canned transport response: the WARP/Cloudflare edge case.
-    private func decodedEmptyAlbum() async throws -> AlbumID3 {
+    private func decodedEmptyAlbum() async throws -> AlbumID3 { try await decodedAlbum(songIDs: []) }
+
+    private func decodedAlbum(songIDs: [String]) async throws -> AlbumID3 {
+        let songs = songIDs.map {
+            #"{"id":"\#($0)","title":"Track \#($0)","isDir":false,"albumId":"album-1","album":"Album","artist":"Artist","duration":180}"#
+        }.joined(separator: ",")
         let payload = #"""
         {
           "subsonic-response": {
@@ -1094,8 +1099,8 @@ struct AlbumDetailOfflineTests {
             "version": "1.16.1",
             "album": {
               "id": "album-1", "name": "Album", "artist": "Artist", "artistId": "ar-1",
-              "songCount": 0, "duration": 0, "created": "2024-01-01T00:00:00.000Z",
-              "coverArt": "al-1", "song": []
+              "songCount": \#(songIDs.count), "duration": 0, "created": "2024-01-01T00:00:00.000Z",
+              "coverArt": "al-1", "song": [\#(songs)]
             }
           }
         }
@@ -1168,6 +1173,40 @@ struct AlbumDetailOfflineTests {
         #expect(detail.error == nil)
         #expect(detail.isOffline == true)
         #expect(!detail.isPrimaryContentReady)
+    }
+
+    @Test("a page with nothing to show says why, whichever side the connection failed on")
+    func missingAlbumNamesTheFailure() async {
+        let offline = makeModel(stored: nil, online: false)
+        await offline.load()
+        #expect(offline.loadFailure?.id == UserFacingError.noNetwork.id)
+        let failed = makeModel(stored: nil, online: true)
+        await failed.load()
+        #expect(failed.loadFailure != nil && failed.loadFailure?.id == failed.error?.id)
+        let saved = makeModel(stored: downloadedCopy, online: false)
+        await saved.load()
+        #expect(saved.loadFailure == nil)
+    }
+
+    @Test("losing the connection keeps the open album instead of dropping songs that are not saved")
+    func openAlbumKeepsItsTracksWhenTheConnectionDrops() async throws {
+        let connectivity = ServerState()
+        connectivity.isOnline = true
+        connectivity.activeServer = ServerSnapshot(from: ServerConfig(displayName: "S", baseURL: "https://s.example.com",
+                                                                      username: "u", isActive: true))
+        let downloads = OfflineDownloadDouble()
+        downloads.storedAlbum = LocalAlbumData(albumId: "album-1", albumName: "Album", artistName: "Artist",
+                                               coverArtId: nil, songs: [downloadedTrack("1")])
+        let catalog = OfflineLibraryDouble()
+        catalog.cannedAlbum = try await decodedAlbum(songIDs: ["1", "2", "3"])
+        let detail = AlbumDetailViewModel(albumId: "album-1", libraryService: catalog, downloadService: downloads,
+                                          toastService: ToastService(), serverState: connectivity)
+        await detail.load()
+        #expect(detail.songs.map(\.id) == ["1", "2", "3"])
+        connectivity.isOnline = false
+        await detail.load()
+        #expect(detail.songs.map(\.id) == ["1", "2", "3"])
+        #expect(detail.isOffline && detail.loadFailure == nil)
     }
 
     // MARK: - Empty but successful responses (WARP / Cloudflare edge), which throwing stubs never covered

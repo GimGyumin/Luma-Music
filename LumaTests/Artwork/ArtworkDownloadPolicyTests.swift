@@ -535,6 +535,14 @@ struct ArtworkDownloadPolicyTests {
         #expect(preloader.state.errorMessage != nil)
     }
 
+    @Test func aFailedOriginalFallsBackToTheResizedCover() async throws {
+        let f = try fixture()
+        defer { f.session.invalidateAndCancel(); try? FileManager.default.removeItem(at: f.root) }
+        ArtworkPolicyProtocol.record.withLock { $0.statuses = [503] }
+        #expect(await f.cache.load(coverArtId: "shared", tier: .hero) != nil)
+        #expect(ArtworkPolicyProtocol.record.withLock { $0.requests.count } == 2)
+    }
+
     @Test func cancellingTheLastConsumerDrainsTheRequestAndAllowsARetry() async throws {
         let f = try fixture()
         defer { f.session.invalidateAndCancel(); try? FileManager.default.removeItem(at: f.root) }

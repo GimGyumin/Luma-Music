@@ -16,6 +16,12 @@
   <a href="https://gimgyumin.github.io/Luma-Music/ko/">한국어</a>
 </p>
 
+<p align="center">
+  <a href="https://gimgyumin.github.io/Luma-Music/"><img src="https://img.shields.io/badge/NEW-Official_Website_Open-007AFF?style=for-the-badge" alt="The official website is now open" height="30" /></a>
+</p>
+
+<p align="center"><strong>The official Luma Music website is now open.</strong><br><a href="https://gimgyumin.github.io/Luma-Music/">gimgyumin.github.io/Luma-Music</a><br>Explore the app, download the latest build, and read support articles in English and Korean.<br>공식 홈페이지가 오픈했습니다. 앱 소개, 다운로드, 지원 문서를 한곳에서 볼 수 있습니다.</p>
+
 <p align="center"><img src="./Luma-Music-README-Hero.png" alt="Luma Music on iPhone" width="100%" /></p>
 
 <p align="center"><sub>1.0 RC4 (261227) · Public pre-release · iOS and iPadOS 18.6 or later</sub></p>

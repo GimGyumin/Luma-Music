@@ -26,6 +26,12 @@
 
 <p align="center"><sub>1.0 RC4 (261227) · Public pre-release · iOS and iPadOS 18.6 or later</sub></p>
 
+<p align="center"><a href="https://gimgyumin.github.io/Luma-Music/images/film-30s.mp4"><img src="./assets/film-preview.webp" alt="Preview of the 30-second Luma Music film: search, Smart Shuffle, and word-by-word lyrics" width="100%" /></a></p>
+
+<p align="center"><a href="https://gimgyumin.github.io/Luma-Music/images/film-30s.mp4"><strong>Watch the 30-second film with sound</strong></a>
+&nbsp;&nbsp;·&nbsp;&nbsp;
+<a href="https://gimgyumin.github.io/Luma-Music/en/#film">See all films</a><br><sub>Shot on an unreleased development build. Music: Funkeriffic, Kevin MacLeod (CC0)</sub></p>
+
 ---
 
 ## Highlights
@@ -52,7 +58,7 @@ An Apple Watch companion app is in the source. It is built with Xcode and is not
   <img src="./assets/screenshots/album-page-hopeless-romantic.jpg" alt="Album page" width="23%" />
 </p>
 
-<p align="center"><sub>Lyric timing, translation, and artwork effects depend on the data your server provides and on your device. <a href="https://cdn.jsdelivr.net/gh/GimGyumin/Luma-Music@main/assets/demo-mission.mp4">Watch the 44-second demo</a>.</sub></p>
+<p align="center"><sub>Lyric timing, translation, and artwork effects depend on the data your server provides and on your device.</sub></p>
 
 ---
 

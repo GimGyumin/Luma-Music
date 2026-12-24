@@ -8,9 +8,9 @@
 
 You need an **iPhone with iOS 18.6+** or an **iPad with iPadOS 18.6+**, access to **your own compatible music server**, and a way to sign and sideload an IPA (for example, SideStore or AltStore).
 
-**iPad note:** the iPad UI issues reported against earlier previews were addressed in RC3, and RC3 is the recommended build for iPad users. If you are still on RC1 or RC2, update first.
+**iPad note:** the iPad UI issues reported against earlier previews were fixed in RC3. RC4 is the current build and is recommended for iPhone and iPad. If you are still on RC1, RC2 or RC3, update first.
 
-**iPad 안내:** 이전 프리뷰에서 보고된 iPad UI 문제는 RC3에서 수정되었습니다. iPad 사용자는 RC3로 업데이트해 주세요.
+**iPad 안내:** 이전 프리뷰에서 보고된 iPad UI 문제는 RC3에서 수정되었습니다. 현재 빌드는 RC4이며 iPhone과 iPad 모두 RC4를 권장합니다. RC1~RC3를 쓰고 있다면 먼저 업데이트해 주세요.
 
 Luma is a client app for Navidrome, OpenSubsonic-compatible servers, and supported Jellyfin libraries. It does **not** provide or host a music catalog.
 
@@ -18,7 +18,7 @@ Luma is a client app for Navidrome, OpenSubsonic-compatible servers, and support
 
 Go to **[GitHub Releases](https://github.com/GimGyumin/Luma-Music/releases)** and read the notes for the build you select.
 
-[RC3](https://github.com/GimGyumin/Luma-Music/releases/tag/v1.0.0-rc3) is the latest published preview; [RC2](https://github.com/GimGyumin/Luma-Music/releases/tag/v1.0.0-rc2) and [RC1](https://github.com/GimGyumin/Luma-Music/releases/tag/v1.0.0-rc1) are earlier releases. None is stable 1.0. RC3 includes the fixes for the iPad UI issues described in the RC2 notes.
+[RC4](https://github.com/GimGyumin/Luma-Music/releases/tag/v1.0.0-rc4) (build 261227) is the latest published preview; [RC3](https://github.com/GimGyumin/Luma-Music/releases/tag/v1.0.0-rc3), [RC2](https://github.com/GimGyumin/Luma-Music/releases/tag/v1.0.0-rc2) and [RC1](https://github.com/GimGyumin/Luma-Music/releases/tag/v1.0.0-rc1) are earlier releases. None is stable 1.0. The easiest way to install and stay current is the [AltStore / SideStore source](../README.md#install).
 
 ## 2. Install the IPA.
 

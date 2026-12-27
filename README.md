@@ -22,6 +22,10 @@
 
 <p align="center"><strong>The official Luma Music website is now open.</strong><br><a href="https://gimgyumin.github.io/Luma-Music/">gimgyumin.github.io/Luma-Music</a><br>Explore the app, download the latest build, and read support articles in English and Korean.<br>공식 홈페이지가 오픈했습니다. 앱 소개, 다운로드, 지원 문서를 한곳에서 볼 수 있습니다.</p>
 
+<p align="center"><img src="./assets/screenshots/three-devices.png" alt="Luma Music on Apple Watch, iPad, and iPhone" width="100%" /></p>
+
+<p align="center"><sub>Luma Music on Apple Watch, iPad, and iPhone. The Apple Watch app is in the source and is not part of the sideload IPA.</sub></p>
+
 <p align="center"><img src="./Luma-Music-README-Hero.png" alt="Luma Music on iPhone" width="100%" /></p>
 
 <p align="center"><sub>1.0 RC4 (261227) · Public pre-release · iOS and iPadOS 18.6 or later</sub></p>

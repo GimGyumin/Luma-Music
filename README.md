@@ -56,10 +56,10 @@ Offline downloads, Siri, Shortcuts, Spotlight, widgets, Lock Screen controls, Vo
 An Apple Watch companion app is in the source. It is built with Xcode and is not part of the sideload IPA, because sideloading tools cannot sign a watch app.
 
 <p align="center">
-  <img src="./assets/screenshots/now-playing.jpg" alt="Now Playing" width="23%" />
-  <img src="./assets/screenshots/lyrics-translation.jpg" alt="Lyrics with translation" width="23%" />
-  <img src="./assets/screenshots/lyrics-pronunciation.jpg" alt="Lyrics with pronunciation" width="23%" />
-  <img src="./assets/screenshots/album-page-hopeless-romantic.jpg" alt="Album page" width="23%" />
+  <img src="./assets/screenshots/now-playing.jpg" alt="Now Playing screen showing Wanna Be Startin' Somethin' by Michael Jackson with the lossless badge" width="23%" />
+  <img src="./assets/screenshots/lyrics-translation.jpg" alt="Lyrics screen showing an English lyric line with its Korean translation" width="23%" />
+  <img src="./assets/screenshots/lyrics-pronunciation.jpg" alt="Lyrics screen showing Korean lyrics with romanized pronunciation" width="23%" />
+  <img src="./assets/screenshots/album-page-hopeless-romantic.jpg" alt="Album page for Hopeless Romantic by BIG Naughty with a large cover and track list" width="23%" />
 </p>
 
 <p align="center"><sub>Lyric timing, translation, and artwork effects depend on the data your server provides and on your device.</sub></p>

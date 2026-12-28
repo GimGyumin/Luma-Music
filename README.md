@@ -117,7 +117,7 @@ Luma Music has no account of its own and no advertising SDK. Server credentials 
 
 ## What's next
 
-**RC4 (build 261227) is out.** It loads lock screen covers sooner, adds the Apple Watch app to the source and replaces the last AGPL-licensed lyric code. See its [release notes](docs/releases/v1.0.0-rc4.md). RC4 is the release candidate we intend to be the last before Luma Music 1.0 for iPhone and iPad, which is targeted for January 2027 and distributed through GitHub. TestFlight is planned for later in 2027, the App Store is a goal for late 2027, and a Mac app is planned for 2027. Dates may change. See the [Roadmap](docs/ROADMAP.md).
+**RC4 (build 261227) is out.** It loads lock screen covers sooner, adds the Apple Watch app to the source and replaces the last AGPL-licensed lyric code. See its [release notes](docs/releases/v1.0.0-rc4.md). RC4 is the release candidate we intend to be the last before Luma Music 1.0 for iPhone and iPad, which is targeted for January 2027 and distributed through GitHub. TestFlight is planned for later in 2027, the App Store is a goal for late 2027, a Mac app is planned for 2027, and Android support is planned as early as 2027 and before 2028 at the latest. Dates may change. See the [Roadmap](docs/ROADMAP.md).
 
 If the project keeps growing, more advanced features become possible — TestFlight distribution, iCloud sync and playback history, Apple Music integration. Starring the repository is the simplest way to help that happen.
 

@@ -47,6 +47,10 @@ TestFlight is planned for later in 2027. App Store availability is targeted for 
 
 We're targeting 2027 for a dedicated **Luma Music app for Mac (macOS)**, built as a separate project rather than a macOS target in the existing one.
 
+## As early as 2027, before 2028 at the latest. On Android.
+
+**Android support is planned.** Luma Music is an iPhone, iPad, and Apple Watch app today, and an Android version is planned to arrive **as early as 2027, and before 2028 at the latest**. No Android build is available yet. Dates may change as the project develops.
+
 ## If the project keeps growing.
 
 Luma Music is built by one person, with no company behind it. What comes after 1.0 depends on how many people actually use it and cheer it on — and GitHub stars are how that support shows up. If the project keeps growing, more advanced features become possible:

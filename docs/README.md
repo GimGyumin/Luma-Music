@@ -29,7 +29,7 @@ Quick answers to common questions and a safe way to report bugs.
 
 ## Stay in the loop.
 
-**[Roadmap →](ROADMAP.md)** — Stable iPhone/iPad 1.0 now targeted for January 2027, with RC4 out, the Apple Watch app now in the source, and a Mac app during 2027.
+**[Roadmap →](ROADMAP.md)** — Stable iPhone/iPad 1.0 now targeted for January 2027, with RC4 out, the Apple Watch app now in the source, a Mac app during 2027, and Android support as early as 2027 and before 2028 at the latest.
 
 **[RC4 release notes →](releases/v1.0.0-rc4.md)** — Faster lock screen covers, the Apple Watch app in the source, clean-room lyric code and a quieter log. RC4 is the latest published preview.
 

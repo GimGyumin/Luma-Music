@@ -45,6 +45,10 @@ Some album covers don't support the immersive presentation. The standard album v
 
 A dedicated macOS version is planned for **2027**; it isn't released yet.
 
+### Is there an Android app?
+
+Not yet. Luma Music is focused on its iPhone, iPad, and Apple Watch apps for now, and Android support is on the [roadmap](ROADMAP.md), planned to arrive **as early as 2027, and before 2028 at the latest**. No Android build is available yet, and dates may change.
+
 ## Report an issue, safely.
 
 Include the steps to reproduce the problem, your Luma build, device and OS version, server type, and screenshots or logs if available.

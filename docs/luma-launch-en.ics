@@ -1,0 +1,24 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Luma Music//Luma Music Launch EN//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:luma-launch-2027-01-08-en@gimgyumin.github.io
+DTSTAMP:20261231T023500Z
+DTSTART:20270107T150000Z
+DTEND:20270107T160000Z
+SUMMARY:Luma Music Launch
+DESCRIPTION:Luma Music launches on January 8, 2027 at 00:00 KST (January 7,
+  15:00 UTC).\nhttps://gimgyumin.github.io/Luma-Music/en/
+URL:https://gimgyumin.github.io/Luma-Music/en/
+LOCATION:https://gimgyumin.github.io/Luma-Music/en/
+STATUS:CONFIRMED
+TRANSP:OPAQUE
+BEGIN:VALARM
+ACTION:DISPLAY
+TRIGGER:-PT30M
+DESCRIPTION:Luma Music Launch in 30 minutes
+END:VALARM
+END:VEVENT
+END:VCALENDAR

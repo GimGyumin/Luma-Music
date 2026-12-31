@@ -1,0 +1,24 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Luma Music//Luma Music Launch KO//KO
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:luma-launch-2027-01-08-ko@gimgyumin.github.io
+DTSTAMP:20261231T023500Z
+DTSTART:20270107T150000Z
+DTEND:20270107T160000Z
+SUMMARY:Luma Music 출시
+DESCRIPTION:Luma Music이 2027년 1월 8일 00:00 KST(한국 시간)에 출
+ 시됩니다.\nhttps://gimgyumin.github.io/Luma-Music/ko/
+URL:https://gimgyumin.github.io/Luma-Music/
+LOCATION:https://gimgyumin.github.io/Luma-Music/
+STATUS:CONFIRMED
+TRANSP:OPAQUE
+BEGIN:VALARM
+ACTION:DISPLAY
+TRIGGER:-PT30M
+DESCRIPTION:Luma Music 출시 30분 전
+END:VALARM
+END:VEVENT
+END:VCALENDAR
